@@ -29,9 +29,27 @@ public static partial class NativeProject
         return dol is null ? null : Field(dol, "sha256", 4);
     }
 
+    /// <summary>Where the game loads its StaticR.rel (<c>inputs: rel: load_address:</c>).</summary>
+    public static uint? StaticRAddress(string yaml) =>
+        Block(yaml, "inputs", 0) is { } inputs && Block(inputs, "rel", 2) is { } rel ? Address(Field(rel, "load_address", 4)) : null;
+
     public static string? Region(string yaml) => Block(yaml, "project", 0) is { } project ? Field(project, "region", 2) : null;
 
     public static string? GameId(string yaml) => Block(yaml, "project", 0) is { } project ? Field(project, "game_id", 2) : null;
+
+    /// <summary>
+    /// Where Pulsar packs hook the game's login for Retro WFC (<c>retro_wfc_legacy_bootstrap_hook</c>). The hook loads the server's own code
+    /// and runs it, which a program translated beforehand can't do.
+    /// </summary>
+    public static uint? LoginHook(string yaml) =>
+        Block(yaml, "profiles", 0) is { } profiles && Block(profiles, "retro-rewind", 2) is { } template
+            ? Address(Field(template, "retro_wfc_legacy_bootstrap_hook", 4))
+            : null;
+
+    private static uint? Address(string? value) =>
+        value is ['0', 'x', .. var digits] && uint.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var address)
+            ? address
+            : null;
 
     /// <summary>The first translation entry point (<c>translation: entry_points:</c>).</summary>
     public static string? EntryPoint(string yaml) =>

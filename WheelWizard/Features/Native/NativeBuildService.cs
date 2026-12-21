@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
+using WheelWizard.Dolphin.Paths;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
 
@@ -50,7 +51,8 @@ public sealed record NativeBuildInfo(
     string GameId,
     int Choice,
     string Exe,
-    DateTime BuiltUtc
+    DateTime BuiltUtc,
+    int Recipe = 0
 );
 
 public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
@@ -87,9 +89,18 @@ public sealed partial class NativeBuildService(
     ICustomDistributionPaths paths,
     ICustomDistributionSingletonService distributions,
     ISettingsManager settings,
-    IDownloadService downloads
+    IDownloadService downloads,
+    IDolphinPaths dolphinPaths
 ) : INativeBuildService
 {
+    /// <summary>
+    /// Raised when a launcher version builds the same pack differently, so that older builds are made again.
+    /// 1: every function behind a pointer is translated (<see cref="KamekCode"/>; before, the main menu ended the program), the Retro WFC
+    /// login's hook is left out (the game shows its own connection error; before, going online ended the program), and so are the pack's
+    /// writes into the game's instructions (before, the Deflicker setting ended the program at the next race).
+    /// </summary>
+    private const int Recipe = 1;
+
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -133,6 +144,8 @@ public sealed partial class NativeBuildService(
             reasons.Add("another save folder is chosen");
         if (info.Tag != NativeToolkitRelease.Tag)
             reasons.Add($"WiiCompiled {NativeToolkitRelease.Tag} is used now");
+        else if (info.Recipe != Recipe)
+            reasons.Add("this launcher version builds it with fixes");
         if (
             ReadDiscInfo() is not { } disc
             || !disc.Matches(settings.Get<string>(settings.GAME_LOCATION))
@@ -174,6 +187,7 @@ public sealed partial class NativeBuildService(
             return Fail($"The native version of {pack.Title} isn't built.");
         if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Length > 0)
             return Fail($"The native version of {pack.Title} is already running.");
+        CopyMiis(dolphinPaths.WiiFolderPath, NandDir);
         try
         {
             using var process = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = ProductDir(pack), UseShellExecute = false });
@@ -182,6 +196,30 @@ public sealed partial class NativeBuildService(
         catch (Exception ex)
         {
             return new OperationError { Message = $"The native version of {pack.Title} could not start: {ex.Message}", Exception = ex };
+        }
+    }
+
+    /// <summary>
+    /// The native programs have a NAND of their own and no Mii Channel, so they get Dolphin's Miis at every start: without them the
+    /// license screen has none of the player's. A copy only: Dolphin's file is never written.
+    /// </summary>
+    public static void CopyMiis(string dolphinWiiFolder, string nand)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(dolphinWiiFolder))
+                return;
+            var miis = Path.Combine("shared2", "menu", "FaceLib", "RFL_DB.dat");
+            var source = Path.Combine(dolphinWiiFolder, miis);
+            var target = Path.Combine(nand, miis);
+            if (!File.Exists(source))
+                return;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            CopyIfDifferent(source, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Dolphin may be writing the file right now; the game starts with the Miis it had
         }
     }
 
@@ -430,6 +468,12 @@ public sealed partial class NativeBuildService(
         var projectFile = Path.Combine(ws, "projects", projectName, "recomp.yml");
         var region = NativeProject.Region(original) ?? throw new InvalidDataException("The project file names no region.");
         var entry = NativeProject.EntryPoint(original) ?? throw new InvalidDataException("The project file names no entry point.");
+        var loginHook = NativeProject.LoginHook(original) ?? throw new InvalidDataException("The project file names no login hook.");
+        var gameInstructions = GameInstructions.Of(
+            File.ReadAllBytes(Path.Combine(ws, "Assets", "main.dol")),
+            File.ReadAllBytes(Path.Combine(ws, "Assets", "StaticR.rel")),
+            NativeProject.StaticRAddress(original) ?? throw new InvalidDataException("The project file names no address for StaticR.rel.")
+        );
 
         // Every installed pack's code is in the project: the base translation must know every address a pack patches.
         var profiles = new List<NativeProfile>();
@@ -439,11 +483,14 @@ public sealed partial class NativeBuildService(
                 continue;
             var packDir = Path.Combine(ws, "PulsarPacks", other.Key);
             Directory.CreateDirectory(Path.Combine(packDir, other.PackFolder));
-            CopyIfDifferent(CodePath(other), Path.Combine(packDir, "CodeR.pul"));
+            var regionIndex = "PEJK".IndexOf(region[0]);
+            var code = KamekCode.WithoutPatch(File.ReadAllBytes(CodePath(other)), regionIndex, loginHook);
+            code = KamekCode.WithoutWritesTo(code, regionIndex, gameInstructions);
+            WriteIfDifferent(Path.Combine(packDir, "CodeR.pul"), KamekCode.WithFunctionStarts(code));
             profiles.Add(NativeProject.ProfileOf(other, paths.ReadXml(other), paths.GetSaveChoice(other)));
         }
         File.WriteAllText(projectFile, NativeProject.WithPackProfiles(original, profiles));
-        var codeSha = Sha256OfFile(Path.Combine(ws, "PulsarPacks", pack.Key, "CodeR.pul"))!;
+        var codeSha = Sha256OfFile(CodePath(pack))!;
 
         // 2. Translation (seconds each)
         var steps = new (string Message, int Percent, string Log, string[] Arguments)[]
@@ -674,7 +721,8 @@ public sealed partial class NativeBuildService(
             NativeProject.GameId(original) ?? projectName,
             paths.GetSaveChoice(pack),
             exe,
-            DateTime.UtcNow
+            DateTime.UtcNow,
+            Recipe
         );
         File.WriteAllText(BuildInfoPath(pack), JsonSerializer.Serialize(info, JsonOptions));
         operation.Report(new(Message: "Done", Percent: 100));
@@ -890,6 +938,12 @@ public sealed partial class NativeBuildService(
         )
             return;
         File.Copy(source, target, overwrite: true);
+    }
+
+    private static void WriteIfDifferent(string target, byte[] content)
+    {
+        if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(content))
+            File.WriteAllBytes(target, content);
     }
 
     private static void CopyDirectory(string source, string target)

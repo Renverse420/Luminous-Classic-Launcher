@@ -41,7 +41,8 @@ public sealed class NativePresentation(
                 .SetExtraText(
                     $"The first build downloads WiiCompiled {NativeToolkitRelease.Tag} by patchzyy ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; "
                         + "294 MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
-                        + "WiiCompiled takes unmodified PAL, NTSC-U and NTSC-J discs. Online play doesn't work in the native version yet."
+                        + "WiiCompiled takes unmodified PAL, NTSC-U and NTSC-J discs. Online, the native version plays on Direct Connection; "
+                        + "Retro WFC doesn't work there yet."
                 )
                 .SetButtonText("Build", t("action.cancel"))
                 .AwaitAnswer();
