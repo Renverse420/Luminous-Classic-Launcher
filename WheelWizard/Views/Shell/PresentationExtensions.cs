@@ -48,6 +48,7 @@ public static class PresentationExtensions
         services.AddTransient<AvaloniaLoggerAdapter>();
         services.AddSingleton<ILaunchPrompts, LaunchPrompts>();
         services.AddSingleton<IDistributionOperationPresentation, DistributionOperationPresentation>();
+        services.AddSingleton<WheelWizard.Native.Presentation.INativePresentation, WheelWizard.Native.Presentation.NativePresentation>();
         return services;
     }
 }

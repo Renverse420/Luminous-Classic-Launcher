@@ -7,6 +7,9 @@ using Avalonia.Media;
 using Testably.Abstractions;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Models.Enums;
+using WheelWizard.Native;
+using WheelWizard.Native.Presentation;
+using WheelWizard.Settings;
 using WheelWizard.Views.Components;
 using WheelWizard.Views.Shell.Controls;
 using WheelWizard.Views.Shell.ViewModels;
@@ -18,6 +21,9 @@ public partial class HomePage : UserControl
     private HomeViewModel Model { get; }
 
     private IRandomSystem RandomSystem { get; }
+    private INativeBuildService Native { get; }
+    private INativePresentation NativeUi { get; }
+    private ISettingsManager Settings { get; }
 
     private readonly WheelTrail[] _trails;
     private WheelTrailState _currentTrailState = WheelTrailState.Static_None;
@@ -25,10 +31,19 @@ public partial class HomePage : UserControl
     private readonly TaskCompletionSource _initialContent = new();
     public Task InitialContentReady => _initialContent.Task;
 
-    public HomePage(HomeViewModel model, IRandomSystem randomSystem)
+    public HomePage(
+        HomeViewModel model,
+        IRandomSystem randomSystem,
+        INativeBuildService native,
+        INativePresentation nativeUi,
+        ISettingsManager settings
+    )
     {
         Model = model;
         RandomSystem = randomSystem;
+        Native = native;
+        NativeUi = nativeUi;
+        Settings = settings;
         InitializeComponent();
         _trails = [HomeTrail1, HomeTrail2, HomeTrail3, HomeTrail4, HomeTrail5];
         RandomSystem.Random.Shared.Shuffle(_trails);
@@ -38,10 +53,38 @@ public partial class HomePage : UserControl
         _selectingPack = true;
         PackToggle.SelectedIndex = Model.IsClassicActive ? 1 : 0;
         _selectingPack = false;
+        PlayWithToggle.IsVisible = Native.IsSupported;
+        // The column grows upwards from its bottom: lower it by the switch, so the title stays under the wheel
+        if (PlayWithToggle.IsVisible)
+            CenterColumn.Margin = new Thickness(0, 220, 0, 172);
+        RefreshPlayWith();
     }
 
     // Set while the code moves the toggle, so only the user's clicks switch the pack.
     private bool _selectingPack;
+
+    // The same for the Dolphin | Native PC switch
+    private bool _selectingPlayWith;
+
+    private void RefreshPlayWith()
+    {
+        _selectingPlayWith = true;
+        PlayWithToggle.SelectedIndex = NativePlay.IsChosen(Settings, Native, Model.ActivePack) ? 1 : 0;
+        _selectingPlayWith = false;
+    }
+
+    private async void PlayWithToggle_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_selectingPlayWith || PlayWithToggle.SelectedItem is not Control { Tag: string mode })
+            return;
+        // Native PC: built first when needed (asking before WiiCompiled's first download); it stays chosen only when the build is ready
+        if (mode == NativePlay.Native)
+            await NativeUi.ChooseNativeAsync(Model.ActivePack);
+        else
+            NativeUi.ChooseDolphin(Model.ActivePack);
+        RefreshPlayWith();
+        await Model.RefreshAsync();
+    }
 
     private async void PackToggle_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -58,6 +101,7 @@ public partial class HomePage : UserControl
         _selectingPack = true;
         PackToggle.SelectedIndex = Model.IsClassicActive ? 1 : 0;
         _selectingPack = false;
+        RefreshPlayWith();
     }
 
     protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -69,6 +113,8 @@ public partial class HomePage : UserControl
         // The pack may have changed elsewhere (the onboarding's choice): the sidebar's Discord button follows the pack Home shows
         if (TopLevel.GetTopLevel(this) is Layout layout)
             layout.UpdateDiscordLinks();
+        // ...and Play with may have been changed in Settings > Packs
+        RefreshPlayWith();
         try
         {
             await Model.RefreshAsync();

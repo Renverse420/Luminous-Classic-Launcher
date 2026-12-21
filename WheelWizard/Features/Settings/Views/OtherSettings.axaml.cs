@@ -5,6 +5,7 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Native;
+using WheelWizard.Native.Presentation;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.MessageTranslations;
@@ -27,6 +28,7 @@ public partial class OtherSettings : UserControl
     private ISdCardInstaller SdCard { get; }
     private ISettingsManager SettingsService { get; }
     private INativeBuildService Native { get; }
+    private INativePresentation NativeUi { get; }
 
     public OtherSettings(
         IFileSystem fileSystem,
@@ -36,10 +38,12 @@ public partial class OtherSettings : UserControl
         IDistributionOperationPresentation operations,
         ISdCardInstaller sdCard,
         ISettingsManager settingsService,
-        INativeBuildService native
+        INativeBuildService native,
+        INativePresentation nativeUi
     )
     {
         Native = native;
+        NativeUi = nativeUi;
         _fileSystem = fileSystem;
         FilePicker = filePicker;
         Paths = paths;
@@ -177,14 +181,12 @@ public partial class OtherSettings : UserControl
         playWith.IsEnabled = !_settingsAreDisabled;
         playWith.SelectionChanged += async (_, _) =>
         {
-            var native = playWith.SelectedIndex == 1;
-            // Native stays chosen only with a finished build, so Play never starts a first build nobody agreed to
-            if (native && installed && Native.GetStatus(pack).State != NativeBuildState.Ready)
-            {
-                await BuildNativeAsync(pack, choosingNative: true);
-                return;
-            }
-            SettingsEditing.Set(SettingsService, setting, native ? NativePlay.Native : NativePlay.Dolphin);
+            // Native stays chosen only with a finished build (built now when needed); else back to Dolphin
+            if (playWith.SelectedIndex == 1)
+                await NativeUi.ChooseNativeAsync(pack);
+            else
+                NativeUi.ChooseDolphin(pack);
+            BuildPackSections();
         };
         rows.Children.Add(
             Row(
@@ -199,7 +201,12 @@ public partial class OtherSettings : UserControl
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var build = Button(status.State == NativeBuildState.NotBuilt ? "Build" : "Rebuild", "Download", ActionButtonTone.Primary);
         build.IsEnabled = installed && !_settingsAreDisabled;
-        build.Click += async (_, _) => await BuildNativeAsync(pack);
+        build.Click += async (_, _) =>
+        {
+            if (await NativeUi.BuildAsync(pack))
+                await NativeUi.OfferNativeAsync(pack);
+            BuildPackSections();
+        };
         var delete = Button(t("action.delete"), "Trash", ActionButtonTone.Secondary);
         delete.IsEnabled = _fileSystem.Directory.Exists(Native.FolderPath);
         delete.Click += async (_, _) => await DeleteNativeAsync();
@@ -213,42 +220,6 @@ public partial class OtherSettings : UserControl
                 "SettingsRowMiddle"
             )
         );
-    }
-
-    /// <param name="choosingNative">From "Play with": Native is kept when the build finished, Dolphin otherwise.</param>
-    private async Task BuildNativeAsync(PackDefinition pack, bool choosingNative = false)
-    {
-        if (!_fileSystem.Directory.Exists(_fileSystem.Path.Combine(Native.FolderPath, "WiiCompiled", NativeToolkitRelease.Tag)))
-        {
-            var go = await new YesNoWindow()
-                .SetMainText($"Build {pack.Title} for this PC?")
-                .SetExtraText(
-                    $"The first build downloads WiiCompiled {NativeToolkitRelease.Tag} by patchzyy ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; "
-                        + $"294 MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
-                        + "WiiCompiled takes unmodified PAL, NTSC-U and NTSC-J discs."
-                )
-                .SetButtonText("Build", t("action.cancel"))
-                .AwaitAnswer();
-            if (!go)
-            {
-                if (choosingNative)
-                    BuildPackSections(); // the drop-down back to Dolphin
-                return;
-            }
-        }
-        var result = await Operations.RunAsync($"Building {pack.Title} for this PC", operation => Native.BuildAsync(pack, operation));
-        if (result.IsFailure)
-            MessageTranslationHelper.ShowMessage(result.Error);
-        if (choosingNative)
-        {
-            var built = Native.GetStatus(pack).State == NativeBuildState.Ready;
-            SettingsEditing.Set(
-                SettingsService,
-                NativePlay.SettingOf(SettingsService, pack),
-                built ? NativePlay.Native : NativePlay.Dolphin
-            );
-        }
-        BuildPackSections();
     }
 
     private async Task DeleteNativeAsync()

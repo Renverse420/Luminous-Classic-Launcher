@@ -1,0 +1,92 @@
+using WheelWizard.CustomDistributions;
+using WheelWizard.Settings;
+using WheelWizard.Settings.Views;
+using WheelWizard.Shared.MessageTranslations;
+using WheelWizard.Views.Dialogs;
+
+namespace WheelWizard.Native.Presentation;
+
+/// <summary>The steps between the native PC version and the person: building it (asking first when WiiCompiled isn't on this PC), and choosing it for Play.</summary>
+public interface INativePresentation
+{
+    /// <summary>Builds the pack's native PC version in a progress window; true when it is ready afterwards.</summary>
+    Task<bool> BuildAsync(PackDefinition pack);
+
+    /// <summary>
+    /// "Play with: Native PC" (Home's switch, the Packs page): builds first when needed. Native stays chosen only with a finished build, so Play
+    /// never starts a first build nobody agreed to; Dolphin otherwise. True when Play now starts the native version.
+    /// </summary>
+    Task<bool> ChooseNativeAsync(PackDefinition pack);
+
+    /// <summary>Play with Dolphin again.</summary>
+    void ChooseDolphin(PackDefinition pack);
+
+    /// <summary>After a build from the Build button: offers to play it from now on, when Play still starts Dolphin.</summary>
+    Task OfferNativeAsync(PackDefinition pack);
+}
+
+public sealed class NativePresentation(
+    INativeBuildService native,
+    ISettingsManager settings,
+    IDistributionOperationPresentation operations,
+    ICustomDistributionSingletonService distributions
+) : INativePresentation
+{
+    public async Task<bool> BuildAsync(PackDefinition pack)
+    {
+        if (!Directory.Exists(Path.Combine(native.FolderPath, "WiiCompiled", NativeToolkitRelease.Tag)))
+        {
+            var go = await new YesNoWindow()
+                .SetMainText($"Build {pack.Title} for this PC?")
+                .SetExtraText(
+                    $"The first build downloads WiiCompiled {NativeToolkitRelease.Tag} by patchzyy ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; "
+                        + "294 MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
+                        + "WiiCompiled takes unmodified PAL, NTSC-U and NTSC-J discs. Online play doesn't work in the native version yet."
+                )
+                .SetButtonText("Build", t("action.cancel"))
+                .AwaitAnswer();
+            if (!go)
+                return false;
+        }
+        var result = await operations.RunAsync($"Building {pack.Title} for this PC", operation => native.BuildAsync(pack, operation));
+        if (result.IsFailure)
+            MessageTranslationHelper.ShowMessage(result.Error);
+        return native.GetStatus(pack).State == NativeBuildState.Ready;
+    }
+
+    public async Task<bool> ChooseNativeAsync(PackDefinition pack)
+    {
+        if (!native.IsSupported)
+            return false;
+        if (distributions.Get(pack).InstalledVersion is null)
+        {
+            MessageTranslationHelper.ShowMessage(
+                Fail($"Install {pack.Title} first: the native PC version is built from the installed pack.")
+            );
+            ChooseDolphin(pack);
+            return false;
+        }
+        var ready = native.GetStatus(pack).State == NativeBuildState.Ready || await BuildAsync(pack);
+        SettingsEditing.Set(settings, NativePlay.SettingOf(settings, pack), ready ? NativePlay.Native : NativePlay.Dolphin);
+        return ready;
+    }
+
+    public void ChooseDolphin(PackDefinition pack) =>
+        SettingsEditing.Set(settings, NativePlay.SettingOf(settings, pack), NativePlay.Dolphin);
+
+    public async Task OfferNativeAsync(PackDefinition pack)
+    {
+        if (native.GetStatus(pack).State != NativeBuildState.Ready || NativePlay.IsChosen(settings, native, pack))
+            return;
+        var yes = await new YesNoWindow()
+            .SetMainText($"Play {pack.Title} with the native PC version?")
+            .SetExtraText(
+                "Home's Play button then starts the program that was just built instead of Dolphin. Switch back any time with Home's "
+                    + "Dolphin | Native PC switch or in Settings > Packs."
+            )
+            .SetButtonText("Native PC", "Keep Dolphin")
+            .AwaitAnswer();
+        if (yes)
+            SettingsEditing.Set(settings, NativePlay.SettingOf(settings, pack), NativePlay.Native);
+    }
+}
