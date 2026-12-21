@@ -47,6 +47,8 @@ public class NativeTests
             module_link_base: 0x80398C60
             output: build/mods/retro_rewind_full_cpp
             enable_retro_wfc: true
+            retro_wfc_payload: https://rwfc.net/api/wfc/payload?g=RMCJD00
+            retro_wfc_legacy_bootstrap_hook: 0x800ED608
             riivolution:
               xml: xml/RetroRewind6.xml
               options:
@@ -62,6 +64,9 @@ public class NativeTests
         Assert.Equal("J", NativeProject.Region(JapaneseProject));
         Assert.Equal("RMCJ01", NativeProject.GameId(JapaneseProject));
         Assert.Equal("0x800060A4", NativeProject.EntryPoint(JapaneseProject));
+        Assert.Equal(0x800ED608u, NativeProject.LoginHook(JapaneseProject));
+        Assert.Null(NativeProject.LoginHook(JapaneseProject.Replace("_legacy_bootstrap_hook", "_hook")));
+        Assert.Equal(0x8050FC60u, NativeProject.StaticRAddress(JapaneseProject));
     }
 
     [Fact]
@@ -98,6 +103,7 @@ public class NativeTests
         Assert.Contains("    module_link_base: 0x80398C60", luminous);
         Assert.Contains("    requires_game_id: RMCJ01", luminous);
         Assert.Contains("    enable_retro_wfc: false", luminous);
+        Assert.DoesNotContain("payload", luminous);
         Assert.Contains("      xml: ../Riivolution/LuminousReduxBETA.xml", luminous);
         Assert.Contains("        - section: Luminous Redux v2 BETA", luminous);
         Assert.Contains("          choice: 1", luminous);
@@ -198,5 +204,36 @@ public class NativeTests
             "[graphics]\nbackend = \"d3d12\"\n\n[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Classic/ctgpclassicB\"]\nretro_rewind_root = \"\"\n\n[input]\nport0 = \"keyboard\"\n",
             updated
         );
+    }
+
+    [Fact]
+    public void Miis_ComeFromDolphinsNand_WithoutTouchingIt()
+    {
+        var root = Directory.CreateTempSubdirectory("native-miis-").FullName;
+        try
+        {
+            var dolphin = Path.Combine(root, "Wii");
+            var nand = Path.Combine(root, "NAND");
+            NativeBuildService.CopyMiis(dolphin, nand); // Dolphin without Miis
+            Assert.False(Directory.Exists(nand));
+
+            var source = Path.Combine(dolphin, "shared2", "menu", "FaceLib", "RFL_DB.dat");
+            var target = Path.Combine(nand, "shared2", "menu", "FaceLib", "RFL_DB.dat");
+            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
+            File.WriteAllText(source, "my Miis");
+            NativeBuildService.CopyMiis(dolphin, nand);
+            Assert.Equal("my Miis", File.ReadAllText(target));
+
+            File.WriteAllText(source, "one more Mii");
+            NativeBuildService.CopyMiis(dolphin, nand);
+            Assert.Equal("one more Mii", File.ReadAllText(target));
+            Assert.Equal("one more Mii", File.ReadAllText(source));
+            NativeBuildService.CopyMiis("", nand); // no Dolphin set up
+            Assert.Equal("one more Mii", File.ReadAllText(target));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }
