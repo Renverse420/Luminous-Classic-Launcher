@@ -7,7 +7,6 @@ using WheelWizard.ApplicationData;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.DolphinInstaller;
 using WheelWizard.Localization;
-using WheelWizard.Recomp;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
 using WheelWizard.Shared.Platform;
@@ -24,7 +23,7 @@ public class SettingsManagerTests
     [Fact]
     public void RecommendedSettings_CanReenableAfterPartialDisableFailure()
     {
-        using var manager = CreateManager(new MockFileSystem(), out _, out var dolphinManager, out _);
+        using var manager = CreateManager(new MockFileSystem(), out _, out var dolphinManager);
         var children = dolphinManager
             .ReceivedCalls()
             .Where(call => call.GetMethodInfo().Name == nameof(IDolphinSettingManager.RegisterSetting))
@@ -63,7 +62,7 @@ public class SettingsManagerTests
     [InlineData("SSAA")]
     public void RecommendedSettings_PropagatesChildSaveFailureAndCanRetry(string failedSetting)
     {
-        using var manager = CreateManager(new MockFileSystem(), out _, out var dolphinManager, out _);
+        using var manager = CreateManager(new MockFileSystem(), out _, out var dolphinManager);
         var children = dolphinManager
             .ReceivedCalls()
             .Where(call => call.GetMethodInfo().Name == nameof(IDolphinSettingManager.RegisterSetting))
@@ -97,7 +96,7 @@ public class SettingsManagerTests
     [Fact]
     public void Get_InfersTheTypeFromTheSetting()
     {
-        var manager = CreateManager(new MockFileSystem(), out _, out _, out _);
+        var manager = CreateManager(new MockFileSystem(), out _, out _);
 
         string language = manager.Get(manager.WW_LANGUAGE);
         Assert.Equal("en", language);
@@ -116,7 +115,7 @@ public class SettingsManagerTests
     [Fact]
     public void Set_Throws_WhenProvidedValueIsNull()
     {
-        var manager = CreateManager(new MockFileSystem(), out _, out _, out _);
+        var manager = CreateManager(new MockFileSystem(), out _, out _);
 
         Assert.Throws<ArgumentNullException>(() => manager.Set<string>(manager.WW_LANGUAGE, null!));
     }
@@ -124,7 +123,7 @@ public class SettingsManagerTests
     [Fact]
     public void Set_ReturnsFalse_WhenValidationFails()
     {
-        var manager = CreateManager(new MockFileSystem(), out _, out _, out _);
+        var manager = CreateManager(new MockFileSystem(), out _, out _);
 
         var result = manager.Set(manager.FOCUSED_USER, 99, skipSave: true);
 
@@ -137,7 +136,7 @@ public class SettingsManagerTests
     [InlineData(2.01)]
     public void SavedWindowScale_RejectsValuesOutsideBounds(double scale)
     {
-        var manager = CreateManager(new MockFileSystem(), out _, out _, out _);
+        var manager = CreateManager(new MockFileSystem(), out _, out _);
 
         var result = manager.Set(manager.SAVED_WINDOW_SCALE, scale, skipSave: true);
 
@@ -150,7 +149,7 @@ public class SettingsManagerTests
     [InlineData(2.01)]
     public void WindowScalePreview_RejectsValuesOutsideBounds(double scale)
     {
-        var manager = CreateManager(new MockFileSystem(), out _, out _, out _);
+        var manager = CreateManager(new MockFileSystem(), out _, out _);
 
         var result = manager.Set(manager.WINDOW_SCALE, scale, skipSave: true);
 
@@ -161,7 +160,7 @@ public class SettingsManagerTests
     [Fact]
     public void ValidateCorePathSettings_ReturnsAllExpectedIssues_WhenDefaultsAreInvalid()
     {
-        var manager = CreateManager(new RealFileSystem(), out _, out _, out _);
+        var manager = CreateManager(new RealFileSystem(), out _, out _);
 
         var result = manager.ValidateCorePathSettings();
 
@@ -176,7 +175,7 @@ public class SettingsManagerTests
     public void PathsSetupCorrectly_ReturnsTrue_WhenCorePathsAreValid()
     {
         var fileSystem = new MockFileSystem();
-        var manager = CreateManager(fileSystem, out _, out _, out _);
+        var manager = CreateManager(fileSystem, out _, out _);
         var userFolderPath = $"/wheelwizard-user-{Guid.NewGuid():N}";
         var gameFilePath = Path.Combine(userFolderPath, "game.iso");
         var dolphinLocation = SettingsTestUtils.GetValidDolphinLocation(fileSystem);
@@ -192,14 +191,13 @@ public class SettingsManagerTests
     [Fact]
     public void LoadSettings_CallsUnderlyingManagersOnlyOnce()
     {
-        var manager = CreateManager(new MockFileSystem(), out var whWzManager, out var dolphinManager, out var recompManager);
+        var manager = CreateManager(new MockFileSystem(), out var whWzManager, out var dolphinManager);
 
         manager.LoadSettings();
         manager.LoadSettings();
 
         whWzManager.Received(1).LoadSettings(Path.Combine(SettingsTestUtils.CreateApplicationDataLocation().DirectoryPath, "config.json"));
         dolphinManager.Received(1).LoadSettings(Path.Combine("", "Config"));
-        recompManager.Received(1).LoadSettings(SettingsTestUtils.CreateRecompPaths().ConfigFilePath);
     }
 
     [Fact]
@@ -215,12 +213,10 @@ public class SettingsManagerTests
         using var manager = new SettingsManager(
             new WhWzSettingManager(Substitute.For<ILogger<WhWzSettingManager>>(), fs),
             dolphinManager,
-            Substitute.For<IRecompSettingManager>(),
             fs,
             SettingsTestUtils.CreateSettingsSignalBus(),
             new DolphinPathResolver(fs, new RuntimeEnvironment()),
             SettingsTestUtils.CreateApplicationDataLocation(),
-            SettingsTestUtils.CreateRecompPaths(),
             new RuntimeEnvironment(),
             Substitute.For<IUnixCommandService>()
         );
@@ -248,12 +244,10 @@ public class SettingsManagerTests
         using var manager = new SettingsManager(
             new WhWzSettingManager(Substitute.For<ILogger<WhWzSettingManager>>(), fs),
             new DolphinSettingManager(fs),
-            Substitute.For<IRecompSettingManager>(),
             fs,
             SettingsTestUtils.CreateSettingsSignalBus(),
             new DolphinPathResolver(fs, new RuntimeEnvironment()),
             SettingsTestUtils.CreateApplicationDataLocation(),
-            SettingsTestUtils.CreateRecompPaths(),
             new RuntimeEnvironment(),
             Substitute.For<IUnixCommandService>()
         );
@@ -267,25 +261,21 @@ public class SettingsManagerTests
     private static SettingsManager CreateManager(
         IFileSystem fileSystem,
         out IWhWzSettingManager whWzSettingManager,
-        out IDolphinSettingManager dolphinSettingManager,
-        out IRecompSettingManager recompSettingManager
+        out IDolphinSettingManager dolphinSettingManager
     )
     {
         whWzSettingManager = Substitute.For<IWhWzSettingManager>();
         dolphinSettingManager = Substitute.For<IDolphinSettingManager>();
-        recompSettingManager = Substitute.For<IRecompSettingManager>();
         var commands = Substitute.For<IUnixCommandService>();
         commands.IsCommandAvailable("/usr/bin/env").Returns(true);
 
         return new SettingsManager(
             whWzSettingManager,
             dolphinSettingManager,
-            recompSettingManager,
             fileSystem,
             SettingsTestUtils.CreateSettingsSignalBus(),
             new DolphinPathResolver(fileSystem, new RuntimeEnvironment()),
             SettingsTestUtils.CreateApplicationDataLocation(),
-            SettingsTestUtils.CreateRecompPaths(),
             new RuntimeEnvironment(),
             commands
         );
@@ -519,13 +509,6 @@ public class SettingsStartupInitializerTests
 
 internal static class SettingsTestUtils
 {
-    public static IRecompPaths CreateRecompPaths()
-    {
-        var paths = Substitute.For<IRecompPaths>();
-        paths.ConfigFilePath.Returns(Path.GetFullPath("/settings-test-data/Recomp/Config.toml"));
-        return paths;
-    }
-
     public static IApplicationDataLocation CreateApplicationDataLocation()
     {
         var location = Substitute.For<IApplicationDataLocation>();

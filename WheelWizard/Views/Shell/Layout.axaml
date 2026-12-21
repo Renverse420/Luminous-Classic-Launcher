@@ -13,7 +13,6 @@
         ExtendClientAreaToDecorationsHint="True"
         ExtendClientAreaTitleBarHeightHint="30"
         CanResize="False" CanMaximize="False" Background="Transparent"
-        xmlns:mods="clr-namespace:WheelWizard.Mods.Views"
         xmlns:miis="clr-namespace:WheelWizard.WiiManagement.MiiManagement.Views"
         xmlns:rooms="clr-namespace:WheelWizard.RrRooms.Views"
         xmlns:community="clr-namespace:WheelWizard.WheelWizardData.Views"
@@ -33,7 +32,7 @@
                                           Foreground="{StaticResource Neutral400}"
                                           FontSize="16" IconSize="20"
                                           HorizontalAlignment="Left" VerticalAlignment="Center"
-                                          Margin="5,0,5,0" AutomationProperties.Name="Wheel Wizard"
+                                          Margin="5,0,5,0" AutomationProperties.Name="Luminous &amp; Classic Launcher"
                                           PointerPressed="TitleLabel_OnPointerPressed" />
                 </StackPanel>
             </Grid>
@@ -107,9 +106,6 @@
             <shellControls:SidebarRadioButton IconData="{StaticResource UserCircle}"
                                            PageType="{x:Type community:UserProfilePage}"
                                            Text="{loc:T page_title.my_profiles}" x:Name="MyProfilesButton" />
-            <shellControls:SidebarRadioButton IconData="{StaticResource CubesStacked}"
-                                           PageType="{x:Type mods:ModsPage}"
-                                           Text="{loc:T page_title.patches}" x:Name="ModsButton" />
             <shellControls:SidebarRadioButton IconData="{StaticResource Shirt}"
                                            PageType="{x:Type miis:MiiListPage}"
                                            Text="{loc:T page_title.my_miis}" />
@@ -122,9 +118,6 @@
                                            BoxIconData="{StaticResource UserCouple}"
                                            BoxIconSize="14"
                                            BoxTip="{loc:T hover.players_online.none}" />
-            <shellControls:SidebarRadioButton IconData="{StaticResource Award}"
-                                           PageType="{x:Type community:LeaderboardPage}"
-                                           Text="{loc:T page_title.leaderboard}" />
             <shellControls:SidebarRadioButton IconData="{StaticResource Friends}"
                                            Text="{loc:T page_title.friends}" x:Name="FriendsButton"
                                            PageType="{x:Type community:FriendsPage}"
@@ -133,16 +126,13 @@
             <TextBlock Text="{loc:T category.other}" Classes="SidebarSectionText"
                        x:Name="OtherSectionText" IsVisible="False" />
             <!-- Repurposing this translation from settings -->
-            <shellControls:SidebarRadioButton IconData="{StaticResource Code}"
-                                           PageType="{x:Type design:TestingPage}"
-                                           Text="Testing Mode" x:Name="TestingButton" IsVisible="False" />
         </StackPanel>
         </Border>
 
         <components:ActionButton Grid.Column="0" components:Dropdown.AllowDismissInteraction="True" Grid.Row="5"
                                     x:Name="SupportUsButton"
-                                    IconData="{StaticResource CoffeeIcon}"
-                                    Text="{loc:T action.link.support}"
+                                    IconData="{StaticResource DiscordIcon}"
+                                    Text="Discord"
                                     FontSize="13"
                                     Click="SupportUs_OnClick"
                                     HorizontalAlignment="Left"
@@ -249,7 +239,7 @@
                                 <PathIcon Data="{StaticResource InfoTip}" Width="16" Height="16" />
                             </MenuItem.Icon>
                         </MenuItem>
-                        <MenuItem Header="{loc:T action.link.discord}" Click="Discord_Click" MinWidth="120">
+                        <MenuItem x:Name="DiscordMenuItem" Header="Discord" Click="Discord_Click" MinWidth="120">
                             <MenuItem.Icon>
                                 <PathIcon Data="{StaticResource DiscordIcon}" Width="16" Height="16" />
                             </MenuItem.Icon>
@@ -259,15 +249,15 @@
                                 <PathIcon Data="{StaticResource GithubIcon}" Width="16" Height="16" />
                             </MenuItem.Icon>
                         </MenuItem>
-                        <MenuItem Header="{loc:T action.report_problem}" Click="ReportProblem_Click" MinWidth="120">
+                        <MenuItem Header="Wheel Wizard (based on)" Click="Upstream_Click" MinWidth="120">
                             <MenuItem.Icon>
-                                <PathIcon Data="{StaticResource WarningTip}" Width="16" Height="16" />
+                                <PathIcon Data="{StaticResource GithubIcon}" Width="16" Height="16" />
                             </MenuItem.Icon>
                         </MenuItem>
                         <MenuItem x:Name="CollapsedSupportMenuItem" IsVisible="False"
-                                  Header="{loc:T action.link.support}" Click="Support_Click">
+                                  Header="Discord" Click="Support_Click">
                             <MenuItem.Icon>
-                                <PathIcon Data="{StaticResource CoffeeIcon}" Width="16" Height="16" />
+                                <PathIcon Data="{StaticResource DiscordIcon}" Width="16" Height="16" />
                             </MenuItem.Icon>
                         </MenuItem>
                     </ContextMenu>

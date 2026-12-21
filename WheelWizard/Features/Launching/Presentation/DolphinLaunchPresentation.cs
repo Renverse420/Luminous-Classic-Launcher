@@ -34,7 +34,7 @@ public sealed class DolphinLaunchPresentation : IDolphinLaunchPresentation
 
     public void OpenUpdateInstructions(bool bundled) =>
         ViewUtils.OpenLink(
-            bundled ? "https://flathub.org/apps/io.github.TeamWheelWizard.WheelWizard" : "https://dolphin-emu.org/download/"
+            bundled ? "https://github.com/Renverse420/Luminous-Classic-Launcher/releases" : "https://dolphin-emu.org/download/"
         );
 
     public async Task RunUpdateAsync(Func<IProgress<int>, Task<OperationResult>> update)

@@ -1,13 +1,13 @@
-using WheelWizard.ApplicationIntegration;
+using WheelWizard.CustomDistributions;
 
 namespace WheelWizard.ApplicationLifecycle;
 
-public sealed record StartupOptions(string? ProtocolArgument, bool LaunchRetroRewind, bool AcceptDiscordInvite = false)
+/// <param name="LaunchPack">The pack <c>--launch luminous|classic</c> asked to start, or <see langword="null"/>.</param>
+public sealed record StartupOptions(PackDefinition? LaunchPack)
 {
     public static StartupOptions Parse(IReadOnlyList<string> arguments)
     {
-        var protocol = arguments.FirstOrDefault(argument => argument.StartsWith("wheelwizard://", StringComparison.OrdinalIgnoreCase));
-        var launch = false;
+        PackDefinition? launch = null;
         for (var index = 0; index < arguments.Count; ++index)
         {
             var argument = arguments[index];
@@ -22,9 +22,14 @@ public sealed record StartupOptions(string? ProtocolArgument, bool LaunchRetroRe
             else if (argument.StartsWith("--launch=", StringComparison.OrdinalIgnoreCase))
                 target = argument["--launch=".Length..].Trim();
 
-            launch |= target?.ToLowerInvariant() is "rr" or "retrorewind" or "retro-rewind";
+            launch = target?.ToLowerInvariant() switch
+            {
+                "luminous" or "lum" or "luminousredux" => Packs.Luminous,
+                "classic" or "ctgpc" or "ctgpclassic" => Packs.Classic,
+                _ => launch,
+            };
         }
-        var discordInvite = arguments.Any(DiscordInviteLauncher.IsLaunchArgument);
-        return new StartupOptions(protocol, launch, discordInvite);
+
+        return new StartupOptions(launch);
     }
 }

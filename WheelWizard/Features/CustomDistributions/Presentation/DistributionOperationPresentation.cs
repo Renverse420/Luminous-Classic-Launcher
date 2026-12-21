@@ -5,14 +5,31 @@ namespace WheelWizard.CustomDistributions.Presentation;
 
 public sealed class DistributionOperationPresentation : IDistributionOperationPresentation
 {
+    public async Task<OperationResult> RunAsync(string title, Func<DistributionOperation, Task<OperationResult>> action)
+    {
+        var window = new ProgressWindow(title);
+        try
+        {
+            window.Show();
+            return await DistributionPresentation.RunAsync(window, action);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     public async Task<OperationResult> RunAsync(IDistribution distribution, DistributionAction action)
     {
-        var title =
-            distribution is RetroRewindBeta
-                ? action == DistributionAction.Install
-                    ? "Installing test build"
-                    : "Updating test build"
-                : "Progress Window";
+        var title = distribution is PackDistribution pack
+            ? action switch
+            {
+                DistributionAction.Install => $"Installing {pack.Title}",
+                DistributionAction.Update => $"Updating {pack.Title}",
+                DistributionAction.Remove => $"Removing {pack.Title}",
+                _ => $"Reinstalling {pack.Title}",
+            }
+            : "Progress Window";
         var window = new ProgressWindow(title);
         try
         {

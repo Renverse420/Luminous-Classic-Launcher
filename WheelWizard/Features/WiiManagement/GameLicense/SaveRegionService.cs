@@ -7,7 +7,8 @@ namespace WheelWizard.WiiManagement.GameLicense;
 
 public interface ISaveRegionService
 {
-    List<MarioKartWiiEnums.Regions> GetAvailableRegions(string saveDirectory);
+    /// <summary>The regions that have an <c>rksys.dat</c> in the folder <paramref name="saveFolder"/> gives for them.</summary>
+    List<MarioKartWiiEnums.Regions> GetAvailableRegions(Func<MarioKartWiiEnums.Regions, string?> saveFolder);
 
     /// <summary>The region of the Mario Kart Wii game file in the settings, or <c>None</c> when it can't be read.</summary>
     MarioKartWiiEnums.Regions GetGameFileRegion();
@@ -16,12 +17,12 @@ public interface ISaveRegionService
     /// The region whose save Dolphin will use: the game file's region when it can be read,
     /// otherwise the last used region, otherwise the first region that has a save.
     /// </summary>
-    MarioKartWiiEnums.Regions ResolveActiveRegion(string saveDirectory);
+    MarioKartWiiEnums.Regions ResolveActiveRegion(Func<MarioKartWiiEnums.Regions, string?> saveFolder);
 }
 
 public sealed class SaveRegionService(IFileSystem fileSystem, ISettingsManager settings, IDiscImageService discImages) : ISaveRegionService
 {
-    public List<MarioKartWiiEnums.Regions> GetAvailableRegions(string saveDirectory)
+    public List<MarioKartWiiEnums.Regions> GetAvailableRegions(Func<MarioKartWiiEnums.Regions, string?> saveFolder)
     {
         var validRegions = new List<MarioKartWiiEnums.Regions>();
 
@@ -30,12 +31,8 @@ public sealed class SaveRegionService(IFileSystem fileSystem, ISettingsManager s
             if (region == MarioKartWiiEnums.Regions.None)
                 continue;
 
-            // Build the folder path using the region's game ID
-            var regionFolderName = GameRegion.GetGameId(region);
-            var regionFolderPath = fileSystem.Path.Combine(saveDirectory, regionFolderName);
-
-            // Check if the directory exists
-            if (!fileSystem.Directory.Exists(regionFolderPath))
+            var regionFolderPath = saveFolder(region);
+            if (regionFolderPath is null || !fileSystem.Directory.Exists(regionFolderPath))
                 continue;
 
             // Check if there is at least one .rksys file in the folder
@@ -55,13 +52,13 @@ public sealed class SaveRegionService(IFileSystem fileSystem, ISettingsManager s
         return info.IsSuccess ? GameRegion.FromGameId(info.Value.GameId) : MarioKartWiiEnums.Regions.None;
     }
 
-    public MarioKartWiiEnums.Regions ResolveActiveRegion(string saveDirectory)
+    public MarioKartWiiEnums.Regions ResolveActiveRegion(Func<MarioKartWiiEnums.Regions, string?> saveFolder)
     {
         var gameRegion = GetGameFileRegion();
         if (gameRegion != MarioKartWiiEnums.Regions.None)
             return gameRegion;
 
-        var lastRegion = settings.Get<MarioKartWiiEnums.Regions>(settings.RR_REGION);
-        return lastRegion != MarioKartWiiEnums.Regions.None ? lastRegion : GetAvailableRegions(saveDirectory)[0];
+        var lastRegion = settings.Get<MarioKartWiiEnums.Regions>(settings.GAME_REGION);
+        return lastRegion != MarioKartWiiEnums.Regions.None ? lastRegion : GetAvailableRegions(saveFolder)[0];
     }
 }

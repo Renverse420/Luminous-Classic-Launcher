@@ -19,7 +19,6 @@ using WheelWizard.Views.Components;
 using WheelWizard.Views.Dialogs;
 using WheelWizard.Views.Shell;
 using WheelWizard.Views.Shell.Navigation;
-using WheelWizard.WheelWizardData.Domain;
 using WheelWizard.WiiManagement;
 using WheelWizard.WiiManagement.GameLicense;
 using WheelWizard.WiiManagement.GameLicense.Domain;
@@ -45,14 +44,10 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
 
     private LiveRoomsService LiveRooms { get; }
 
-    private VrHistoryGraph HistoryGraph { get; }
-
     /// <summary>The licenses with a Mii, in slot order, peeking over the profile card.</summary>
     public ObservableCollection<LicenseTab> LicenseTabs { get; } = [];
 
     private IGameLicenseSingletonService GameLicenseService { get; }
-
-    private IRrBadgeSingletonService BadgeService { get; }
 
     private IMiiDbService MiiDbService { get; }
 
@@ -121,7 +116,6 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
     private string _br = string.Empty;
     private string _wins = string.Empty;
     private string _racesPlayed = string.Empty;
-    private BadgeVariant[] _badges = [];
 
     /// <summary>The selected license's Mii name.</summary>
     public string PlayerName
@@ -155,13 +149,6 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
     {
         get => _racesPlayed;
         private set => Set(ref _racesPlayed, value);
-    }
-
-    /// <summary>The selected license's community badges (show each with a <see cref="CommunityBadge"/>).</summary>
-    public BadgeVariant[] Badges
-    {
-        get => _badges;
-        private set => Set(ref _badges, value);
     }
 
     private int _currentUserIndex;
@@ -201,36 +188,16 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
 
     #endregion
 
-    #region VR history size
-
-    /// <summary>The chart takes the room left at the bottom of the page, between these heights.</summary>
-    private const double MinChartHeight = 170;
-
-    private const double MaxChartHeight = 280;
-
-    private void FitChart()
-    {
-        var used = ProfileBody.Bounds.Height + ProfileBody.Margin.Top + ProfileBody.Margin.Bottom;
-        var spare = ProfileContent.Bounds.Height - used;
-        var height = Math.Clamp(Math.Floor(HistoryGraph.ChartHeight + spare), MinChartHeight, MaxChartHeight);
-        if (Math.Abs(height - HistoryGraph.ChartHeight) >= 1)
-            HistoryGraph.ChartHeight = height;
-    }
-
-    #endregion
-
     /// <summary>
     /// The card face is only this wide with the sidebar collapsed; the BR fills the room that leaves on its right.
     /// </summary>
     private const double BrStatMinWidth = 280;
 
     public UserProfilePage(
-        VrHistoryGraph historyGraph,
         ICustomCharactersService customCharacters,
         INavigationService navigation,
         LiveRoomsService liveRooms,
         IGameLicenseSingletonService gameLicenseService,
-        IRrBadgeSingletonService badgeService,
         IMiiDbService miiDbService,
         ISettingsManager settingsService
     )
@@ -239,19 +206,13 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
         Navigation = navigation;
         LiveRooms = liveRooms;
         GameLicenseService = gameLicenseService;
-        BadgeService = badgeService;
         MiiDbService = miiDbService;
         SettingsService = settingsService;
-        HistoryGraph = historyGraph;
         InitializeComponent();
-        HistoryHost.Content = historyGraph;
-        historyGraph.Bind(VrHistoryGraph.FriendCodeProperty, new Binding("CurrentFriendCode") { Source = this });
         _currentUserIndex = FocusedUser;
         GreetWithMii();
         UpdatePage();
         DataContext = this;
-        ProfileContent.SizeChanged += (_, _) => FitChart();
-        ProfileBody.SizeChanged += (_, _) => FitChart();
         CardFace.SizeChanged += (_, e) => BrStat.IsVisible = e.NewSize.Width >= BrStatMinWidth;
     }
 
@@ -311,10 +272,9 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
         CurrentMii = currentPlayer.Mii;
         IsOnline = currentPlayer.IsOnline;
         HasCurrentUserRoom = IsUserInLiveRoom(currentPlayer.FriendCode);
-        Badges = BadgeService.GetBadges(currentPlayer.FriendCode).ToArray();
 
         // The region follows the game file, so it is shown rather than picked.
-        var region = SettingsService.Get<MarioKartWiiEnums.Regions>(SettingsService.RR_REGION);
+        var region = SettingsService.Get<MarioKartWiiEnums.Regions>(SettingsService.GAME_REGION);
         RegionBadge.IsVisible = region != MarioKartWiiEnums.Regions.None;
         RegionBadge.Text = GameRegion.GetDisplayName(region);
 

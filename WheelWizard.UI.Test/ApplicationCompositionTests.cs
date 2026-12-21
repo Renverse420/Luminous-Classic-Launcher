@@ -15,8 +15,6 @@ using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
 using WheelWizard.Localization;
 using WheelWizard.MiiImages.Views;
-using WheelWizard.Mods;
-using WheelWizard.Mods.Views;
 using WheelWizard.RrRooms.Views;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Views;
@@ -58,11 +56,11 @@ public class ApplicationCompositionTests
         registrations.AddWheelWizardServices(location);
         registrations.AddSingleton<IFileSystem>(fileSystem);
         registrations.AddTransient(typeof(IApiCaller<>), typeof(OfflineApiCaller<>));
-        var modsLoaded = new TaskCompletionSource<OperationResult>();
-        var mods = Substitute.For<IModManager>();
-        mods.Mods.Returns([]);
-        mods.ReloadAsync().Returns(modsLoaded.Task);
-        registrations.AddSingleton(mods);
+        // The room list is the slow first content the window waits for before it replaces the splash.
+        var roomsLoaded = new TaskCompletionSource<OperationResult<List<WheelWizard.RrRooms.RwfcRoomStatusRoom>>>();
+        var rooms = Substitute.For<WheelWizard.RrRooms.IRrRoomsSingletonService>();
+        rooms.GetRoomsAsync().Returns(roomsLoaded.Task);
+        registrations.AddSingleton(rooms);
         TimerCallback? expire = null;
         object? timerState = null;
         var time = Substitute.For<System.TimeProvider>();
@@ -112,22 +110,22 @@ public class ApplicationCompositionTests
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => opening);
                 Assert.Equal(0, desktop.MainWindow.Opacity);
                 Assert.True(splash.IsVisible);
-                modsLoaded.SetResult(OperationResult.Ok());
+                roomsLoaded.SetResult(OperationResult.Ok(new List<WheelWizard.RrRooms.RwfcRoomStatusRoom>()));
                 splash.Close();
                 return;
             }
             if (completion == "timeout")
                 expire!(timerState);
             else
-                modsLoaded.SetResult(OperationResult.Ok());
+                roomsLoaded.SetResult(OperationResult.Ok(new List<WheelWizard.RrRooms.RwfcRoomStatusRoom>()));
             await opening;
             Assert.False(splash.IsVisible);
             Assert.Equal(1, desktop.MainWindow.Opacity);
             Assert.True(desktop.MainWindow.ShowInTaskbar);
             if (completion == "timeout")
             {
-                Assert.False(modsLoaded.Task.IsCompleted);
-                modsLoaded.SetResult(OperationResult.Ok());
+                Assert.False(roomsLoaded.Task.IsCompleted);
+                roomsLoaded.SetResult(OperationResult.Ok(new List<WheelWizard.RrRooms.RwfcRoomStatusRoom>()));
             }
             var original = Assert.IsType<Layout>(desktop.MainWindow);
             // The shell is fixed-size on every platform, including Linux tiling desktops.
@@ -137,18 +135,7 @@ public class ApplicationCompositionTests
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             var navigation = services.GetRequiredService<INavigationService>();
             Assert.IsType<HomePage>(navigation.CurrentPage);
-            Type[] pages =
-            [
-                typeof(FriendsPage),
-                typeof(RoomsPage),
-                typeof(ModsPage),
-                typeof(ModBrowserPage),
-                typeof(MiiListPage),
-                typeof(LeaderboardPage),
-                typeof(UserProfilePage),
-                typeof(TestingPage),
-                typeof(SettingsPage),
-            ];
+            Type[] pages = [typeof(FriendsPage), typeof(RoomsPage), typeof(MiiListPage), typeof(UserProfilePage), typeof(SettingsPage)];
             var sidebar = original.FindControl<StackPanel>("SidePanelButtons")!;
             var sidebarBounds = sidebar.Bounds;
             var sidebarPosition = sidebar.TranslatePoint(default, original);
@@ -157,15 +144,6 @@ public class ApplicationCompositionTests
                 navigation.NavigateTo(page);
                 original.UpdateLayout();
                 Assert.IsType(page, navigation.CurrentPage);
-                if (page == typeof(LeaderboardPage))
-                {
-                    Assert.Equal(sidebarBounds, sidebar.Bounds);
-                    Assert.Equal(sidebarPosition, sidebar.TranslatePoint(default, original));
-                    typeof(LeaderboardPage).GetProperty(nameof(LeaderboardPage.HasData))!.SetValue(navigation.CurrentPage, true);
-                    original.UpdateLayout();
-                    Assert.Equal(sidebarBounds, sidebar.Bounds);
-                    Assert.Equal(sidebarPosition, sidebar.TranslatePoint(default, original));
-                }
             }
             navigation.NavigateTo<SettingsPage>(typeof(AppearanceSettings));
             original.UpdateLayout();

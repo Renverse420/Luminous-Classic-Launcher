@@ -69,72 +69,8 @@ public class HomeViewModelTests
         Assert.True(fixture.Model.CanExecuteMain);
     }
 
-    [Theory]
-    [InlineData(WheelWizardStatus.NotInstalled, "setup failed")]
-    [InlineData(WheelWizardStatus.OutOfDate, "setup failed")]
-    [InlineData(WheelWizardStatus.NotInstalled, @"Not enough free space on C:\. Failed to read drive information.")]
-    public async Task FailedRecompSetup_OffersIssueReporting(WheelWizardStatus status, string message)
-    {
-        using var fixture = new Fixture();
-        fixture.Settings.IsRecompModeActive().Returns(true);
-        fixture.Launcher.GetCurrentStatus().Returns(status);
-        OperationResult failure = Fail(message);
-        fixture.Launcher.Install().Returns(failure);
-        fixture.Launcher.Update().Returns(failure);
-        await fixture.Model.RefreshAsync();
-
-        await fixture.Model.ExecuteMainAsync();
-
-        fixture.Presentation.Received(1).ShowRecompSetupError(Arg.Is<OperationError>(error => error.Message == message));
-        fixture.Presentation.DidNotReceive().ShowError(Arg.Any<OperationError>());
-    }
-
-    [Theory]
-    [InlineData(
-        WheelWizardStatus.NotInstalled,
-        @"Not enough free space on C:\. Setup needs approximately 16,0 GiB free, but only 13,9 GiB is available."
-    )]
-    [InlineData(
-        WheelWizardStatus.OutOfDate,
-        @"Not enough free space on D:\. Local recompilation needs approximately 16.0 GiB free, but only 5.2 GiB is available."
-    )]
-    public async Task LowDiskSpace_ShowsTheDriveAndAmountsWithoutOfferingAReport(WheelWizardStatus status, string message)
-    {
-        using var fixture = new Fixture();
-        fixture.Settings.IsRecompModeActive().Returns(true);
-        fixture.Launcher.GetCurrentStatus().Returns(status);
-        fixture.Launcher.Install().Returns((OperationResult)Fail(message));
-        fixture.Launcher.Update().Returns((OperationResult)Fail(message));
-        await fixture.Model.RefreshAsync();
-
-        await fixture.Model.ExecuteMainAsync();
-
-        fixture.Presentation.Received(1).ShowError(Arg.Is<OperationError>(error => error.Message == message));
-        fixture.Presentation.DidNotReceive().ShowRecompSetupError(Arg.Any<OperationError>());
-    }
-
-    [Theory]
-    [InlineData(MessageTranslation.Warning_RecompOperationCancelled)]
-    [InlineData(MessageTranslation.Warning_RecompInstallationBusy)]
-    [InlineData(MessageTranslation.Warning_RecompDownloadTimeout)]
-    [InlineData(MessageTranslation.Warning_RecompUnsupportedDisc)]
-    [InlineData(MessageTranslation.Warning_RecompBlockedByAppControl)]
-    public async Task RecompSetupWarning_DoesNotOfferAReport(MessageTranslation warning)
-    {
-        using var fixture = new Fixture();
-        fixture.Settings.IsRecompModeActive().Returns(true);
-        fixture.Launcher.GetCurrentStatus().Returns(WheelWizardStatus.OutOfDate);
-        fixture.Launcher.Update().Returns((OperationResult)Fail("setup warning", warning));
-        await fixture.Model.RefreshAsync();
-
-        await fixture.Model.ExecuteMainAsync();
-
-        fixture.Presentation.Received(1).ShowError(Arg.Any<OperationError>());
-        fixture.Presentation.DidNotReceive().ShowRecompSetupError(Arg.Any<OperationError>());
-    }
-
     [Fact]
-    public async Task FailedRetroRewindSetup_ShowsAPlainError()
+    public async Task FailedPackUpdate_ShowsAPlainError()
     {
         using var fixture = new Fixture();
         fixture.Launcher.GetCurrentStatus().Returns(WheelWizardStatus.OutOfDate);
@@ -144,7 +80,6 @@ public class HomeViewModelTests
         await fixture.Model.ExecuteMainAsync();
 
         fixture.Presentation.Received(1).ShowError(Arg.Any<OperationError>());
-        fixture.Presentation.DidNotReceive().ShowRecompSetupError(Arg.Any<OperationError>());
     }
 
     [Theory]
@@ -209,35 +144,6 @@ public class HomeViewModelTests
     }
 
     [Fact]
-    public async Task RecompMode_HidesAndDisablesDirectDolphinLaunch()
-    {
-        using var fixture = new Fixture();
-        fixture.Settings.IsRecompModeActive().Returns(true);
-        await fixture.Model.RefreshAsync();
-
-        await fixture.Model.LaunchDolphinAsync();
-
-        Assert.False(fixture.Model.IsDolphinVisible);
-        Assert.False(fixture.Model.CanLaunchDolphin);
-        Assert.Empty(fixture.Dolphin.ReceivedCalls());
-    }
-
-    [Fact]
-    public async Task AprilFirst_UsesCalendarAndShowsFourPromptsBeforeLaunch()
-    {
-        using var fixture = new Fixture();
-        fixture.Calendar.IsAprilFirst.Returns(true);
-        fixture.Launcher.Launch().Returns(Ok());
-        await fixture.Model.RefreshAsync();
-
-        await fixture.Model.ExecuteMainAsync();
-
-        Assert.Equal("Retro Beefbai", fixture.Model.GameTitle);
-        await fixture.Presentation.Received(4).ShowLaunchPromptAsync(Arg.Any<HomeLaunchPrompt>());
-        await fixture.Launcher.Received(1).Launch();
-    }
-
-    [Fact]
     public async Task DisposedModel_IgnoresPendingStatusResponse()
     {
         using var fixture = new Fixture();
@@ -259,25 +165,25 @@ public class HomeViewModelTests
         public ISettingsManager Settings { get; } = Substitute.For<ISettingsManager>();
         public IDolphinLaunchService Dolphin { get; } = Substitute.For<IDolphinLaunchService>();
         public IHomePresentation Presentation { get; } = Substitute.For<IHomePresentation>();
-        public ISeasonalCalendar Calendar { get; } = Substitute.For<ISeasonalCalendar>();
         public HomeViewModel Model { get; }
 
         public Fixture()
         {
             var provider = Substitute.For<ILauncherProvider>();
             provider.GetActiveLauncher().Returns(Launcher);
-            Launcher.GameTitle.Returns("Retro Rewind");
+            Launcher.GameTitle.Returns("Luminous Redux");
+            var paths = Substitute.For<ICustomDistributionPaths>();
+            paths.ActivePack.Returns(Packs.Luminous);
             Launcher.GetCurrentStatus().Returns(WheelWizardStatus.Ready);
             Settings.PathsSetupCorrectly().Returns(true);
             Model = new HomeViewModel(
                 provider,
+                paths,
+                Substitute.For<ICustomDistributionSingletonService>(),
                 Dolphin,
                 Settings,
                 Presentation,
-                Calendar,
-                Substitute.For<IRandomSystem>(),
-                new ElapsedTimeProvider(),
-                Substitute.For<IRetroRewindBackgroundInstall>()
+                new ElapsedTimeProvider()
             );
         }
 

@@ -36,8 +36,7 @@ public class RoomPresenceTests
         var service = new GameLicenseSingletonService(
             Substitute.For<IMiiDbService>(),
             Substitute.For<IFileSystem>(),
-            Substitute.For<IRrBadgeSingletonService>(),
-            Substitute.For<IRrRatingReader>(),
+            Substitute.For<IPackRatingReader>(),
             Substitute.For<ISettingsManager>(),
             Substitute.For<ISaveRegionService>(),
             Substitute.For<IDolphinPaths>(),
@@ -106,11 +105,9 @@ public class RoomPresenceTests
     {
         var presence = new RoomPresence();
         var rooms = Substitute.For<IRrRoomsSingletonService>();
-        var leaderboard = Substitute.For<IRrLeaderboardSingletonService>();
-        leaderboard.GetTopPlayersAsync(50).Returns(Ok(new List<RwfcLeaderboardEntry>()));
         var licenses = Substitute.For<IGameLicenseSingletonService>();
         licenses.ActiveCurrentFriends.Returns([]);
-        var service = new TestRooms(Substitute.For<IRrBadgeSingletonService>(), rooms, leaderboard, licenses, presence);
+        var service = new TestRooms(rooms, licenses, presence);
         rooms
             .GetRoomsAsync()
             .Returns(
@@ -141,17 +138,9 @@ public class RoomPresenceTests
         licenses.Received(1).RefreshOnlineStatus();
     }
 
-    private sealed class TestRooms(
-        IRrBadgeSingletonService data,
-        IRrRoomsSingletonService rooms,
-        IRrLeaderboardSingletonService leaderboard,
-        IGameLicenseSingletonService licenses,
-        IRoomPresence presence
-    )
+    private sealed class TestRooms(IRrRoomsSingletonService rooms, IGameLicenseSingletonService licenses, IRoomPresence presence)
         : LiveRoomsService(
-            data,
             rooms,
-            leaderboard,
             licenses,
             presence,
             Substitute.For<IPollingScheduler>(),

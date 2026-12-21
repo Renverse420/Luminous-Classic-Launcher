@@ -1,6 +1,5 @@
 using System.IO.Abstractions;
 using WheelWizard.Dolphin.Paths;
-using WheelWizard.Recomp;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Binary;
 using WheelWizard.Shared.IO;
@@ -58,13 +57,7 @@ public interface IMiiRepositoryService
     OperationResult ForceCreateDatabase();
 }
 
-public class MiiRepositoryServiceService(
-    IFileSystem fileSystem,
-    ISettingsManager settings,
-    IRecompPaths recompPaths,
-    IDolphinPaths dolphinPaths,
-    IRecompDolphinDataService? recompDolphinData = null
-) : IMiiRepositoryService
+public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths dolphinPaths) : IMiiRepositoryService
 {
     private const int MiiLength = 74;
     private const int MaxMiiSlots = 100;
@@ -72,8 +65,7 @@ public class MiiRepositoryServiceService(
     private const int HeaderOffset = 0x04;
     private static readonly byte[] EmptyMii = Enumerable.Repeat((byte)0x00, MiiLength).ToArray();
 
-    private string ResolveMiiDbFilePath() =>
-        fileSystem.Path.GetMiiDbFilePath(GameNandLocator.Resolve(settings, recompPaths, dolphinPaths, recompDolphinData).FolderPath);
+    private string ResolveMiiDbFilePath() => fileSystem.Path.GetMiiDbFilePath(dolphinPaths.WiiFolderPath);
 
     public List<byte[]> LoadAllBlocks()
     {

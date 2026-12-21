@@ -12,9 +12,9 @@ public sealed class ApplicationDataDirectories
     public ApplicationDataDirectories(IFileSystem fileSystem, IRuntimeEnvironment environment)
     {
         var sandboxed = environment.IsFlatpakSandboxed(fileSystem);
-        var portable = !sandboxed && fileSystem.File.Exists("portable-ww.txt");
+        var portable = !sandboxed && fileSystem.File.Exists("portable-lcl.txt");
         var baseDirectory = portable ? string.Empty : environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        DefaultDirectoryPath = fileSystem.Path.NormalizePath(fileSystem.Path.Combine(baseDirectory, "CT-MKWII"));
-        OverrideFilePath = fileSystem.Path.Combine(baseDirectory, "wheelwizard-appdata-location");
+        DefaultDirectoryPath = fileSystem.Path.NormalizePath(fileSystem.Path.Combine(baseDirectory, "LuminousClassicLauncher"));
+        OverrideFilePath = fileSystem.Path.Combine(baseDirectory, "luminous-classic-launcher-appdata-location");
     }
 }

@@ -44,15 +44,16 @@ public class HomeDolphinLaunchTests
         provider.GetActiveLauncher().Returns(launcher);
         var settings = Substitute.For<ISettingsManager>();
         settings.PathsSetupCorrectly().Returns(true);
+        var paths = Substitute.For<ICustomDistributionPaths>();
+        paths.ActivePack.Returns(Packs.Luminous);
         return new(
             provider,
+            paths,
+            Substitute.For<ICustomDistributionSingletonService>(),
             dolphin,
             settings,
             presentation,
-            Substitute.For<ISeasonalCalendar>(),
-            Substitute.For<IRandomSystem>(),
-            new ElapsedTimeProvider(),
-            Substitute.For<IRetroRewindBackgroundInstall>()
+            new ElapsedTimeProvider()
         );
     }
 

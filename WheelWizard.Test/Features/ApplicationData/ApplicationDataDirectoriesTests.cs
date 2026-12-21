@@ -7,9 +7,9 @@ namespace WheelWizard.Test.Features.ApplicationData;
 public class ApplicationDataDirectoriesTests
 {
     [Theory]
-    [InlineData(false, false, "/appdata/CT-MKWII")]
-    [InlineData(true, false, "/launcher/CT-MKWII")]
-    [InlineData(true, true, "/appdata/CT-MKWII")]
+    [InlineData(false, false, "/appdata/LuminousClassicLauncher")]
+    [InlineData(true, false, "/launcher/LuminousClassicLauncher")]
+    [InlineData(true, true, "/appdata/LuminousClassicLauncher")]
     public void DefaultLocation_HonorsPortableMarker_ExceptInsideFlatpak(bool portable, bool sandboxed, string expected)
     {
         var fs = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.Linux).UseCurrentDirectory("/launcher"));
@@ -18,7 +18,7 @@ public class ApplicationDataDirectoriesTests
         environment.IsLinux.Returns(true);
         environment.GetFolderPath(Environment.SpecialFolder.ApplicationData).Returns("/appdata");
         if (portable)
-            fs.File.WriteAllText("portable-ww.txt", "");
+            fs.File.WriteAllText("portable-lcl.txt", "");
         if (sandboxed)
         {
             fs.File.WriteAllText("/.flatpak-info", "");

@@ -150,9 +150,20 @@
             -->
         </Border>
 
-        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="180" Margin="0,220">
+        <!-- Which pack Home plays, installs and updates -->
+        <components:SegmentedControl Grid.Row="0" x:Name="PackToggle" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                     Variant="Dark" Margin="0,0,10,10"
+                                     IsEnabled="{Binding CanSwitchPack}"
+                                     SelectionChanged="PackToggle_OnSelectionChanged">
+            <components:SegmentOption Padding="12,7" Tag="luminous" Text="Luminous Redux" />
+            <components:SegmentOption Padding="12,7" Tag="classic" Text="CTGP Classic" />
+        </components:SegmentedControl>
+
+        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="240" Margin="0,220">
 
             <TextBlock HorizontalAlignment="Center" Classes="TitleText" x:Name="GameTitle" Text="{Binding GameTitle}" />
+            <TextBlock HorizontalAlignment="Center" Classes="TinyText Muted" x:Name="VersionText" Margin="0,4,0,0"
+                       Text="{Binding VersionText}" IsVisible="{Binding IsVersionVisible}" />
             <components:ActionButton x:Name="PlayButton" IsLoading="{Binding IsLoading}"
                                IsEnabled="{Binding CanExecuteMain}"
                                Tone="{Binding ButtonTone}"
@@ -160,7 +171,7 @@
                                PointerExited="PlayButton_OnPointerExit"
                                IconData="{StaticResource Play}"
                                Click="PlayButton_Click"
-                               Margin="0,20,0,0" />
+                               Width="180" Margin="0,20,0,0" />
             <components:ActionButton Tone="Secondary" x:Name="DolphinButton"
                                IsEnabled="{Binding CanLaunchDolphin}"
                                IsVisible="{Binding IsDolphinVisible}"

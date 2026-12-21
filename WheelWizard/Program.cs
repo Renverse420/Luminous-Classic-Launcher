@@ -5,7 +5,6 @@ using Avalonia.Logging;
 using Serilog;
 using Testably.Abstractions;
 using WheelWizard.ApplicationData;
-using WheelWizard.ApplicationIntegration;
 using WheelWizard.ApplicationLifecycle;
 using WheelWizard.ApplicationLifecycle.Logging;
 using WheelWizard.MiiImages.Views;
@@ -161,10 +160,10 @@ public class Program : IDesignerEntryPoint
         catch (Exception e)
         {
             Console.WriteLine(e);
-            Console.WriteLine("Resetting the Wheel Wizard directory due to an error");
+            Console.WriteLine("Resetting the Luminous & Classic Launcher directory due to an error");
             var resetWasSuccessful = applicationData.TryReset(out var errorMessage);
             if (!string.IsNullOrWhiteSpace(errorMessage))
-                Console.WriteLine($"Error message recorded when the Wheel Wizard directory was reset: {errorMessage}");
+                Console.WriteLine($"Error message recorded when the Luminous & Classic Launcher directory was reset: {errorMessage}");
             if (!resetWasSuccessful)
                 throw;
 
@@ -242,10 +241,10 @@ public class Program : IDesignerEntryPoint
                 Environment.CurrentDirectory = executableDirectory;
         }
 
-        // Enable overriding this base/working directory through the `WW_BASEDIR` environment variable
+        // Enable overriding this base/working directory through the `LCL_BASEDIR` environment variable
         // (this can be relative to the default WheelWizard working directory as well).
-        // This override also influences the `portable-ww.txt` portability check.
-        var whWzBaseDir = Environment.GetEnvironmentVariable("WW_BASEDIR") ?? string.Empty;
+        // This override also influences the `portable-lcl.txt` portability check.
+        var whWzBaseDir = Environment.GetEnvironmentVariable("LCL_BASEDIR") ?? string.Empty;
         try
         {
             var whWzBaseDirAbsolute = fileSystem.Path.GetFullPath(whWzBaseDir);
@@ -260,8 +259,5 @@ public class Program : IDesignerEntryPoint
     private static void Setup(IServiceProvider serviceProvider)
     {
         serviceProvider.GetRequiredService<ISettingsStartupInitializer>().Initialize();
-        var registration = serviceProvider.GetRequiredService<IUrlProtocolRegistration>().EnsureRegistered(Environment.ProcessPath);
-        if (registration.IsFailure)
-            Log.Warning(registration.Error.Exception, "URL protocol registration failed: {Message}", registration.Error.Message);
     }
 }

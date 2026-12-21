@@ -10,7 +10,6 @@ using WheelWizard.Dolphin.Paths;
 using WheelWizard.DolphinInstaller;
 using WheelWizard.Models.Enums;
 using WheelWizard.Onboarding;
-using WheelWizard.Recomp;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
 using WheelWizard.Shared.Desktop.Storage;
@@ -86,13 +85,10 @@ public partial class WhWzSettings : UserControl
 
     private void ConfigureLocationFieldsForActiveFrontend()
     {
-        var recompEnabled = SettingsService.IsRecompModeActive();
-        DolphinExecutableField.IsVisible = !recompEnabled && !DolphinPaths.Layout.IsFlatpakSandboxed();
-        GameLocationBorder.CornerRadius = recompEnabled ? new Avalonia.CornerRadius(12, 12, 5, 5) : new Avalonia.CornerRadius(5);
-        DolphinUserFolderLabel.Text = recompEnabled
-            ? $"{t("option.dolphin_user_path")} ({t("helper_text.optional")})"
-            : t("option.dolphin_user_path");
-        ToolTip.SetTip(LocationWarningIcon, recompEnabled ? t("helper_text.must_set_game_path") : t("helper_text.must_set_paths"));
+        DolphinExecutableField.IsVisible = !DolphinPaths.Layout.IsFlatpakSandboxed();
+        GameLocationBorder.CornerRadius = new Avalonia.CornerRadius(5);
+        DolphinUserFolderLabel.Text = t("option.dolphin_user_path");
+        ToolTip.SetTip(LocationWarningIcon, t("helper_text.must_set_paths"));
     }
 
     private void RefreshLocalizedCodeText()
@@ -214,7 +210,7 @@ public partial class WhWzSettings : UserControl
         var currentValue = DolphinPaths.ExecutablePath;
         var command = await new TextInputWindow()
             .SetMainText("Enter Dolphin launch command")
-            .SetExtraText("Enter the terminal command Wheel Wizard should use to launch Dolphin.")
+            .SetExtraText("Enter the terminal command Luminous & Classic Launcher should use to launch Dolphin.")
             .SetPlaceholderText("Example: flatpak run org.DolphinEmu.dolphin-emu")
             .SetInitialText(IsConfiguredExecutableFile(currentValue) ? string.Empty : currentValue)
             .SetButtonText(t("action.cancel"), t("action.save"))
@@ -426,7 +422,7 @@ public partial class WhWzSettings : UserControl
     private void UpdateManagedDolphinActions()
     {
         var canManage = ManagedDolphin.Kind is ManagedDolphinKind.Portable or ManagedDolphinKind.Flatpak;
-        ManageDolphinButton.IsVisible = canManage && !ManagedDolphin.IsActive && !SettingsService.IsRecompModeActive();
+        ManageDolphinButton.IsVisible = canManage && !ManagedDolphin.IsActive;
         RemoveManagedDolphinButton.IsVisible =
             ManagedDolphin.Kind == ManagedDolphinKind.Portable && ManagedDolphin.IsInstalled && ManagedDolphin.CanRemove;
         ManagedDolphinActions.IsVisible = ManageDolphinButton.IsVisible || RemoveManagedDolphinButton.IsVisible;
@@ -607,7 +603,7 @@ public partial class WhWzSettings : UserControl
         return new MessageBoxWindow()
             .SetMessageType(MessageBoxWindow.MessageType.Error)
             .SetTitleText(t("message_error.data_folder_move.title"))
-            .SetInfoText("Wheel Wizard couldn't resolve the selected folder. Please choose a different location.")
+            .SetInfoText("Luminous & Classic Launcher couldn't resolve the selected folder. Please choose a different location.")
             .ShowDialog();
     }
 }

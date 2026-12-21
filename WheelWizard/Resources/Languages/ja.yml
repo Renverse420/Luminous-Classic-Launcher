@@ -1,125 +1,70 @@
----
 ja:
   action:
     apply: 適用
     back: 戻る
-    browse: 探す
     cancel: キャンセル
     copy_friend_code: フレンドコードをコピー
     delete: 削除
-    disable_all: すべて無効
-    do_manually: 手動で行う
-    download_and_install: ダウンロードとインストール
     duplicate: コピー
     edit: 編集
-    enable_all: すべて有効
     export: エクスポート
     favorite: お気に入り
-    gamebanana_page: Gamebananaのページ
     import: インポート
     install: インストール
-    keep: 維持
     launch_dolphin: Dolphinを起動する
     link:
-      discord: お問い合わせ
       github: ソースコード
-      support: サポート
     maybe_later: また後で
     'no': いいえ
     ok: OK
-    open_folder: フォルダを開く
     play: プレイ
     play_offline: オフラインでプレイ
-    randomize: ランダム
     rename: 名前を変更する
-    report: 報告する
     revert: 元に戻す
     save: 保存
-    save_external_mii: Miiを"自分のMii"に追加する
     submit: 提出
-    un_install: アンインストール
     unfavorite: お気に入り解除
     update: アップデート
-    upload_crash_log: "クラッシュログを送信"
     view_custom_chars: 特殊記号を見る
-    view_mod: Modを見る
     view_room: ルームを見る
     'yes': はい
   attribute:
     average_room_vr: 平均VR
     br_abbreviation: BR
     br_full: バトルレーティング
-    description: 説明
-    downloads: ダウンロード
-    enabled: 有効
-    friend_code: フレンドコード
-    gender: 性別
-    gender_female: 女
-    gender_male: 男
     id: ID
-    images: 画像
     is_online: オンラインかどうか
-    likes: いいね
-    losses: 負け
     message: メッセージ
     mii:
       beard_type: ひげの種類
       creator_name: 作成者の名前
       default_name: 新しいMii
-      eyebrow_type: 眉毛の種類
       facial_feature: 顔立ち
-      fav_color: 好きな色
-      gender: 性別
       gender_female: 女
       gender_male: 男
-      glasses_color: メガネの色
-      glasses_type: メガネの種類
-      hair_color: 髪の色
-      hair_type: 髪の種類
       head_shape: 顔の形
       height: 高さ
-      horizontal_position: 横の位置 (左/右)
-      irish_color: 目の色
-      mirror_hair: 髪型の反転
-      mouth_type: 口の種類
-      mustache_size: 口ひげの大きさ
       mustache_type: 口ひげの種類
-      mustache_vertical_position: 口ひげの縦の位置 (上/下)
       name: Miiの名前
-      nose_type: 鼻の種類
-      rotation: 回転 (左/右に回転する)
-      size: 大きさ
-      skin_color: 肌の色
-      space_between: 間隔
-      vertical_position: 縦の位置 (上/下)
       width: 幅
     mii_section:
       eyebrows: 眉毛
       eyes: 目
-      face: 顔
       facial_hair: ひげ
-      general: 一般
       glasses: メガネ
       hair: 髪
       lips: 口
       mole: ホクロ
       nose: 鼻
-    mod_name: Modの名前
     name: 名前
-    player_count: プレイヤー
-    priority: 優先度
     races_played: プレイしたレース数
     sort_by: 並び替え
     speed: 速度
-    status: 状態
-    status_offline: オフライン
     status_online: オンライン
     time_online: オンライン時間
-    title: タイトル
     total_games_played: プレイした総回数
     total_games_won: 勝利した総回数
     type: 種類
-    views: 閲覧
     vr_abbreviation: VR
     vr_full: バーサスレーティング
     wins: 勝ち
@@ -127,31 +72,22 @@ ja:
     about: 情報
     general: 一般
     other: その他
-    video: 映像
   empty_content:
     no_friends: ゲーム内でフレンドを追加できます
     no_friends_title: まだフレンドがいません！
     no_miis: Miiのデータを読み込めません。必ず一度はゲームを起動してください。
     no_miis_title: まだMiiがありません！
-    no_mod_selected: リスト内のModを選択して詳細を表示します
-    no_mod_selected_title: Modが選択されていません
-    no_mods: Modでゲームを改変 (キャラクターの見た目など) できます。下のボタンを押してModのインポートを開始してください。
-    no_mods_title: Modが見つかりませんでした
     no_profiles: ここにプロフィールを載せるには一度プレイする必要があります
     no_rooms: インターネットに接続されていないか、誰もプレイしていない可能性があります。
     no_rooms_title: ルームが見つかりませんでした
   helper_note:
-    creator_name_less10: 作成者の名前の長さは10文字以下にしてください
     creator_name_less11: 作成者の名前の長さは10文字以下にしてください
     name_must_between: 名前の長さは3文字から10文字にしてください
   helper_text:
-    30_fps: ゲームが30FPSで動作するようになります(通常は60FPS)
-    enable_animations: Wheel Wizard内のアニメーションを有効にします
     end_with_exe: パスの拡張子は必ず .exe にしてください
     end_with_x: 'パスは次のもので終わります:'
     force_disable_wiimote: ゲーム内ではWiiリモコンを無効にしますが、Wiiチャンネルでは有効にします
     launch_with_dolphin: ゲームと一緒にDolphinのメインウィンドウを起動します
-    must_set_paths: Retro Rewindをプレイする前に、これらの3つのパスを設定する必要があります
     optional: 任意
     recommended: スタッタリングやラグスパイクなどを軽減するために、特定のDolphinの設定を変更します
     resolution_scale: デフォルト解像度は1xです
@@ -167,28 +103,13 @@ ja:
       none: 現在 オンラインのプレイヤーがいません
       one: 現在 オンラインのプレイヤーが 1人います
       other: 現在 オンラインのプレイヤーが %{count}人います
-    primary_profile: メインのプロファイルはWheel Wizardクライアントで参照されます
-    rooms_online:
-      none: 現在 開いているルームがありません
-      one: 現在 開いているルームが 1部屋あります
-      other: 現在 開いているルームが %{count}部屋あります
     rooms_page_disclaimer: |-
       ルームに直接合流する機能はないことに注意してください。
       特定のルームに参加するには、フレンドを通して合流するか、オンラインサーバーに参加して合流する必要があります。
   list_title:
-    friends: フレンド
-    miis: Mii
     players: プレイヤー
     rooms: ルーム
   message_error:
-    abort_rr:
-      extra:
-        failed_update_apply: アップデートの適用に失敗しました。中止しています。
-        failed_update_delete: アップデートファイルの削除に失敗しました。中止しています。
-        invalid_file_path: |-
-          無効なファイルパスが検知されました。開発者に連絡してください。
-          サーバーエラー:  %{error}
-      title: Retro Rewindのアップデートを中止
     failed_change_mii:
       title: Miiの変更に失敗しました
     failed_change_name:
@@ -198,80 +119,28 @@ ja:
     failed_install_dolphin:
       extra: Dolphinエミュレーターのインストールに失敗しました。Dolphinのflatpakバージョンのインストールを手動で行ってみてください。
       title: Dolphinのインストールに失敗
-    failed_retrieve_mod:
-      title: Modの情報取得に失敗
-    game_crashed:
-      extra: "%{reason} のため、ゲームが停止しました。クラッシュログを送信していただくと、問題の発見と修正に役立ちます。"
-      title: "WiiCompiled がクラッシュしました"
     generic_error:
       title: エラーが発生しました
-    last_session_crashed:
-      extra: "クラッシュレポートを送信していただくと、問題の発見と修正に役立ちます。このメッセージを閉じるとゲームが起動します。"
-      title: "前回の Retro Rewind のプレイ中にクラッシュしました"
-    mod_download_fail:
-      extra: 'ダウンロード中にエラーが発生しました: %{error}'
-      title: Modのダウンロードに失敗しました
-    no_mod_folder:
-      extra: Modフォルダーがありません
     restart_admin_fail:
       extra: 管理者権限で再起動するのに失敗しました。
   message_success:
     mii_changed: Miiが正しく変更されました
-    rr_up_to_date:
-      title: Retro Rewindは最新です。
     settings_saved:
       title: 設定が保存されました！
   message_warning:
     cannot_delete_fav_mii:
       extra: 選択したMiiのうち1体以上がお気に入りに設定されています。誤って削除してしまうのを防ぐため、お気に入りに設定されていないMiiのみ削除できます
       title: お気に入りのMiiは削除できません
-    cant_view_mod:
-      extra:
-        not_from_browser: ModブラウザーでインストールしていないModは閲覧できません
-        something_else: 選択されたModを開こうとした際に問題が発生しました
-      title: このModは閲覧できません
     dolphin_not_found:
       extra: |-
         Dolphinエミュレーターのフォルダーが自動では見つかりませんでした。
         フォルダーを手動で見つけてください。詳細については「help」をクリックしてください。
       title: Dolphinエミュレーターのフォルダーが見つかりませんでした
-    fail_check_updates:
-      extra: 現在アップデートを確認できません。インターネットに接続されていないか、サーバーがダウンしている可能性があります
-      title: アップデートの確認に失敗しました
-    invalid_name:
-      extra:
-        mod_name_exists: "「%{modName}」というModは既に存在しています。"
-      title: その名前にはできません
     invalid_paths:
       extra: すべてのパスが正しいことを確認して、もう一度お試しください。
       title: 無効なパスです
-    mod_name_empty:
-      extra: Modの名前を入力してください
-      title: Modの名前は空にできません
-    mod_name_invalid:
-      extra: Modの名前に無効な文字が含まれています
-      title: Modの名前が無効です
-    multiple_files_selected:
-      title: 複数のファイルが選択されています
-    no_connect_server:
-      extra: サーバーに接続できませんでした。後でもう一度試してください。
-      title: サーバーに接続できませんでした
-    not_find_dolphin:
-      extra: Dolphinエミュレーターが見つかりませんでした。設定でパスを設定してください。
     not_find_game:
       extra: ゲームファイルが見つかりませんでした。設定でパスを設定してください。
-    unable_download_mod:
-      extra: ファイルが見つかりませんでした
-      title: Modをダウンロードできません
-    unable_update_wh_wz:
-      extra:
-        reason_location: |-
-          Wheel Wizardが更新できません。アプリが書き込み可能なフォルダーにあることを確認してください。
-          現在のフォルダーが見つかりません。
-        reason_network: |-
-          Wheel Wizardが最新かどうか確認できません。
-          ネットワークの問題が発生している可能性があります。
-      title: Wheel Wizardのアップデートを無効にする
   option:
     dolphin_emulator_exe: Dolphinエミュレーターを実行可能にする
     dolphin_user_path: Dolphinのユーザーフォルダー
@@ -280,15 +149,10 @@ ja:
     launch_with_dolphin: Dolphinウィンドウでゲームを起動する
     make_primary: このライセンスに切り替える
     mario_kart_game: マリオカートWiiのゲームファイル
-    open_config: 設定フォルダーを開く
-    open_game_folder: ゲームフォルダーを開く
-    open_save_folder: セーブフォルダーを開く
     recommended: 推奨設定
-    reinstall: Retro Rewindの再インストール
     renderer: レンダラー
     show_fps: FPSの表示
     v_sync: VSync(垂直同期)
-    wh_wz_language: Wheel Wizardの言語
     window_scale: ウィンドウサイズ
   page_title:
     friends: フレンド
@@ -301,36 +165,17 @@ ja:
     settings: 設定
   placeholder:
     enter_mii_name: Miiの名前を入力してください...
-    enter_mod_name: Modの名前を入力してください...
-    enter_path: 希望のパスを入力してください...
     enter_text_here: ここにテキストを入力してください...
     search_for_players: プレイヤーを検索します...
-    search_mod: Modを検索します...
   popup_title:
-    mii_editor: Miiエディター
     mii_selector: Miiセレクター
-    mod_browser: Modブラウザー
-    mod_details: Modの詳細
   progress:
     downloading_mb: "%{megabytes}MBをダウンロード中"
     estimated_time_remaining: 'おおよその残り時間:'
-    installing_dolphin: Dolphinエミュレーターをインストール
-    installing_mods: Modをインストール
-    installing_mods_count: "%{amount}個のModをインストール"
-    installing_rr: Retro Rewindをインストール
-    installing_rr_first_time: Retro Rewindをインストール (初回)
-    latest_wh_wz_github: githubから最新のWheel Wizardを入手
-    processing_xof_y: "%{total}個中%{processed} 個のファイルを処理しています..."
-    this_may_take_a_while: インターネットの状況によっては時間がかかる場合があります
-    update_rr: Retro Rewindをアップデート
-    update_wh_wz: Wheel Wizardをアップデート
   question:
     apply_scale:
       extra: 変更の保存を選択しないと、この変更は%{remainingTime}で変更前に戻ります
       title: 新しいウィンドウサイズを適用しますか？
-    dolphin_flatpak:
-      extra: Dolphinエミュレーターのflatpakバージョンがインストールされていないようです。私たちが（あなたのアカウントのみに）インストールしてもよろしいですか？
-      title: Dolphin flatpakバージョンのインストール
     dolphin_found:
       extra: |-
         意味がよく分からなければ、「はい」をクリックしてください。
@@ -339,29 +184,9 @@ ja:
     enter_new_name:
       extra: '名前をこれから変更します: %{name}'
       title: 新しい名前を入力してください
-    install_mod:
-      title: 'Modのダウンロードとインストールを行いますか: %{modName}？'
-    launch_clear_mods_found:
-      extra: |-
-        Modなしでゲームを起動しようとしています。
-        My Stuffフォルダーをクリアしますか？
-      title: Modが見つかりました
-    new_version_wh_wz:
-      extra: Wheel Wizardのバージョン%{latestVersion} (現在のバージョンは%{currentVersion}) が利用できます。すぐにアップデートしますか？
-      title: Wheel Wizardのアップデートがあります
     old_rksys_found:
       extra: 古いセーブデータが見つかりました。このセーブデータを使用しますか？(おすすめ)
       title: 古いrksys.datが見つかりました
-    reinstall_rr:
-      extra: Retro Rewindを再インストールしてもよろしいですか？
-      title: Retro Rewindの再インストール
-    rr_not_determined:
-      extra: Retro Rewindのバージョンを判別できませんでした。Retro Rewindを再インストールしますか？
-      title: Retro Rewindをダウンロードする
-    rr_to_old:
-      extra: Retro Rewindのバージョンが古すぎるため更新できません。Retro Rewindを再インストールしますか？
-      title: Retro Rewindのバージョンが古すぎます
-    search_mod: Modを検索しています...
     sure_delete:
       extra: 削除は永久的であり、元に戻すことはできません
       title: "%{name}を削除してもよろしいですか？"
@@ -380,14 +205,8 @@ ja:
   section:
     general: 一般
     graphics: グラフィックス
-    installation: インストール
-    language: 言語
     location_paths: パス設定
-    performance: パフォーマンス設定
-    renderer: レンダラー設定
     resolution: 解像度
-    wh_wz_appearance: Wheel Wizardの見た目
-    wii: Wii設定
   snackbar_error:
     mii_failure_create: Mii '%{error}'の作成に失敗しました
     mii_failure_deserialize: Mii '%{error}'の復元に失敗しました
@@ -413,32 +232,15 @@ ja:
   state:
     config_not_finished: 未設定
     custom: カスタム
-    error: エラー
     extracting: ファイル展開中...
-    installed: インストール済み
-    installing: インストール中...
     loading: ロード中...
     no_license: ライセンスなし
     no_name: Player
     no_profiles: プロフィールなし
     no_server: サーバーがありません
-    success: 成功
     unknown: 不明
-    updating: アップデート中...
-    warning: 警告
   text:
-    crash_report_id: "%{id} として送信しました。ID はクリップボードにコピーされています。クラッシュを報告する際に記載してください。"
-    crash_report_id_not_copied: "%{id} として送信しました。クラッシュを報告する際にこの ID を記載してください。"
-    crash_report_notice: "クラッシュログにはプレイ内容に関する情報が含まれる場合があります。"
-    crash_report_uploaded: "送信済み"
-    crash_upload_failed: "送信できませんでした。後でもう一度試すか、Issue を作成してログを添付してください。"
     language_translated_by: 'この言語はこれらの方が翻訳しました: %{translators}'
-    made_by_string: |-
-      作成者: %{firstAuthor}
-      と %{secondAuthor}
-    powered_gamebanana: GameBananaによって提供されています
-    thanks_translators: 'すべての翻訳者さんに感謝します:'
-    wh_wz_translation_percentage: この言語の翻訳は%{percentage}%完了しています
   time:
     days:
       one: 1日
@@ -454,8 +256,6 @@ ja:
       other: "%{count}秒"
   value:
     language:
-      arabic: アラビア語
-      chinese: 中国語
       czech: チェコ語
       dutch: オランダ語
       english: 英語
@@ -465,7 +265,6 @@ ja:
       italian: イタリア語
       japanese: 日本語
       korean: 韓国語
-      norwegian: ノルウェー語
       portuguese: ポルトガル語
       russian: ロシア語
       spanish: スペイン語

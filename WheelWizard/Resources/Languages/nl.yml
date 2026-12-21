@@ -1,129 +1,74 @@
----
 nl:
   action:
     apply: Toepassen
     back: Terug
-    browse: Zoeken
     cancel: Annuleren
     change: Veranderen
     change_mii: Verander Mii
     copy_friend_code: Vriendcode kopiëren
     delete: Verwijderen
-    disable_all: Alles uitschakelen
-    do_manually: Handmatig doen
-    download_and_install: Download en installeren
     duplicate: Dupliceer
     edit: Bewerken
-    enable_all: Alles inschakelen
     export: Exporteren
     favorite: Voeg toe aan favorieten
-    gamebanana_page: GameBanana-pagina
     import: Importeren
     install: Installeren
-    keep: Behouden
     launch_dolphin: Dolphin opstarten
     link:
-      discord: Kom gezellig praten!
       github: Source code
-      support: Steun ons!
     maybe_later: Misschien later
     more_actions: Meer acties
     'no': Nee
     ok: Oké
     open: Open
-    open_folder: Open map
     play: Speel
     play_offline: Speel offline
-    randomize: Willekeurig
     rename: Hernoemen
-    report: Melden
     revert: Ongedaan maken
     save: Opslaan
-    save_external_mii: Voeg Mii toe aan "Mijn Mii's"
     submit: Bevestigen
-    un_install: Deïnstalleren
     unfavorite: Verwijder uit favorieten
     update: Updaten...
-    upload_crash_log: "Crashlog uploaden"
     view_custom_chars: Speciale tekens tonen
-    view_mod: Bekijk mod
     view_room: Bekijk kamer
     'yes': Ja
   attribute:
     average_room_vr: Gemiddelde rp.
     br_abbreviation: gp.
     br_full: Gevechtspunten
-    description: Omschrijving
-    downloads: Downloads
-    enabled: Ingeschakeld
-    friend_code: Vriendcode
-    gender: Geslacht
-    gender_female: Vrouw
-    gender_male: Man
     id: ID
-    images: Afbeeldingen
     is_online: Is online
-    likes: Vind-ik-leuks
-    losses: Verloren
     message: Bericht
     mii:
       beard_type: Baard
       creator_name: Gemaakt door
       default_name: Nieuwe Mii
-      eyebrow_type: Wenkbrauw
       facial_feature: Gezichtseigenschap
-      fav_color: Lievelingskleur
-      gender: Geslacht
       gender_female: Vrouw
       gender_male: Man
-      glasses_color: Brilkleur
-      glasses_type: Brilvorm
-      hair_color: Haarkleur
-      hair_type: Haartype
       head_shape: Hoofdvorm
       height: Lengte
-      horizontal_position: Horizontale positie (links/rechts)
-      irish_color: Oogkleur
-      mirror_hair: Haar spiegelen
-      mouth_type: Mond
-      mustache_size: Snorgrootte
       mustache_type: Snor
-      mustache_vertical_position: Verticale snorpositie (omhoog/omlaag)
       name: Mii-naam
-      nose_type: Neusvorm
-      rotation: Rotatie (links/rechts)
-      size: Grootte
-      skin_color: Huidskleur
-      space_between: Tussenruimte
-      vertical_position: Verticale positie (omhoog/omlaag)
       width: Breedte
     mii_section:
       eyebrows: Wenkbrauwen
       eyes: Ogen
-      face: Gezicht
       facial_hair: Gezichtshaar
-      general: Algemeen
       glasses: Bril
       hair: Haar
       lips: Lippen
       mole: Moedervlek
       nose: Neus
-    mod_name: Modnaam
     name: Naam
-    player_count: Spelers
-    priority: Prioriteit
     races_played: Races gespeeld
     sort_by: Sorteren op
     speed: Snelheid
-    status: Status
-    status_offline: Offline
     status_online: Online
     time_online: Tijd online
-    title: Titel
     total_games_played: Totaal gespeelde wedstrijden
     total_games_won: Totaal gewonnen wedstrijden
     type: Type
-    views: Weergaven
     vr_abbreviation: rp.
     vr_full: Racepunten
     wins: Overwinningen
@@ -131,42 +76,25 @@ nl:
     about: Over
     general: Algemeen
     other: Overig
-    video: Video
   empty_content:
     no_friends: Je kan vrienden in het spel toevoegen.
     no_friends_title: Je hebt nog geen vrienden!
-    no_miis: We kunnen de Mii-data van jouw systeem niet aflezen. Zorg ervoor dat
-      je het spel minimaal één keer hebt gespeeld.
+    no_miis: We kunnen de Mii-data van jouw systeem niet aflezen. Zorg ervoor dat je het spel minimaal één keer hebt gespeeld.
     no_miis_title: Je hebt nog geen Mii's!
-    no_mod_selected: Mod-naam
-    no_mod_selected_title: Geen mod geselecteerd
-    no_mods: Mods kunnen de game aanpassen. Start met het importeren van jouw eerste
-      mod door op de importeerknop te drukken.
-    no_mods_title: Geen mods gevonden
-    no_profiles: Je moet het spel minimaal één keer hebben gespeeld om hier jouw profielen
-      te kunnen bekijken.
-    no_rooms: Het kan zijn dat je momenteel geen internetverbinding hebt of er is
-      momenteel niemand aan het spelen.
+    no_profiles: Je moet het spel minimaal één keer hebben gespeeld om hier jouw profielen te kunnen bekijken.
+    no_rooms: Het kan zijn dat je momenteel geen internetverbinding hebt of er is momenteel niemand aan het spelen.
     no_rooms_title: Geen kamers gevonden
   helper_note:
-    creator_name_less10: Naam moet korter dan 10 tekens zijn.
     creator_name_less11: Naam moet korter dan 11 tekens zijn.
     name_must_between: Naam moet tussen de 3 en 10 tekens lang zijn.
   helper_text:
-    30_fps: Met deze instelling wordt het spel gedwongen om te draaien op 30 FPS (standaard
-      is 60).
-    enable_animations: Dit schakelt de animaties in de Wheel Wizard-app in.
     end_with_exe: Locatie moet eindigen met ".exe".
     end_with_x: 'Locatie kan eindigen met:'
-    force_disable_wiimote: Deze instelling schakelt de Wii-afstandsbediening uit in
-      het spel, maar niet in het Wii-menu.
+    force_disable_wiimote: Deze instelling schakelt de Wii-afstandsbediening uit in het spel, maar niet in het Wii-menu.
     launch_with_dolphin: Opent het Dolphin-hoofdvenster met het spel erbij.
     loading_miis: Laat je Mii spelen met de voortgangsbalk in laadvensters
-    must_set_paths: Je moet deze 3 locaties instellen voordat je Retro Rewind kunt
-      spelen.
     optional: Optioneel
-    recommended: Deze instelling verandert sommige Dolphin-instellingen voor een optimale
-      ervaring.
+    recommended: Deze instelling verandert sommige Dolphin-instellingen voor een optimale ervaring.
     resolution_scale: 1× is de orginele resolutie.
     topbar:
       location_warning: Instellingen zijn uitgeschakeld, voltooi eerst de locatie-instellingen.
@@ -180,29 +108,13 @@ nl:
       none: Er zijn momenteel geen spelers online.
       one: Er is momenteel 1 speler online.
       other: Er zijn momenteel %{count} spelers online.
-    primary_profile: Het hoofdprofiel wordt gebruikt als referentie in Wheel Wizard.
-    rooms_online:
-      none: Er zijn momenteel geen kamers actief.
-      one: Er is momenteel 1 kamer actief.
-      other: Er zijn momenteel %{count} kamers actief.
     rooms_page_disclaimer: |-
       Let op dat deze pagina er niet voor kan zorgen om direct deel te nemen aan een kamer.
       Om aan een specifieke kamer deel te nemen, moet je dit óf via een vriend óf via de online servers doen.
   list_title:
-    friends: Vrienden
-    miis: Mii's
     players: Spelers
     rooms: Kamers
   message_error:
-    abort_rr:
-      extra:
-        failed_update_apply: Het is niet gelukt om te updaten. Proces word afgebroken.
-        failed_update_delete: Het is niet gelukt om bestanden te verwijderen voor
-          de update. Proces word afgebroken.
-        invalid_file_path: |-
-          Ongeldige bestandslocatie gedetecteerd. Neem contact op met de ontwikkelaars.
-          Serverfout: %{error}
-      title: RR-update afgebroken.
     failed_change_mii:
       title: Veranderen van Mii mislukt.
     failed_change_name:
@@ -210,86 +122,28 @@ nl:
     failed_create_mii_db:
       title: Creëren van Mii-database mislukt.
     failed_install_dolphin:
-      extra: De installatie van de Dolphin-emulator is mislukt. Probeer handmatig
-        Flatpak Dolphin te installeren.
+      extra: De installatie van de Dolphin-emulator is mislukt. Probeer handmatig Flatpak Dolphin te installeren.
       title: Installeren van Dolphin mislukt.
-    failed_retrieve_mod:
-      title: Ophalen van mod-informatie mislukt.
-    game_crashed:
-      extra: "Het spel is gestopt omdat %{reason}. Als je de crashlog uploadt, kunnen wij het probleem vinden en oplossen."
-      title: "WiiCompiled is gecrasht"
     generic_error:
       title: Er is een fout opgetreden.
-    last_session_crashed:
-      extra: "Als je het crashrapport uploadt, kunnen wij het probleem vinden en oplossen. Het spel start zodra je dit bericht sluit."
-      title: "Je vorige Retro Rewind-sessie is gecrasht"
-    mod_download_fail:
-      extra: Er is een fout opgetreden tijdens het downloaden van %{error}.
-      title: Downloaded van mod mislukt.
-    no_mod_folder:
-      extra: Mod-map bestaat niet.
     restart_admin_fail:
       extra: Het is niet gelukt om opnieuw op te starten met administratorrechten.
   message_success:
     mii_changed: Mii succesvol veranderd.
-    rr_up_to_date:
-      title: Retro Rewind is up-to-date.
     settings_saved:
       title: Instellingen succesvol opgeslagen!
   message_warning:
     cannot_delete_fav_mii:
-      extra: Eén of meer van de geselecteerde Mii's is een favoriet. Mii's kunnen
-        alleen worden verwijderd als ze geen favoriet zijn, om onbedoelde verwijderingen
-        te voorkomen.
+      extra: Eén of meer van de geselecteerde Mii's is een favoriet. Mii's kunnen alleen worden verwijderd als ze geen favoriet zijn, om onbedoelde verwijderingen te voorkomen.
       title: Kan favoriete Mii('s) niet verwijderen.
-    cant_view_mod:
-      extra:
-        not_from_browser: Kan mod, die niet is geïnstalleerd via de mod-browser, niet
-          weergeven.
-        something_else: Er is iets misgegaan bij het openen van de geselecteerde mod.
-      title: Kan deze mod niet weergegeven.
     dolphin_not_found:
-      extra: De Dolphin-emulator-map is niet automatisch gevonden. Probeer de map
-        handmatig te vinden. Klik op "hulp" voor meer informatie.
+      extra: De Dolphin-emulator-map is niet automatisch gevonden. Probeer de map handmatig te vinden. Klik op "hulp" voor meer informatie.
       title: Dolphin-emulator-map niet gevonden.
-    fail_check_updates:
-      extra: Kan momenteel niet op updates controleren. Mogelijk heb je geen internetverbinding
-        of de server is offline.
-      title: Zoeken naar updates mislukt.
-    invalid_name:
-      extra:
-        mod_name_exists: Er bestaat al een mod met de naam "%{modName}".
-      title: Naam niet toegestaan.
     invalid_paths:
       extra: Controleer of alle locaties correct zijn en probeer het opnieuw.
       title: Ongeldige locaties.
-    mod_name_empty:
-      extra: Geef een mod-naam op.
-      title: Mod-naam mag niet leeg zijn.
-    mod_name_invalid:
-      extra: Mod-naam bevat ongeldige tekens.
-      title: Mod-naam ongeldig.
-    multiple_files_selected:
-      title: Meerdere bestanden geselecteerd.
-    no_connect_server:
-      extra: Kan geen verbinding maken met de server. Probeer het later opnieuw.
-      title: Kan geen verbinding maken met de server.
-    not_find_dolphin:
-      extra: Kan Dolphin-emulator niet vinden. Geef eerst de locatie op bij de instellingen.
     not_find_game:
       extra: Kan het spelbestand niet vinden. Geef eerst de locatie op bij de instellingen.
-    unable_download_mod:
-      extra: Bestanden konden niet worden gevonden.
-      title: Downloaden van mod mislukt.
-    unable_update_wh_wz:
-      extra:
-        reason_location: |-
-          Wheel Wizard kan niet worden geüpdatet. Zorg ervoor dat de applicatie zich in een map bevindt waarnaar kan worden geschreven.
-          Kan de huidige map niet vinden.
-        reason_network: |-
-          Kan niet controleren of Wheel Wizard up-to-date is.
-          Er zijn mogelijk netwerkproblemen.
-      title: Wheel Wizard kan niet worden geüpdatet.
   option:
     dolphin_emulator_exe: Dolphin-emulator-executable
     dolphin_user_path: Dolphin-gebruiker-map
@@ -299,15 +153,10 @@ nl:
     loading_miis: Mii's in laadschermen
     make_primary: Maak hoofdprofiel
     mario_kart_game: Mario Kart Wii-spelbestand
-    open_config: Open config-map
-    open_game_folder: Open spelmap
-    open_save_folder: Open opslagmap
     recommended: Aanbevolen instellingen
-    reinstall: Herinstalleer RR
     renderer: Renderer
     show_fps: FPS weergeven
     v_sync: VSync
-    wh_wz_language: Wheel Wizard-taal
     window_scale: Venstergrootte
   page_title:
     friends: Vrienden
@@ -320,38 +169,17 @@ nl:
     settings: Instellingen
   placeholder:
     enter_mii_name: Vul Mii-naam in...
-    enter_mod_name: Vul mod-naam in...
-    enter_path: Vul bestandslocatie in...
     enter_text_here: Vul tekst in...
     search_for_players: Zoek voor spelers...
-    search_mod: Zoek voor mods...
   popup_title:
-    mii_editor: Mii-editor
     mii_selector: Mii-selector
-    mod_browser: Mod-browser
-    mod_details: Mod-details
   progress:
     downloading_mb: Downloaden van %{megabytes} MB.
     estimated_time_remaining: 'Geschatte resterende tijd:'
-    installing_dolphin: Dolphin-emulator installeren
-    installing_mods: Mods installeren
-    installing_mods_count: "%{amount} mods installeren"
-    installing_rr: Retro Rewind installeren
-    installing_rr_first_time: Retro Rewind voor de eerste keer installeren.
-    latest_wh_wz_github: Ophalen van de nieuwste Wheel Wizard van GitHub-releases.
-    processing_xof_y: Verwerken van %{processed} uit %{total} bestanden...
-    this_may_take_a_while: Dit kan mogelijk lang duren afhankelijk van jouw internetverbinding.
-    update_rr: Retro Rewind updaten
-    update_wh_wz: Wheel Wizard updaten
   question:
     apply_scale:
-      extra: Deze wijziging wordt over %{remainingTime} teruggedraaid, tenzij je ervoor
-        kiest om de wijziging te behouden.
+      extra: Deze wijziging wordt over %{remainingTime} teruggedraaid, tenzij je ervoor kiest om de wijziging te behouden.
       title: Wil je de nieuwe schaal toepassen?
-    dolphin_flatpak:
-      extra: De Flatpak-versie van de Dolphin-emulator is niet geïnstalleerd. Installeer
-        dit voor je eigen account?
-      title: Dolphin-Flatpak installeren
     dolphin_found:
       extra: |-
         Als je niet weet wat dit allemaal betekent, druk op ja :)
@@ -360,38 +188,15 @@ nl:
     enter_new_name:
       extra: Naam aan het veranderen van "%{name}".
       title: Vul een nieuwe naam in
-    install_mod:
-      title: Wil je de mod "%{modName}" downloaden en installeren?
-    launch_clear_mods_found:
-      extra: Je staat op het punt om het spel te starten zonder mods. Wil je de My
-        Stuff-map leegmaken?
-      title: Mods gevonden
-    new_version_wh_wz:
-      extra: Versie %{latestVersion} van Wheel Wizard is beschikbaar (momenteel op
-        %{currentVersion}). Wil je nu updaten?
-      title: Wheel Wizard-update beschikbaar
     old_rksys_found:
       extra: Oude spelgegevens zijn gevonden. Wil je deze gebruiken? (aanbevolen)
       title: Oude rksys.dat gevonden
-    reinstall_rr:
-      extra: Weet je zeker dat je Retro Rewind opnieuw wilt installeren?
-      title: Retro Rewind herinstalleren
-    rr_not_determined:
-      extra: Je versie van Retro Rewind kon niet worden bepaald. Wil je Retro Rewind
-        downloaden?
-      title: Retro Rewind downloaden
-    rr_to_old:
-      extra: Je versie van Retro Rewind is te oud om te updaten. Wil je Retro Rewind
-        opnieuw installeren?
-      title: Retro Rewind versie is te oud.
-    search_mod: Zoeken naar mods...
     sure_delete:
       extra: Verwijderen is permanent en kan niet ongedaan worden gemaakt.
       title: Weet je zeker dat je %{name} wil verwijderen?
       title_miis: Weet je zeker dat je %{amount} Mii's wil verwijderen?
     update_admin:
-      extra: Soms zijn er voor een update administratorrechten nodig. Wil je deze
-        activeren voor deze update?
+      extra: Soms zijn er voor een update administratorrechten nodig. Wil je deze activeren voor deze update?
       title: Update met administrator
   region:
     america: Amerika
@@ -404,14 +209,8 @@ nl:
   section:
     general: Algemeen
     graphics: Grafisch
-    installation: Installatie
-    language: Taal
     location_paths: Locatie-instellingen
-    performance: Prestatie-instellingen
-    renderer: Renderer-instellingen
     resolution: Resolutie
-    wh_wz_appearance: Wheel Wizard-weergave
-    wii: Wii-Instellingen
   snackbar_error:
     mii_failure_create: Creëren van Mii "%{error}" mislukt.
     mii_failure_deserialize: Verwerken van Mii "%{error}" mislukt.
@@ -437,32 +236,15 @@ nl:
   state:
     config_not_finished: Config niet voltooid
     custom: Aangepast
-    error: Fout
     extracting: Bestanden uitpakken...
-    installed: Geïnstalleerd
-    installing: Installeren...
     loading: Laden...
     no_license: Geen rijbewijs
     no_name: Geen naam
     no_profiles: Geen profielen
     no_server: Geen server
-    success: Succes
     unknown: Onbekend
-    updating: Updaten...
-    warning: Waarschuwing
   text:
-    crash_report_id: "Geüpload als %{id}. Het ID staat op je klembord; noem het als je de crash meldt."
-    crash_report_id_not_copied: "Geüpload als %{id}. Noem dit ID als je de crash meldt."
-    crash_report_notice: "Crashlogs kunnen informatie over je speelsessie bevatten."
-    crash_report_uploaded: "Geüpload"
-    crash_upload_failed: "Het uploaden is niet gelukt. Probeer het later opnieuw, of maak een issue aan en voeg de logs toe."
     language_translated_by: 'Taal vertaald door: %{translators}'
-    made_by_string: |-
-      Gemaakt door %{firstAuthor}
-      en %{secondAuthor}
-    powered_gamebanana: Mogelijk gemaakt door GameBanana.
-    thanks_translators: 'Hartelijk dank aan alle vertalers:'
-    wh_wz_translation_percentage: Vertalingen voor deze taal zijn %{percentage}% voltooid.
   time:
     days:
       one: 1 dag
@@ -478,8 +260,6 @@ nl:
       other: "%{count} secondes"
   value:
     language:
-      arabic: Arabisch
-      chinese: Chinees
       czech: Tsjechisch
       dutch: Nederlands
       english: Engels
@@ -489,7 +269,6 @@ nl:
       italian: Italiaans
       japanese: Japans
       korean: Koreaans
-      norwegian: Noors
       portuguese: Portugees
       russian: Russisch
       spanish: Spaans

@@ -21,7 +21,7 @@ public class SaveRegionServiceTests
         fs.Directory.CreateDirectory("/other/RMCJ");
         fs.File.WriteAllText("/other/RMCJ/rksys.dat", "save");
 
-        var regions = Create(fs).Service.GetAvailableRegions("/selected");
+        var regions = Create(fs).Service.GetAvailableRegions(region => "/selected/" + GameRegion.GetGameId(region));
 
         Assert.Equal([MarioKartWiiEnums.Regions.America], regions);
     }
@@ -29,7 +29,10 @@ public class SaveRegionServiceTests
     [Fact]
     public void NoSaves_ReturnsNoneRegion()
     {
-        Assert.Equal([MarioKartWiiEnums.Regions.None], Create(new MockFileSystem()).Service.GetAvailableRegions("/missing"));
+        Assert.Equal(
+            [MarioKartWiiEnums.Regions.None],
+            Create(new MockFileSystem()).Service.GetAvailableRegions(region => "/missing/" + GameRegion.GetGameId(region))
+        );
     }
 
     [Theory]
@@ -53,7 +56,10 @@ public class SaveRegionServiceTests
             .Discs.ReadInfo("/game.rvz")
             .Returns((OperationResult<DiscImageInfo>)new DiscImageInfo("RMCP01", "MarioKartWii", 0, DiscImageFormat.Rvz));
 
-        Assert.Equal(MarioKartWiiEnums.Regions.Europe, fixture.Service.ResolveActiveRegion("/saves"));
+        Assert.Equal(
+            MarioKartWiiEnums.Regions.Europe,
+            fixture.Service.ResolveActiveRegion(region => "/saves/" + GameRegion.GetGameId(region))
+        );
     }
 
     [Fact]
@@ -64,7 +70,10 @@ public class SaveRegionServiceTests
             .Discs.ReadInfo("/game.rvz")
             .Returns((OperationResult<DiscImageInfo>)new DiscImageInfo("RWSJ01", "MARIO & SONIC", 0, DiscImageFormat.Rvz));
 
-        Assert.Equal(MarioKartWiiEnums.Regions.Japan, fixture.Service.ResolveActiveRegion("/saves"));
+        Assert.Equal(
+            MarioKartWiiEnums.Regions.Japan,
+            fixture.Service.ResolveActiveRegion(region => "/saves/" + GameRegion.GetGameId(region))
+        );
     }
 
     [Fact]
@@ -76,7 +85,10 @@ public class SaveRegionServiceTests
         var fixture = Create(fs);
         fixture.Discs.ReadInfo(Arg.Any<string>()).Returns((OperationResult<DiscImageInfo>)Fail("Game file not found"));
 
-        Assert.Equal(MarioKartWiiEnums.Regions.Korea, fixture.Service.ResolveActiveRegion("/saves"));
+        Assert.Equal(
+            MarioKartWiiEnums.Regions.Korea,
+            fixture.Service.ResolveActiveRegion(region => "/saves/" + GameRegion.GetGameId(region))
+        );
     }
 
     private static (SaveRegionService Service, IDiscImageService Discs) Create(
@@ -88,7 +100,7 @@ public class SaveRegionServiceTests
         var gamePath = new WhWzSetting<string>("GameLocation", "/game.rvz");
         var region = new WhWzSetting<MarioKartWiiEnums.Regions>("RR_Region", lastRegion);
         settings.GAME_LOCATION.Returns(gamePath);
-        settings.RR_REGION.Returns(region);
+        settings.GAME_REGION.Returns(region);
         settings.Get(gamePath).Returns(_ => (string)gamePath.Get());
         settings.Get(region).Returns(_ => (MarioKartWiiEnums.Regions)region.Get());
         var discs = Substitute.For<IDiscImageService>();

@@ -7,12 +7,9 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using WheelWizard.ApplicationData;
-using WheelWizard.CrashReporting;
 using WheelWizard.CustomDistributions;
 using WheelWizard.DiscImages;
 using WheelWizard.DolphinInstaller;
-using WheelWizard.Recomp;
-using WheelWizard.Recomp.Domain;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.IO;
@@ -27,8 +24,8 @@ using WheelWizard.Views.Shell.Views;
 namespace WheelWizard.Onboarding.Views;
 
 /// <summary>
-/// The first-run setup. Once the user has settled where Wheel Wizard keeps its files, Retro Rewind starts downloading
-/// while they pick a frontend, a Dolphin and the game. Until it finishes, the rest of the app stays out of reach.
+/// The first-run setup: where the launcher keeps its files, which pack to start with, a Dolphin and the game. The pack
+/// itself is installed from Home. Until it finishes, the rest of the app stays out of reach.
 /// </summary>
 public partial class OnboardingPage : UserControl, IBlockingPage
 {
@@ -42,40 +39,25 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         DolphinInstalling,
         DolphinImport,
         GameFile,
-        NandChoice,
-        WiiCompiledInstalling,
-    }
-
-    private enum Frontend
-    {
-        Dolphin,
-        WiiCompiled,
     }
 
     private readonly IOnboardingService _onboarding;
-    private readonly IRetroRewindBackgroundInstall _retroRewind;
     private readonly IManagedDolphinService _managedDolphin;
     private readonly IFilePickerService _filePicker;
     private readonly IFileSystem _fileSystem;
     private readonly IDiscImageService _discImages;
     private readonly INavigationService _navigation;
     private readonly ISettingsManager _settings;
-    private readonly ICrashReportCollector _crashReports;
-    private readonly ICrashReportDialog _crashDialog;
     private readonly IApplicationDataLocation _applicationData;
     private readonly IApplicationDataRelocation _dataRelocation;
     private readonly ILogger<OnboardingPage> _logger;
 
     private readonly Stack<Step> _history = new();
     private Step _step;
-    private Frontend _frontend = Frontend.Dolphin;
     private DetectedDolphin? _detectedDolphin;
     private DetectedDolphinData? _detectedData;
     private string? _gameFile;
     private bool _busy;
-
-    // The install failure the step's error shows, which Report this problem sends.
-    private (OnboardingFailure Failure, OperationError Error)? _stepFailure;
 
     // What the frontend choice looked like, so backing out to it undoes the path taken from there.
     private FrontendSettingsSnapshot? _choiceSettings;
@@ -84,20 +66,17 @@ public partial class OnboardingPage : UserControl, IBlockingPage
     private CancellationTokenSource? _installCancellation;
     private Task _installRun = Task.CompletedTask;
 
-    // Set while an install is in a part that cannot be stopped halfway (a Flatpak install, WiiCompiled's setup).
+    // Set while an install is in a part that cannot be stopped halfway (a Flatpak install).
     private volatile bool _installUncancellable;
 
     public OnboardingPage(
         IOnboardingService onboarding,
-        IRetroRewindBackgroundInstall retroRewind,
         IManagedDolphinService managedDolphin,
         IFilePickerService filePicker,
         IFileSystem fileSystem,
         IDiscImageService discImages,
         INavigationService navigation,
         ISettingsManager settings,
-        ICrashReportCollector crashReports,
-        ICrashReportDialog crashDialog,
         IApplicationDataLocation applicationData,
         IApplicationDataRelocation dataRelocation,
         ILogger<OnboardingPage> logger
@@ -106,10 +85,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         _settings = settings;
         _applicationData = applicationData;
         _dataRelocation = dataRelocation;
-        _crashReports = crashReports;
-        _crashDialog = crashDialog;
         _onboarding = onboarding;
-        _retroRewind = retroRewind;
         _managedDolphin = managedDolphin;
         _filePicker = filePicker;
         _fileSystem = fileSystem;
@@ -125,38 +101,11 @@ public partial class OnboardingPage : UserControl, IBlockingPage
                 ? t("onboarding.dolphin_managed_description_flatpak")
                 : t("onboarding.dolphin_managed_description");
         ManagedTile.IsVisible = _managedDolphin.Kind is ManagedDolphinKind.Portable or ManagedDolphinKind.Flatpak;
-        ExtensionCommandText.Text = "flatpak install flathub io.github.TeamWheelWizard.WheelWizard.Backend.DolphinEmu";
+        ExtensionCommandText.Text = "flatpak install flathub org.DolphinEmu.dolphin-emu";
 
         _navigation.IsLocked = true;
         _onboarding.MarkStarted();
-        // A Windows too old for WiiCompiled still sees it, with the reason it cannot be picked.
-        if (RecompPlatform.IsWindowsTooOld)
-        {
-            WiiCompiledTile.IsEnabled = false;
-            WiiCompiledDescriptionText.Text = t("helper_text.recomp_needs_newer_windows");
-        }
-
-        // Moving the data folder is only safe before anything is downloaded into it.
-        if (_retroRewind.State == BackgroundInstallState.Idle)
-            Show(Step.DataLocation);
-        else
-            EnterFrontendChoice();
-    }
-
-    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
-    {
-        base.OnAttachedToVisualTree(e);
-        _retroRewind.Changed += RetroRewind_OnChanged;
-        UpdateRetroRewindStatus();
-        // Retro Rewind is needed whichever way the user plays, so it downloads while they decide.
-        if (_step != Step.DataLocation)
-            _ = _retroRewind.StartAsync();
-    }
-
-    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
-    {
-        _retroRewind.Changed -= RetroRewind_OnChanged;
-        base.OnDetachedFromVisualTree(e);
+        Show(Step.DataLocation);
     }
 
     #region Steps
@@ -175,18 +124,16 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         DetectedPanel.IsVisible = step == Step.DolphinDetected;
         SourcePanel.IsVisible = step == Step.DolphinSource;
         MissingExtensionPanel.IsVisible = step == Step.DolphinMissingExtension;
-        ProgressPanel.IsVisible = step is Step.DolphinInstalling or Step.WiiCompiledInstalling;
+        ProgressPanel.IsVisible = step == Step.DolphinInstalling;
         ImportPanel.IsVisible = step == Step.DolphinImport;
         GamePanel.IsVisible = step == Step.GameFile;
-        NandPanel.IsVisible = step == Step.NandChoice;
         SourceErrorText.IsVisible = false;
         ImportErrorText.IsVisible = false;
-        NandErrorText.IsVisible = false;
 
         (TitleText.Text, BodyText.Text) = step switch
         {
             Step.DataLocation => (t("onboarding.data_title"), t("onboarding.data_body")),
-            Step.Choice => (t("onboarding.choice_title"), t("onboarding.choice_body")),
+            Step.Choice => (t("onboarding.pack_title"), t("onboarding.pack_body")),
             Step.DolphinDetected => (t("onboarding.dolphin_detected_title"), t("onboarding.dolphin_body")),
             Step.DolphinSource => (t("onboarding.dolphin_title"), t("onboarding.dolphin_body")),
             Step.DolphinMissingExtension => (
@@ -196,8 +143,6 @@ public partial class OnboardingPage : UserControl, IBlockingPage
             Step.DolphinInstalling => (t("onboarding.dolphin_installing_title"), string.Empty),
             Step.DolphinImport => (t("onboarding.import_title"), t("onboarding.import_body")),
             Step.GameFile => (t("onboarding.game_title"), t("onboarding.game_body")),
-            Step.NandChoice => (t("onboarding.nand_title"), t("onboarding.nand_body")),
-            Step.WiiCompiledInstalling => (t("onboarding.wiicompiled_title"), string.Empty),
             _ => (string.Empty, string.Empty),
         };
         BodyText.IsVisible = !string.IsNullOrEmpty(BodyText.Text);
@@ -241,7 +186,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
     private void SetBusy(bool busy)
     {
         _busy = busy;
-        IsEnabled = !busy || _step is Step.DolphinInstalling or Step.WiiCompiledInstalling;
+        IsEnabled = !busy || _step == Step.DolphinInstalling;
         UpdateBackButton();
     }
 
@@ -265,8 +210,6 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         StepRetryButton.IsVisible = false;
         SelectOwnInsteadButton.IsVisible = false;
         StepErrorText.IsVisible = false;
-        StepReportButton.IsVisible = false;
-        SteamOsFlathubLink.IsVisible = false;
         try
         {
             await previous;
@@ -280,8 +223,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         catch (Exception exception) when (!cancellation.IsCancellationRequested)
         {
             _logger.LogError(exception, "An onboarding install failed");
-            var failure = _step == Step.DolphinInstalling ? OnboardingFailure.Dolphin : OnboardingFailure.WiiCompiled;
-            ShowStepError(exception.Message, allowOwnDolphin: _step == Step.DolphinInstalling, (failure, exception));
+            ShowStepError(exception.Message, allowOwnDolphin: _step == Step.DolphinInstalling);
         }
         finally
         {
@@ -336,39 +278,26 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         }
     }
 
-    // Once Retro Rewind is downloading there is no going back to here.
     private void DataLocationContinue_OnClick(object? sender, RoutedEventArgs e)
     {
         if (_busy)
             return;
-        _ = _retroRewind.StartAsync();
-        EnterFrontendChoice();
+        GoTo(Step.Choice);
     }
 
     #endregion
 
-    #region Choice
+    #region Pack choice
 
-    private void EnterFrontendChoice()
-    {
-        if (_onboarding.IsWiiCompiledAvailable || RecompPlatform.IsWindowsTooOld)
-            Show(Step.Choice);
-        else
-            _ = EnterDolphinPathAsync(remember: false);
-    }
+    private void ChooseLuminous_OnClick(object? sender, RoutedEventArgs e) => ChoosePack(Packs.Luminous);
 
-    private void ChooseDolphin_OnClick(object? sender, RoutedEventArgs e)
+    private void ChooseClassic_OnClick(object? sender, RoutedEventArgs e) => ChoosePack(Packs.Classic);
+
+    private void ChoosePack(PackDefinition pack)
     {
+        _settings.Set(_settings.ACTIVE_PACK, pack.Key);
         _choiceSettings = _onboarding.CaptureFrontendSettings();
-        _frontend = Frontend.Dolphin;
         _ = EnterDolphinPathAsync(remember: true);
-    }
-
-    private void ChooseWiiCompiled_OnClick(object? sender, RoutedEventArgs e)
-    {
-        _choiceSettings = _onboarding.CaptureFrontendSettings();
-        _frontend = Frontend.WiiCompiled;
-        GoTo(Step.GameFile);
     }
 
     #endregion
@@ -474,11 +403,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         cancellationToken.ThrowIfCancellationRequested();
         if (result.IsFailure)
         {
-            ShowStepError(
-                $"{t("onboarding.dolphin_install_failed")} {result.Error.Message}",
-                allowOwnDolphin: true,
-                (OnboardingFailure.Dolphin, result.Error)
-            );
+            ShowStepError($"{t("onboarding.dolphin_install_failed")} {result.Error.Message}", allowOwnDolphin: true);
             return;
         }
 
@@ -647,140 +572,8 @@ public partial class OnboardingPage : UserControl, IBlockingPage
             return;
         }
 
-        if (_frontend == Frontend.Dolphin)
-        {
-            Finish(_onboarding.FinishDolphin());
-            return;
-        }
-
-        if (_onboarding.HasDolphinNandToOffer)
-        {
-            GoTo(Step.NandChoice);
-            return;
-        }
-
-        await ApplyNandChoiceAsync(_onboarding.ApplyDefaultNandChoiceAsync);
-    }
-
-    #endregion
-
-    #region WiiCompiled
-
-    private void NandShare_OnClick(object? sender, RoutedEventArgs e) => _ = ApplyNandChoiceAsync(RecompNandChoice.Share);
-
-    private void NandCopy_OnClick(object? sender, RoutedEventArgs e) => _ = ApplyNandChoiceAsync(RecompNandChoice.Copy);
-
-    private void NandFresh_OnClick(object? sender, RoutedEventArgs e) => _ = ApplyNandChoiceAsync(RecompNandChoice.Private);
-
-    private Task ApplyNandChoiceAsync(RecompNandChoice choice) => ApplyNandChoiceAsync(() => _onboarding.ApplyNandChoiceAsync(choice));
-
-    private async Task ApplyNandChoiceAsync(Func<Task<OperationResult>> apply)
-    {
-        if (_busy)
-            return;
-        SetBusy(true);
-        try
-        {
-            var result = await apply();
-            if (result.IsFailure)
-            {
-                NandErrorText.Text = result.Error.Message;
-                NandErrorText.IsVisible = true;
-                return;
-            }
-        }
-        finally
-        {
-            SetBusy(false);
-        }
-
-        GoTo(Step.WiiCompiledInstalling);
-        StartInstall(InstallWiiCompiledAsync);
-    }
-
-    private async Task InstallWiiCompiledAsync(CancellationToken cancellationToken)
-    {
-        if (_retroRewind.State != BackgroundInstallState.Completed)
-        {
-            ShowProgress(_retroRewind.Percent, t("onboarding.wiicompiled_waiting"));
-            // Backing out only stops the waiting; Retro Rewind keeps downloading for whichever path comes next.
-            var download = await _retroRewind.StartAsync().WaitAsync(cancellationToken);
-            if (download.IsFailure)
-            {
-                ShowStepError(
-                    _retroRewind.ErrorMessage ?? t("onboarding.rr_failed"),
-                    allowOwnDolphin: false,
-                    (OnboardingFailure.RetroRewind, download.Error)
-                );
-                return;
-            }
-        }
-
-        ShowProgress(0, t("onboarding.wiicompiled_title"));
-        var progress = new InlineProgress<RecompInstallProgress>(value =>
-        {
-            // From here the setup rewrites installed files, so stopping it would leave a broken install. This runs on
-            // the installer's own thread, before the setup starts, so Back is gone by the time it could do harm.
-            if (!cancellationToken.IsCancellationRequested && value.Percent >= RecompSetupHostAcquirer.SetupPercentFloor)
-                _installUncancellable = true;
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (cancellationToken.IsCancellationRequested)
-                    return;
-                UpdateBackButton();
-                ShowProgress(value.Percent, value.Message);
-            });
-        });
-        var result = await RunCloseGuardedAsync(() => _onboarding.FinishWiiCompiledAsync(progress, cancellationToken));
-        cancellationToken.ThrowIfCancellationRequested();
-        if (result.IsFailure)
-        {
-            var warning = result.Error.MessageTranslation;
-            var known = IsKnownWarning(result.Error);
-            var message = known
-                ? MessageTranslationHelper.GetTranslationText(warning!.Value).Item2 ?? result.Error.Message
-                : result.Error.Message;
-            ShowStepError(
-                $"{t("onboarding.wiicompiled_failed")} {message}",
-                allowOwnDolphin: false,
-                known || RecompSetupHostAcquirer.IsSetupSpaceWarning(result.Error.Message)
-                    ? null
-                    : (OnboardingFailure.WiiCompiled, result.Error)
-            );
-            SteamOsFlathubLink.IsVisible = warning == MessageTranslation.Warning_RecompSteamOs;
-            return;
-        }
-
-        Finish(Ok());
-    }
-
-    /// <summary>
-    /// Asks before the window closes during the setup, and stops the setup if the user quits anyway, so it does not
-    /// keep the installation locked after Wheel Wizard is gone.
-    /// </summary>
-    private async Task<OperationResult> RunCloseGuardedAsync(Func<Task<OperationResult>> setup)
-    {
-        if (TopLevel.GetTopLevel(this) is not Layout layout)
-            return await setup();
-
-        void CancelInstall(object? sender, EventArgs e) => _installCancellation?.Cancel();
-
-        layout.SetCloseGuarded(true);
-        layout.Closed += CancelInstall;
-        try
-        {
-            return await setup();
-        }
-        finally
-        {
-            layout.Closed -= CancelInstall;
-            layout.SetCloseGuarded(false);
-        }
-    }
-
-    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
-    {
-        public void Report(T value) => report(value);
+        Finish(_onboarding.FinishDolphin());
+        await Task.CompletedTask;
     }
 
     #endregion
@@ -796,57 +589,13 @@ public partial class OnboardingPage : UserControl, IBlockingPage
     private static bool IsKnownWarning(OperationError? error) =>
         error?.MessageTranslation is >= (MessageTranslation)1000 and < MessageTranslation.Error_StanderdError;
 
-    private void ShowStepError(string message, bool allowOwnDolphin, (OnboardingFailure, OperationError)? failure)
+    private void ShowStepError(string message, bool allowOwnDolphin)
     {
-        if (failure is { } failed && IsKnownWarning(failed.Item2))
-        {
-            message = MessageTranslationHelper.GetTranslationText(failed.Item2.MessageTranslation!.Value).Item2 ?? message;
-            failure = null;
-        }
         StepErrorText.Text = message;
         StepErrorText.IsVisible = true;
         StepRetryButton.IsVisible = true;
         SelectOwnInsteadButton.IsVisible = allowOwnDolphin;
-        _stepFailure = failure;
-        StepReportButton.IsVisible = failure is not null;
     }
-
-    private async void StepReport_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (_stepFailure is { } failure)
-            await ReportAsync(StepReportButton, failure.Failure, failure.Error);
-    }
-
-    private async void RetroRewindReport_OnClick(object? sender, RoutedEventArgs e)
-    {
-        if (_retroRewind.Error is { } error && !IsKnownWarning(error))
-            await ReportAsync(RetroRewindReportButton, OnboardingFailure.RetroRewind, OperationError.Fail(error.Message));
-    }
-
-    private async void ReportProblem_OnClick(object? sender, RoutedEventArgs e) => await _crashDialog.ShowProblemReportAsync();
-
-    private async Task ReportAsync(ActionButton button, OnboardingFailure failure, OperationError error)
-    {
-        if (button.IsLoading)
-            return;
-        button.IsLoading = true;
-        try
-        {
-            // Reading the logs and hashing the setup's files takes a moment.
-            var report = await Task.Run(() => _crashReports.CollectOnboardingFailure(failure, error));
-            _crashDialog.ShowSetupError(error, report);
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Could not make a report for a failed onboarding install");
-        }
-        finally
-        {
-            button.IsLoading = false;
-        }
-    }
-
-    private void SteamOsFlathubLink_OnClick(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(ViewUtils.WheelWizardFlathubUrl);
 
     private void StepRetry_OnClick(object? sender, RoutedEventArgs e)
     {
@@ -854,12 +603,6 @@ public partial class OnboardingPage : UserControl, IBlockingPage
             return;
         if (_step == Step.DolphinInstalling)
             StartInstall(InstallManagedDolphinAsync);
-        else if (_step == Step.WiiCompiledInstalling)
-        {
-            if (_retroRewind.State == BackgroundInstallState.Failed)
-                _ = _retroRewind.RetryAsync();
-            StartInstall(InstallWiiCompiledAsync);
-        }
     }
 
     private void Finish(OperationResult result)
@@ -878,48 +621,6 @@ public partial class OnboardingPage : UserControl, IBlockingPage
             layout.UpdateFriendCount();
         }
     }
-
-    #endregion
-
-    #region Retro Rewind status
-
-    private void RetroRewind_OnChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(UpdateRetroRewindStatus);
-
-    private void UpdateRetroRewindStatus()
-    {
-        if (VisualRoot is null)
-            return;
-
-        var state = _retroRewind.State;
-        var error = _retroRewind.Error;
-        RetroRewindStatus.IsVisible = state != BackgroundInstallState.Idle;
-        RetroRewindSpinner.IsVisible = state == BackgroundInstallState.Running;
-        RetroRewindIcon.IsVisible = state != BackgroundInstallState.Running;
-        RetroRewindRetryButton.IsVisible = state == BackgroundInstallState.Failed;
-        RetroRewindReportButton.IsVisible = state == BackgroundInstallState.Failed && !IsKnownWarning(error);
-        var failed = state == BackgroundInstallState.Failed;
-        RetroRewindIcon.Data = Resource<Geometry>(failed ? "WarningTip" : "SuccessTip");
-        RetroRewindIcon.Foreground = new SolidColorBrush(Resource<Color>(failed ? "Warning400" : "Brand300"));
-        RetroRewindText.Text = state switch
-        {
-            BackgroundInstallState.Running when _retroRewind.Message == t("state.extracting") => t(
-                "onboarding.rr_extracting",
-                new { percent = _retroRewind.Percent }
-            ),
-            BackgroundInstallState.Running => t("onboarding.rr_downloading", new { percent = _retroRewind.Percent }),
-            BackgroundInstallState.Failed when IsKnownWarning(error) => MessageTranslationHelper
-                .GetTranslationText(error!.MessageTranslation!.Value)
-                .Item2,
-            BackgroundInstallState.Failed => t("onboarding.rr_failed"),
-            BackgroundInstallState.Completed => t("onboarding.rr_ready"),
-            _ => string.Empty,
-        };
-
-        if (_step == Step.WiiCompiledInstalling && state == BackgroundInstallState.Running)
-            ShowProgress(_retroRewind.Percent, t("onboarding.wiicompiled_waiting"));
-    }
-
-    private void RetroRewindRetry_OnClick(object? sender, RoutedEventArgs e) => _ = _retroRewind.RetryAsync();
 
     #endregion
 

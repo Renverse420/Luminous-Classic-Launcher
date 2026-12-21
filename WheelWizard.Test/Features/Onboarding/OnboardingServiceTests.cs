@@ -6,7 +6,6 @@ using WheelWizard.Dolphin.Discovery;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.DolphinInstaller;
 using WheelWizard.Onboarding;
-using WheelWizard.Recomp;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
 using WheelWizard.Shared.Platform;
@@ -38,34 +37,6 @@ public class OnboardingServiceTests
         fixture.Service.MarkCompletedIfAlreadySetUp();
 
         Assert.True(fixture.Completed.Get());
-    }
-
-    [Fact]
-    public void AnInstalledWiiCompiledWithAGame_CountsAsWorking()
-    {
-        var fixture = new Fixture();
-        var install = Substitute.For<IRecompInstallService>();
-        install.IsInstalled.Returns(true);
-        fixture.Services.GetService(typeof(IRecompInstallService)).Returns(install);
-        fixture.Fs.File.WriteAllText("/game.rvz", "");
-        fixture.Game.Set("/game.rvz", skipSave: true);
-
-        Assert.False(fixture.Service.IsRequired);
-    }
-
-    [Fact]
-    public async Task ResumingWithAnInstalledWiiCompiled_KeepsTheSaveDataChoiceMadeBefore()
-    {
-        var fixture = new Fixture();
-        var install = Substitute.For<IRecompInstallService>();
-        install.IsInstalled.Returns(true);
-        var data = Substitute.For<IRecompDolphinDataService>();
-        fixture.Services.GetService(typeof(IRecompInstallService)).Returns(install);
-        fixture.Services.GetService(typeof(IRecompDolphinDataService)).Returns(data);
-
-        Assert.True((await fixture.Service.ApplyNandChoiceAsync(RecompNandChoice.Private)).IsSuccess);
-
-        data.DidNotReceiveWithAnyArgs().ApplyNandChoice(default);
     }
 
     [Fact]
@@ -131,14 +102,12 @@ public class OnboardingServiceTests
         fixture.Location.Set("/managed/Dolphin.exe", skipSave: true);
         fixture.UserFolder.Set("/managed/User", skipSave: true);
         fixture.Managed.Set(true, skipSave: true);
-        fixture.ShareNand.Set(true, skipSave: true);
 
         fixture.Service.RestoreFrontendSettings(snapshot);
 
         Assert.Equal("", fixture.Location.Get());
         Assert.Equal("", fixture.UserFolder.Get());
         Assert.False(fixture.Managed.Get());
-        Assert.False(fixture.ShareNand.Get());
     }
 
     [Fact]
@@ -146,15 +115,15 @@ public class OnboardingServiceTests
     {
         var fixture = new Fixture();
         fixture.Location.Set("/own/Dolphin.exe", skipSave: true);
-        fixture.CopyNand.Set(true, skipSave: true);
+        fixture.Managed.Set(true, skipSave: true);
         var snapshot = fixture.Service.CaptureFrontendSettings();
         fixture.Location.Set("/managed/Dolphin.exe", skipSave: true);
-        fixture.CopyNand.Set(false, skipSave: true);
+        fixture.Managed.Set(false, skipSave: true);
 
         fixture.Service.RestoreFrontendSettings(snapshot);
 
         Assert.Equal("/own/Dolphin.exe", fixture.Location.Get());
-        Assert.True(fixture.CopyNand.Get());
+        Assert.True(fixture.Managed.Get());
     }
 
     [Fact]
@@ -175,45 +144,6 @@ public class OnboardingServiceTests
         Assert.Equal("/usb/Dolphin", fixture.UserFolder.UnavailableValue);
     }
 
-    [Fact]
-    public void BackingOutOfTheNandStep_AsksTheDataQuestionAgain()
-    {
-        var fixture = new Fixture();
-        var snapshot = fixture.Service.CaptureFrontendSettings();
-        fixture.NandChoiceMade.Set(true, skipSave: true);
-        fixture.ShareNand.Set(true, skipSave: true);
-
-        fixture.Service.RestoreFrontendSettings(snapshot);
-
-        Assert.False(fixture.NandChoiceMade.Get());
-        Assert.False(fixture.ShareNand.Get());
-    }
-
-    [Fact]
-    public async Task AWiiCompiledWhoseDataChoiceWasMade_IsNotAskedAgain_NorSwitchedToPrivate()
-    {
-        var fixture = new Fixture();
-        var install = Substitute.For<IRecompInstallService>();
-        install.IsInstalled.Returns(false); // the setup host went missing
-        var data = Substitute.For<IRecompDolphinDataService>();
-        data.SourceNandFolderPath.Returns("/dolphin/Wii");
-        data.HasNandChoice.Returns(true);
-        fixture.Services.GetService(typeof(IRecompInstallService)).Returns(install);
-        fixture.Services.GetService(typeof(IRecompDolphinDataService)).Returns(data);
-
-        Assert.False(fixture.Service.HasDolphinNandToOffer);
-        Assert.True((await fixture.Service.ApplyDefaultNandChoiceAsync()).IsSuccess);
-        data.DidNotReceive().SetSharingEnabled(Arg.Any<bool>());
-        data.DidNotReceive().SetCopyEnabled(Arg.Any<bool>());
-
-        // A first install without any choice yet starts private.
-        data.HasNandChoice.Returns(false);
-        data.SourceNandFolderPath.Returns((string?)null);
-        Assert.True((await fixture.Service.ApplyDefaultNandChoiceAsync()).IsSuccess);
-        data.Received(1).SetSharingEnabled(false);
-        data.Received(1).SetCopyEnabled(false);
-    }
-
     private sealed class Fixture
     {
         public MockFileSystem Fs { get; } = new(options => options.SimulatingOperatingSystem(SimulationMode.Linux));
@@ -225,9 +155,6 @@ public class OnboardingServiceTests
         public WhWzSetting<string> Location { get; }
         public WhWzSetting<string> UserFolder { get; } = new("UserFolderPath", "");
         public WhWzSetting<bool> Managed { get; } = new("DolphinManaged", false);
-        public WhWzSetting<bool> ShareNand { get; } = new("RecompUseDolphinData", false);
-        public WhWzSetting<bool> CopyNand { get; } = new("RecompCopyDolphinNand", false);
-        public WhWzSetting<bool> NandChoiceMade { get; } = new("RecompNandChoiceMade", false);
         public OnboardingService Service { get; }
 
         public Fixture(string defaultLocation = "")
@@ -240,9 +167,6 @@ public class OnboardingServiceTests
             Settings.DOLPHIN_LOCATION.Returns(Location);
             Settings.USER_FOLDER_PATH.Returns(UserFolder);
             Settings.DOLPHIN_MANAGED.Returns(Managed);
-            Settings.RECOMP_USE_DOLPHIN_DATA.Returns(ShareNand);
-            Settings.RECOMP_COPY_DOLPHIN_NAND.Returns(CopyNand);
-            Settings.RECOMP_NAND_CHOICE_MADE.Returns(NandChoiceMade);
             Settings.Get(Arg.Any<Setting<string>>()).Returns(call => call.Arg<Setting<string>>().Get());
             Settings.Get(Arg.Any<Setting<bool>>()).Returns(call => call.Arg<Setting<bool>>().Get());
             Settings
@@ -263,7 +187,6 @@ public class OnboardingServiceTests
                 Substitute.For<IManagedDolphinService>(),
                 Substitute.For<IMiiRepositoryService>(),
                 Substitute.For<IGameLicenseSingletonService>(),
-                Substitute.For<ICustomDistributionPaths>(),
                 Services,
                 NullLogger<OnboardingService>.Instance
             );

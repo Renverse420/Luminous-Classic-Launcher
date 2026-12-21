@@ -25,13 +25,11 @@ public class Branding
     /// </summary>
     public required Uri RepositoryUrl { get; init; }
 
-    /// <summary>
-    /// The URL of the Discord server for the application.
-    /// </summary>
-    public required Uri DiscordUrl { get; init; }
+    /// <summary>The owner and name of that repository on GitHub, whose releases the self-update reads.</summary>
+    public required string RepositoryOwner { get; init; }
 
-    /// <summary>
-    /// The URL of the support page for the application.
-    /// </summary>
-    public required Uri SupportUrl { get; init; }
+    public required string RepositoryName { get; init; }
+
+    /// <summary>The project this launcher is based on (GPL-3.0), named in About and the sidebar.</summary>
+    public required Uri UpstreamUrl { get; init; }
 }

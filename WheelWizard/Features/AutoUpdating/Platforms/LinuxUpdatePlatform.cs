@@ -21,11 +21,11 @@ public class LinuxUpdatePlatform(
         string identifier;
         if (application.Architecture == Architecture.Arm || application.Architecture == Architecture.Arm64)
         {
-            identifier = "WheelWizard_arm64_Linux";
+            identifier = "LuminousClassicLauncher_arm64_Linux";
         }
         else
         {
-            identifier = "WheelWizard_Linux";
+            identifier = "LuminousClassicLauncher_Linux";
         }
 
         return release.Assets.FirstOrDefault(asset => asset.BrowserDownloadUrl.Contains(identifier, StringComparison.OrdinalIgnoreCase));

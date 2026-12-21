@@ -42,7 +42,7 @@ public sealed class UpdatePresentation(IRuntimeEnvironment environment) : IUpdat
             () =>
                 new MessageBoxWindow()
                     .SetMessageType(MessageBoxWindow.MessageType.Warning)
-                    .SetTitleText("Unable to update Wheel Wizard")
+                    .SetTitleText("Unable to update Luminous & Classic Launcher")
                     .SetInfoText(message)
                     .ShowDialog()
         );
@@ -51,18 +51,18 @@ public sealed class UpdatePresentation(IRuntimeEnvironment environment) : IUpdat
         await Dispatcher.UIThread.InvokeAsync(() =>
         {
             var message = new MessageBoxWindow()
-                .SetTitleText("New Wheel Wizard version")
+                .SetTitleText("New Luminous & Classic Launcher version")
                 .SetWindowTitle("Update available")
                 .SetTag($"v{latestVersion}")
                 .SetInfoText(
-                    $"There is a new Wheel Wizard version available!\nVersion {latestVersion} (You are currently on {currentVersion})\n\n"
+                    $"There is a new Luminous & Classic Launcher version available!\nVersion {latestVersion} (You are currently on {currentVersion})\n\n"
                         + (
                             environment.IsLinux
-                                ? "Update Wheel Wizard through your package manager.\n\nRelease details:"
+                                ? "Update Luminous & Classic Launcher through your package manager.\n\nRelease details:"
                                 : "You can manually update it by going to the GitHub releases at:"
                         )
                 );
-            message.SetLink("https://github.com/TeamWheelWizard/WheelWizard/releases");
+            message.SetLink("https://github.com/Renverse420/Luminous-Classic-Launcher/releases");
             message.Show();
         });
 

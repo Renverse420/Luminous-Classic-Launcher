@@ -128,7 +128,6 @@ public class ManagedDolphinServiceTests
                 Managed,
                 Substitute.For<IMiiRepositoryService>(),
                 Substitute.For<IGameLicenseSingletonService>(),
-                Substitute.For<ICustomDistributionPaths>(),
                 Substitute.For<IServiceProvider>(),
                 NullLogger<OnboardingService>.Instance
             );

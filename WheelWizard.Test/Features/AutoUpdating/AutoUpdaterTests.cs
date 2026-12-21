@@ -69,6 +69,21 @@ public class AutoUpdaterTests
     }
 
     [Fact]
+    public async Task MissingReleasesRepository_IsNoUpdate_AndNoPrompt()
+    {
+        var fixture = new Fixture();
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/owner/repository/releases");
+        using var response = new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) { RequestMessage = request };
+        var notFound = await Refit.ApiException.Create(request, HttpMethod.Get, response, new Refit.RefitSettings());
+        fixture.GitHub.GetReleasesAsync().Returns(new OperationError { Message = "GitHubApi call failed", Exception = notFound });
+
+        await fixture.Service.CheckForUpdatesAsync();
+
+        await fixture.Presentation.DidNotReceive().ShowCheckFailureAsync(Arg.Any<string>());
+        Assert.False(fixture.Service.IsUpdateAvailable);
+    }
+
+    [Fact]
     public async Task ReleaseLookupFailure_IsPresentedWithoutStartingAnUpdate()
     {
         var fixture = new Fixture();
@@ -205,8 +220,9 @@ public class AutoUpdaterTests
                     Identifier = "WheelWizard",
                     Version = "1.0.0",
                     RepositoryUrl = new Uri("https://example.test"),
-                    DiscordUrl = new Uri("https://example.test"),
-                    SupportUrl = new Uri("https://example.test"),
+                    RepositoryOwner = "owner",
+                    RepositoryName = "repository",
+                    UpstreamUrl = new Uri("https://example.test"),
                 }
             );
             Platform.SupportsAutomaticUpdate.Returns(true);

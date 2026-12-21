@@ -33,24 +33,6 @@ public class SettingsRecoveryTests
     }
 
     [Fact]
-    public void RecompReloadMissingKeyUsesDefault()
-    {
-        var fs = new MockFileSystem();
-        fs.Directory.CreateDirectory("/config");
-        fs.File.WriteAllText("/config/Config.toml", "[video]\nshow_fps = false\n");
-        var manager = new RecompSettingManager(fs);
-        var setting = new RecompSetting<bool>(("video", "show_fps"), true, s => manager.SaveSettings("/config/Config.toml", s));
-        manager.RegisterSetting(setting);
-        manager.LoadSettings("/config/Config.toml");
-        fs.File.WriteAllText("/config/Config.toml", "[video]\n");
-        manager.ReloadSettings("/config/Config.toml");
-        Assert.True(setting.Get());
-        fs.File.Delete("/config/Config.toml");
-        Assert.False(setting.Set(false));
-        Assert.True(setting.Get());
-    }
-
-    [Fact]
     public void FailedSaveRollsBackAndCanBeRetried()
     {
         var fail = true;

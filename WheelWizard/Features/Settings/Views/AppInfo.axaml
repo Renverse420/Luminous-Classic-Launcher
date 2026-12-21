@@ -4,8 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="444" d:DesignHeight="716"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
-             x:Class="WheelWizard.Settings.Views.AppInfo"
-        xmlns:communityControls="clr-namespace:WheelWizard.WheelWizardData.Views">
+             x:Class="WheelWizard.Settings.Views.AppInfo">
     <UserControl.Styles>
         <Style Selector="SelectableTextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -14,57 +13,55 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,5,0,0">
 
-            <!-- WHWZ DEVS -->
+            <!-- THE PACKS -->
             <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
                 <Grid ColumnDefinitions="60,*">
-                    <communityControls:CommunityBadge Variant="WheelWizardDeveloper" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                      Width="38" Height="38" Margin="1,0,0,0"/>
+                    <Path Grid.Column="0" Data="{StaticResource Play}" Stretch="Uniform"
+                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Fill="{StaticResource Neutral500}" Width="34"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
                     <StackPanel Grid.Column="1">
-                        <components:FormFieldLabel Text="Team Wheel Wizard" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" Text="This application is created by Patchzy and WantToBeeMe." />
-                        <SelectableTextBlock Classes="TinyText" Text="Thanks to the contributors, we managed to make it even " />
-                        <SelectableTextBlock Classes="TinyText" Text="better: Ruben, Lasagna, Matellush, Jamie" />
+                        <components:FormFieldLabel Text="Luminous Redux and CTGP Classic" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" Text="This launcher installs, updates and starts the two packs in Dolphin, and copies them to a Wii or Wii U SD card." />
+                        <components:ActionButton Text="Source code" FontSize="12" Tag="https://github.com/Renverse420/Luminous-Classic-Launcher"
+                                               HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                     </StackPanel>
                 </Grid>
             </Border>
 
-            <!-- RR dEVS -->
+            <!-- BASED ON WHEEL WIZARD (GPL-3.0) -->
             <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
                 <Grid ColumnDefinitions="60,*">
-                    <communityControls:CommunityBadge Variant="RetroRewindDeveloper" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                      Width="38" Height="38" Margin="1,0,0,0"/>
+                    <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
+                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Fill="{StaticResource Neutral500}" Width="40"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
                     <StackPanel Grid.Column="1">
-                        <components:FormFieldLabel Text="Team Retro Rewind" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" Text="Wheel Wizard was made to set up Retro Rewind" />
-                        <SelectableTextBlock Classes="TinyText" Text=" quick and easy. Thanks to ZPL and all other " />
-                        <SelectableTextBlock Classes="TinyText" Text="contributors for creating Retro Rewind." />
+                        <components:FormFieldLabel Text="Based on Wheel Wizard" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" Text="This launcher is a modified version of Wheel Wizard by Patchzy and WantToBeeMe, with contributions from Ruben, Lasagna, Matellush and Jamie, licensed under the GNU GPL v3. It is not made or endorsed by Team Wheel Wizard." />
+                        <components:ActionButton Text="Wheel Wizard on GitHub" FontSize="12" Tag="https://github.com/TeamWheelWizard/WheelWizard"
+                                               HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
+                        <SelectableTextBlock Classes="TinyText" Text="Its translations were managed by Eppe and the Wheel Wizard translator team." />
                     </StackPanel>
                 </Grid>
             </Border>
 
-
-
-            <!-- TRANSLATORS -->
+            <!-- WIICOMPILED (GPL-3.0), downloaded for the native PC builds -->
             <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
                 <Grid ColumnDefinitions="60,*">
-                    <communityControls:CommunityBadge Variant="Translator" VerticalAlignment="Center" HorizontalAlignment="Left"
-                                      Width="38" Height="38" Margin="1,0,0,0"/>
+                    <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
+                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Fill="{StaticResource Neutral500}" Width="40"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
                     <StackPanel Grid.Column="1">
-                        <components:FormFieldLabel Text="Translator Team" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" Text="The entire Translation is being managed by Eppe." />
-                        <SelectableTextBlock Classes="TinyText" Text="You can use Wheel Wizard and Retro Rewind in multiple " />
-                        <SelectableTextBlock Classes="TinyText" Text="languages thanks to her and the entire translator team. " />
-                        <SelectableTextBlock Classes="TinyText" Text="If you are willing to translate for Retro Rewind " />
-                        <SelectableTextBlock Classes="TinyText" Text="and Wheel Wizard, be sure to reach out to" />
-                        <SelectableTextBlock Classes="TinyText" Text="Eppe or WantToBeeMe :)" />
+                        <components:FormFieldLabel Text="Native PC builds: WiiCompiled" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this PC with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own Windows setup from its GitHub release and builds on this PC from your disc and the installed pack; nothing of it is part of the launcher. It is not made or endorsed by WiiCompiled's authors." />
+                        <components:ActionButton Text="WiiCompiled on GitHub" FontSize="12" Tag="https://github.com/patchzyy/Wiicompiled"
+                                               HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                     </StackPanel>
-
                 </Grid>
             </Border>
 
@@ -78,7 +75,7 @@
 
                     <StackPanel Grid.Column="1">
                         <components:FormFieldLabel Text="Roboto Classic Font" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" Text="Wheel Wizard uses the Roboto font, licensed under"/>
+                        <SelectableTextBlock Classes="TinyText" Text="The launcher uses the Roboto font, licensed under"/>
                         <WrapPanel Orientation="Horizontal">
                             <components:ActionButton Text="SIL Open Font License, Version 1.1" FontSize="12"  Tag="https://openfontlicense.org/open-font-license-official-text/"
                                                         Click="OpenLick_OnClick"
@@ -106,10 +103,10 @@
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
                     <StackPanel Grid.Column="1">
-                        <components:FormFieldLabel Text="Wheel Wizard icons" Margin="0,0,0,2"/>
+                        <components:FormFieldLabel Text="Icons" Margin="0,0,0,2"/>
 
                         <WrapPanel Orientation="Horizontal">
-                            <SelectableTextBlock Classes="TinyText" Text="Wheel Wizard uses icons from" />
+                            <SelectableTextBlock Classes="TinyText" Text="The launcher uses icons from" />
                             <components:ActionButton Text=" Game Icons" FontSize="12"  Tag="https://game-icons.net/about.html"
                                                         Click="OpenLick_OnClick"
                              Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
@@ -127,21 +124,6 @@
                             <SelectableTextBlock Classes="TinyText" Text="."/>
                         </WrapPanel>
                         <SelectableTextBlock Classes="TinyText" Text="Both icons were created by Delapouite."/>
-                    </StackPanel>
-                </Grid>
-            </Border>
-            <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
-                <Grid ColumnDefinitions="60,*">
-                    <Image Source="avares://WheelWizard/Resources/Images/WiiCompiled.png"
-                           Width="44" Height="44" Margin="-2" Stretch="Uniform"
-                           HorizontalAlignment="Left" VerticalAlignment="Center" />
-                    <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
-                    <StackPanel Grid.Column="1">
-                        <components:FormFieldLabel Text="Mariokart WiiCompiled" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" Text="A native PC port of Mario Kart Wii," />
-                        <SelectableTextBlock Classes="TinyText" Text="made with static recompilation by Patchzy." />
-                        <components:ActionButton Text="View WiiCompiled on GitHub" FontSize="12" Tag="https://github.com/patchzyy/wiicompiled"
-                                               HorizontalAlignment="Left" Click="OpenLick_OnClick"  Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                     </StackPanel>
                 </Grid>
             </Border>

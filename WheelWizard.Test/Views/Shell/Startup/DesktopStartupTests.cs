@@ -31,7 +31,7 @@ public class DesktopStartupTests
                 return Task.CompletedTask;
             });
 
-        await fixture.Coordinator.StartAsync(fixture.Desktop, new StartupOptions(null, false), CancellationToken.None);
+        await fixture.Coordinator.StartAsync(fixture.Desktop, new StartupOptions(null), CancellationToken.None);
 
         Assert.Equal(["window", "startup"], sequence);
     }
@@ -49,7 +49,7 @@ public class DesktopStartupTests
                 return Task.CompletedTask;
             });
 
-        await fixture.Coordinator.StartAsync(fixture.Desktop, new StartupOptions(null, false), shutdown.Token);
+        await fixture.Coordinator.StartAsync(fixture.Desktop, new StartupOptions(null), shutdown.Token);
 
         await fixture.Startup.DidNotReceiveWithAnyArgs().RunAsync(default!, default);
     }
@@ -70,7 +70,7 @@ public class DesktopStartupTests
             .Activations.When(activations => activations.Listen(Arg.Any<Action<IReadOnlyList<string>>>()))
             .Do(_ => sequence.Add("listen"));
 
-        await fixture.Coordinator.StartAsync(fixture.Desktop, new StartupOptions(null, false), CancellationToken.None);
+        await fixture.Coordinator.StartAsync(fixture.Desktop, new StartupOptions(null), CancellationToken.None);
 
         Assert.Equal(["window", "listen"], sequence);
     }

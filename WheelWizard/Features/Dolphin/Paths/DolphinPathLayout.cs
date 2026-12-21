@@ -169,7 +169,8 @@ public sealed partial class DolphinPathLayout(
         return filePath.StartsWith(flatpakRunCommand, StringComparison.Ordinal);
     }
 
-    public string WheelWizardFlatpakAppId => environment.GetEnvironmentVariable("FLATPAK_ID") ?? "io.github.TeamWheelWizard.WheelWizard";
+    public string WheelWizardFlatpakAppId =>
+        environment.GetEnvironmentVariable("FLATPAK_ID") ?? "io.github.Renverse420.LuminousClassicLauncher";
 
     public const string DefaultDolphinFlatpakAppId = "org.DolphinEmu.dolphin-emu";
 

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using WheelWizard.WheelWizardData.Domain;
 using WheelWizard.WiiManagement.GameLicense;
 using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
 
@@ -40,9 +39,6 @@ public abstract class PlayerProfileBase : INotifyPropertyChanged
             OnPropertyChanged(nameof(IsOnline));
         }
     }
-
-    public BadgeVariant[] BadgeVariants { get; set; } = [];
-    public bool HasBadges => BadgeVariants.Length != 0;
 
     public string NameOfMii => Mii?.Name.ToString() ?? string.Empty;
 

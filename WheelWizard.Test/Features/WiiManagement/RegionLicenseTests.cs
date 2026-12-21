@@ -53,27 +53,19 @@ public class RegionLicenseTests
         Assert.Empty(service.GetRegionLicenses());
     }
 
-    [Theory]
-    [InlineData(1208)]
-    [InlineData(1216)] // Includes the pending race marker.
-    public void LoadLicense_PrefersCurrentRatingsAfterMigration(int fileSize)
+    [Fact]
+    public void LoadLicense_ReadsTheVrAndBrOfThePacksRatingFile()
     {
         var (service, fs, _) = Create();
         AddSave(fs, MarioKartWiiEnums.Regions.Europe, 0);
-        var legacy = new byte[1608];
-        Convert.FromHexString("5252525400010064000000014248000042C8000000000001").CopyTo(legacy, 0);
-        fs.Directory.CreateDirectory("/nand/shared2/Pulsar/RetroRewind6");
-        fs.File.WriteAllBytes("/nand/shared2/Pulsar/RetroRewind6/RRRating.pul", legacy);
-        Assert.True(service.LoadLicense().IsSuccess);
-        Assert.Equal((5000u, 10000u), (service.GetUserData(0).Vr, service.GetUserData(0).Br));
-
-        var current = new byte[fileSize];
+        var current = new byte[1208];
         Convert.FromHexString("5252525400020064").CopyTo(current, 0);
-        BigEndianBinary.WriteUInt32BigEndian(current, 1196, 1);
-        BigEndianBinary.WriteUInt32BigEndian(current, 1200, 25862);
-        BigEndianBinary.WriteUInt32BigEndian(current, 1204, 75001);
-        fs.Directory.CreateDirectory("/nand/shared2/Pulsar/RRRating");
-        fs.File.WriteAllBytes("/nand/shared2/Pulsar/RRRating/RRRating.pul", current);
+        BigEndianBinary.WriteUInt32BigEndian(current, 8, 1);
+        BigEndianBinary.WriteUInt32BigEndian(current, 12, 25862);
+        BigEndianBinary.WriteUInt32BigEndian(current, 16, 75001);
+        fs.Directory.CreateDirectory("/nand/shared2/Pulsar/LumRedux");
+        fs.File.WriteAllBytes("/nand/shared2/Pulsar/LumRedux/LUMRating.pul", current);
+
         Assert.True(service.LoadLicense().IsSuccess);
         Assert.Equal((25862u, 75001u), (service.GetUserData(0).Vr, service.GetUserData(0).Br));
     }
@@ -90,7 +82,7 @@ public class RegionLicenseTests
         BigEndianBinary.WriteUInt16BigEndian(data, 4, version);
         BigEndianBinary.WriteUInt16BigEndian(data, 6, capacity);
         BigEndianBinary.WriteUInt32BigEndian(data, 8, 1);
-        Assert.Null(new RrRatingReader().ReadRatingFromFile(data, 1));
+        Assert.Null(new PackRatingReader().ReadRatingFromFile(data, 1));
     }
 
     private static void AddSave(MockFileSystem fs, MarioKartWiiEnums.Regions region, params int[] slots)
@@ -113,20 +105,23 @@ public class RegionLicenseTests
     {
         var fs = new MockFileSystem();
         var paths = Substitute.For<ICustomDistributionPaths>();
-        paths.SaveFolderPath.Returns("/saves");
+        paths.ActivePack.Returns(Packs.Luminous);
+        paths.GetRootFolderPath(Arg.Any<PackDefinition>()).Returns("/saves");
+        paths
+            .GetSaveFolderPath(Arg.Any<PackDefinition>(), Arg.Any<MarioKartWiiEnums.Regions>())
+            .Returns(call => "/saves/" + GameRegion.GetGameId(call.ArgAt<MarioKartWiiEnums.Regions>(1)));
         var settings = Substitute.For<ISettingsManager>();
         var miis = Substitute.For<IMiiDbService>();
         miis.GetByAvatarId(Arg.Any<uint>()).Returns(Fail("Missing Mii"));
         var dolphinPaths = Substitute.For<IDolphinPaths>();
         var gameNand = Substitute.For<IGameNandLocator>();
-        gameNand.Current.Returns(new GameNand("/nand", GameNandKind.Dolphin));
+        gameNand.Current.Returns(new GameNand("/nand"));
         var saveRegions = Substitute.For<ISaveRegionService>();
-        saveRegions.ResolveActiveRegion("/saves").Returns(MarioKartWiiEnums.Regions.Europe);
+        saveRegions.ResolveActiveRegion(Arg.Any<Func<MarioKartWiiEnums.Regions, string?>>()).Returns(MarioKartWiiEnums.Regions.Europe);
         var service = new GameLicenseSingletonService(
             miis,
             fs,
-            Substitute.For<IRrBadgeSingletonService>(),
-            new RrRatingReader(),
+            new PackRatingReader(),
             settings,
             saveRegions,
             dolphinPaths,

@@ -1,125 +1,70 @@
----
 ru:
   action:
     apply: Применить
     back: Назад
-    browse: Выбрать
     cancel: Отменить
     copy_friend_code: Скопировать код друга
     delete: Удалить
-    disable_all: Отключить все
-    do_manually: Сделать вручную
-    download_and_install: Загрузить и установить
     duplicate: Дублировать
     edit: Редактировать
-    enable_all: Включить все
     export: Экспортировать
     favorite: Избранное
-    gamebanana_page: Страница на GameBanana
     import: Импортировать
     install: Установить
-    keep: Оставить
     launch_dolphin: Запустить Dolphin
     link:
-      discord: Наш Discord-сервер
       github: Исходный код
-      support: Поддержать нас
     maybe_later: Позже
     'no': Нет
     ok: OK
-    open_folder: Открыть папку
     play: Играть
     play_offline: Играть офлайн
-    randomize: Случайный
     rename: Переименовать
-    report: Пожаловаться
     revert: Вернуть
     save: Сохранить
-    save_external_mii: Добавить Mii в раздел "Мои Mii"
     submit: Подтведрить
-    un_install: Удалить
     unfavorite: Убрать из избранного
     update: Обновить
-    upload_crash_log: "Отправить журнал сбоя"
     view_custom_chars: Показать пользовательских персонажей
-    view_mod: Просмотреть мод
     view_room: Просмотреть комнату
     'yes': Да
   attribute:
     average_room_vr: Средний ГР
     br_abbreviation: БР
     br_full: Боевой рейтинг
-    description: Описание
-    downloads: Загрузки
-    enabled: Включено
-    friend_code: Код друга
-    gender: Пол
-    gender_female: Мужской
-    gender_male: Женский
     id: ID
-    images: Изображения
     is_online: В сети
-    likes: Лайки
-    losses: Поражения
     message: Сообщение
     mii:
       beard_type: Тип бороды
       creator_name: Имя автора
       default_name: Новый Mii
-      eyebrow_type: Тип бровей
       facial_feature: Детали лица
-      fav_color: Любимый цвет
-      gender: Пол
       gender_female: Женский
       gender_male: Мужской
-      glasses_color: Цвет очков
-      glasses_type: Тип очков
-      hair_color: Цвет волос
-      hair_type: Тип волос
       head_shape: Форма лица
       height: Высота
-      horizontal_position: По горизонтали (влево/вправо)
-      irish_color: Цвет глаз
-      mirror_hair: Отразить волосы
-      mouth_type: Тип рта
-      mustache_size: Размер усов
       mustache_type: Тип усов
-      mustache_vertical_position: Усы по вертикали (вверх/вниз)
       name: Имя Mii
-      nose_type: Тип носа
-      rotation: Поворот (влево/вправо)
-      size: Размер
-      skin_color: Цвет кожи
-      space_between: Пространство между глазами
-      vertical_position: По вертикали (вверх/вниз)
       width: Ширина
     mii_section:
       eyebrows: Брови
       eyes: Глаза
-      face: Лицо
       facial_hair: Усы и борода
-      general: Основное
       glasses: Очки
       hair: Волосы
       lips: Губы
       mole: Родинка
       nose: Нос
-    mod_name: Название модов
     name: Название
-    player_count: Игроки
-    priority: Приоритет
     races_played: Сыграно гонок
     sort_by: Отсортировать
     speed: Скорость
-    status: Статус
-    status_offline: Не в сети
     status_online: В сети
     time_online: Время онлайн
-    title: Заголовок
     total_games_played: Всего сыграно игр
     total_games_won: Всего выиграно игр
     type: Тип
-    views: Просмотры
     vr_abbreviation: ГР
     vr_full: Гоночный рейтинг
     wins: Победы
@@ -127,33 +72,22 @@ ru:
     about: О нас
     general: Основное
     other: Другое
-    video: Видео
   empty_content:
     no_friends: Друзей можно добавить через игру
     no_friends_title: У вас еще нет друзей!
     no_miis_title: У вас еще нет Mii!
-    no_mod_selected: Выберите мод из списка, чтобы узнать подробности.
-    no_mod_selected_title: Моды не выбраны
-    no_mods: С помощью модов можно изменять поведение игры. Чтобы импортировать свой
-      мод, нажмите кнопку ниже.
-    no_mods_title: Моды не найдены
     no_profiles: Ваши профили появятся здесь, как только вы сыграете хотя бы раз.
     no_rooms: Возможно, у вас нет подключения к Интернету, либо никто сейчас не играет.
     no_rooms_title: Комнаты не найдены
   helper_note:
-    creator_name_less10: Имя создателя должно быть длиной в меньше 10 символов.
     creator_name_less11: Имя создателя должно быть длиной в меньше 11 символов.
     name_must_between: Имена должны быть длиной от 3 до 10 символов.
   helper_text:
-    30_fps: Эта настройка поставит максимальное количество FPS на 30 (стандарт - 60)
-    enable_animations: Эта настройка включает анимации в лаунчере Wheel Wizard.
     end_with_exe: Путь должен заканчиваться на .exe
     end_with_x: 'Путь может заканчиваться на:'
-    force_disable_wiimote: Эта настройка отключает Wii Remote в игре, но включает
-      для канала Wii.
+    force_disable_wiimote: Эта настройка отключает Wii Remote в игре, но включает для канала Wii.
     launch_with_dolphin: Откроет основное окно Dolphin'а вместе с игрой
-    recommended: Это изменит некоторые некоторые настройки Dolphin'а, чтобы избежать
-      фризов и лагов.
+    recommended: Это изменит некоторые некоторые настройки Dolphin'а, чтобы избежать фризов и лагов.
     resolution_scale: 1x это нативное разрешение
     topbar:
       location_warning: Настройки отключены, сначала завершите настройки локации.
@@ -167,80 +101,32 @@ ru:
       none: 'Игроков в сети: 0'
       one: 'Игроков в сети: 1'
       other: 'Игроков в сети: %{count}'
-    rooms_online:
-      none: 'Активных групп: 0'
-      one: 'Активных групп: 1'
-      other: 'Активных групп: %{count}'
-    rooms_page_disclaimer: Вы не можете заходить в комнаты прямо через это меню. Чтобы
-      зайти в определённую комнату, вам нужно либо зайти через друга, либо надеяться
-      попасть в неё через онлайн сервера.
+    rooms_page_disclaimer: Вы не можете заходить в комнаты прямо через это меню. Чтобы зайти в определённую комнату, вам нужно либо зайти через друга, либо надеяться попасть в неё через онлайн сервера.
   list_title:
-    friends: Друзья
-    miis: Mii
     players: Игроки
     rooms: Комнаты
   message_error:
-    abort_rr:
-      extra:
-        failed_update_apply: Не удалось применить обновление. Отменяем.
-        failed_update_delete: Не удалось удалить файлы для обновления. Отменяем
     failed_change_mii:
       title: Не удалось изменить Mii.
     failed_change_name:
       title: Не удалось изменить имя.
     failed_create_mii_db:
       title: Не удалось создать базу Mii.
-    game_crashed:
-      extra: "Игра остановилась, потому что %{reason}. Отправка журнала сбоя поможет нам найти и исправить проблему."
-      title: "WiiCompiled аварийно завершился"
-    last_session_crashed:
-      extra: "Отправка отчёта о сбое поможет нам найти и исправить проблему. Игра запустится, как только ты закроешь это сообщение."
-      title: "Твоя последняя сессия Retro Rewind завершилась сбоем"
-    no_mod_folder:
-      extra: Папка с модами не существует
     restart_admin_fail:
       extra: Не удалось перезапуститься с правами администратора.
   message_success:
-    rr_up_to_date:
-      title: Retro Rewind на последней версии.
     settings_saved:
       title: Настройки успешно сохранены!
   message_warning:
     cannot_delete_fav_mii:
       title: Не удалось удалить избранного(-ых) Mii
     dolphin_not_found:
-      extra: Папка эмулятора Dolphin не была найдена автоматически. Пожалуйста, попробуйте
-        найти её самостоятельно. Для подробностей, нажмите на "Помощь"
+      extra: Папка эмулятора Dolphin не была найдена автоматически. Пожалуйста, попробуйте найти её самостоятельно. Для подробностей, нажмите на "Помощь"
       title: Папка эмулятора Dolphin не найдена
-    fail_check_updates:
-      title: Не удалось проверить обновления
-    invalid_name:
-      extra:
-        mod_name_exists: Мод с названием %{modName} уже существует.
     invalid_paths:
       extra: Убедитесь, что все пути правильны и попробуйте ещё раз.
-    mod_name_empty:
-      title: Название мода не может быть пустым.
-    multiple_files_selected:
-      title: Выбрано несколько файлов
-    no_connect_server:
-      extra: Не удалось подключиться к серверу. Попробуйте чуть позже.
-    not_find_dolphin:
-      extra: Не удалось найти эмулятор Dolphin, пожалуйста, установите путь в настройках.
     not_find_game:
       extra: Не удалось найти игру, пожалуйста, установить путь в настройках.
-    unable_download_mod:
-      extra: Не удалось найти файлы.
-      title: Не удалось загрузить мод
-    unable_update_wh_wz:
-      extra:
-        reason_location: |-
-          Не удалось обновить Wheel Wizard. Пожалуйста убедитесь, что исполняемый файл находится в папке куда можно добавлять файлы.
-          Не удалось найти текущую папку.
-        reason_network: |-
-          Не удалось проверить, обновлён ли Wheel Wizard до последней версии?
-          Вы возможно испытываете проблемы с подключеним.
-      title: Не удалось обновить Wheel Wizard.
   option:
     dolphin_emulator_exe: Исполняемый файл (.exe) эмулятора Dolphin
     dolphin_user_path: Пользовательская папка Dolphin
@@ -249,15 +135,10 @@ ru:
     launch_with_dolphin: Запустить игру с окном Dolphin
     make_primary: Сделать основным
     mario_kart_game: Файл Mario Kart Wii
-    open_config: Открыть папку настроек
-    open_game_folder: Открыть папку с игрой
-    open_save_folder: Открыть папку сохранения
     recommended: Рекомендуемые настройки
-    reinstall: Переустановить Retro Rewind
     renderer: Движок рендера
     show_fps: Показывать FPS
     v_sync: VSync
-    wh_wz_language: Язык Wheel Wizard
     window_scale: Размер окна
   page_title:
     friends: Друзья
@@ -270,28 +151,13 @@ ru:
     settings: Настройки
   placeholder:
     enter_mii_name: Введите имя Mii...
-    enter_mod_name: Введите название мода...
-    enter_path: Вставьте сюда путь к файлу...
     enter_text_here: Введите текст...
     search_for_players: Поиск игроков...
-    search_mod: Поиск модов...
   popup_title:
-    mii_editor: Редактор Mii
     mii_selector: Выбор Mii
-    mod_browser: Браузер модов
-    mod_details: Описание мода
   progress:
     downloading_mb: Загружено %{megabytes} МБ
     estimated_time_remaining: 'Осталось примерно:'
-    installing_dolphin: Установка эмулятора Dolphin
-    installing_mods: Устанавливаем моды
-    installing_mods_count: Устанавливаем %{amount} модов
-    installing_rr: Устанавливаем Retro Rewind
-    installing_rr_first_time: Устанавливаем Retro Rewind в первый раз
-    latest_wh_wz_github: Получаем последнюю версию Wheel Wizard из GitHub
-    processing_xof_y: Обработка %{processed} из %{total} файлов...
-    update_rr: Обновляем Retro Rewind
-    update_wh_wz: Обновляем Wheel Wizard
   question:
     apply_scale:
       title: Хотите применить новый масштаб?
@@ -302,37 +168,15 @@ ru:
       title: Папка эмулятора Dolphin найдена
     enter_new_name:
       title: Введите новое название
-    install_mod:
-      title: 'Хотите установить этот мод: %{modName}?'
-    launch_clear_mods_found:
-      extra: Прямо сейчас вы запускаете игру без модов. Желаете очистить папку my-stuff?
-      title: Моды найдены
-    new_version_wh_wz:
-      extra: Версия %{latestVersion} Wheel Wizard'а доступна (прямо сейчас. вы на
-        %{currentVersion}). Хотите произвести обновление?
-      title: Доступно обновление Wheel Wizard
     old_rksys_found:
       extra: Старые данные сохранения были найдена. Желаете их исполльзовать? (рекоммендовано)
       title: Обнаружен старый rksys.dat
-    reinstall_rr:
-      extra: Вы уверены, что хотите переустановить Retro Rewind?
-      title: Переустановить Retro Rewind
-    rr_not_determined:
-      extra: Не удалось определить вашу версию Retro Rewind. Хотите установить Retro
-        Rewind?
-      title: Скачать Retro Rewind
-    rr_to_old:
-      extra: Ваша версия Retro Rewind слишком устарела для обновлений. Хотите переустановить
-        Retro Rewind?
-      title: Версия Retro Rewind слишком стара
-    search_mod: Поиск модов...
     sure_delete:
       extra: Удаление является необратимым и не может быть отменено.
       title: Вы уверены что хотите удалить %{name}?
       title_miis: Вы уверены, что хотите удалить %{amount} Mii?
     update_admin:
-      extra: Иногда, для обновления нужны права администратора. Хотите ли вы их активировать
-        ради этого обновления?
+      extra: Иногда, для обновления нужны права администратора. Хотите ли вы их активировать ради этого обновления?
       title: Обновитесь через права администратора.
   region:
     america: Америка
@@ -345,14 +189,8 @@ ru:
   section:
     general: Общие
     graphics: Графика
-    installation: Установка
-    language: Язык
     location_paths: Настройки расположения файлов
-    performance: Настройки производительности
-    renderer: Настройки движка рендеринга
     resolution: Разрешение
-    wh_wz_appearance: Внешний вид Wheel Wizard
-    wii: Настройки Wii
   snackbar_error:
     mii_failure_create: Не удалось создать Mii '%{error}'
     mii_failure_deserialize: Не удалось импортировать Mii '%{error}'
@@ -375,32 +213,15 @@ ru:
   state:
     config_not_finished: Настройка не завершена
     custom: Кастом
-    error: Ошибка
     extracting: Распаковываем файлы...
-    installed: Установлено
-    installing: Установка...
     loading: Загрузка...
     no_license: Нет удостоверения
     no_name: Нет имени
     no_profiles: Нет профилей
     no_server: Нет сервера
-    success: Успех
     unknown: Неизвестно
-    updating: Обновляем...
-    warning: Внимание
   text:
-    crash_report_id: "Отправлено под номером %{id}. Номер скопирован в буфер обмена; укажи его, когда будешь сообщать о сбое."
-    crash_report_id_not_copied: "Отправлено под номером %{id}. Укажи этот номер, когда будешь сообщать о сбое."
-    crash_report_notice: "Журналы сбоев могут содержать информацию о твоей игровой сессии."
-    crash_report_uploaded: "Отправлено"
-    crash_upload_failed: "Не удалось отправить. Попробуй позже или создай issue и приложи журналы."
     language_translated_by: 'Авторы перевода: %{translators}'
-    made_by_string: |-
-      Создатели: %{firstAuthor}
-      и %{secondAuthor}
-    powered_gamebanana: Моды из GameBanana
-    thanks_translators: 'Низкий поклон и спасибо переводчикам:'
-    wh_wz_translation_percentage: Перевод на этот язык завершён на %{percentage}%
   time:
     days:
       one: 1 день
@@ -416,8 +237,6 @@ ru:
       other: "%{count} сек"
   value:
     language:
-      arabic: Арабский
-      chinese: Китайский
       czech: Чешский
       dutch: Нидерландский
       english: Английский
@@ -427,7 +246,6 @@ ru:
       italian: Итальянский
       japanese: Японский
       korean: Корейский
-      norwegian: Норвежский
       portuguese: Португальский
       russian: Русский
       spanish: Испанский

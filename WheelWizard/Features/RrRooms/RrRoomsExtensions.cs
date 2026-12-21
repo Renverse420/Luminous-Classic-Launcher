@@ -12,11 +12,18 @@ public static class RrRoomsExtensions
         );
 
         services.AddSingleton<IRrRoomsSingletonService, RrRoomsSingletonService>();
-        services.AddSingleton<IRrLeaderboardSingletonService, RrLeaderboardSingletonService>();
-        services.AddSingleton<IRrBadgeSingletonService, RrBadgeSingletonService>();
 
         services.AddSingleton<LiveRoomsService>();
         services.AddSingleton<IRoomPresence, RoomPresence>();
+        services.AddHttpClient(
+            DirectRoomsService.ClientName,
+            client =>
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("LuminousClassicLauncher");
+                client.Timeout = TimeSpan.FromSeconds(10);
+            }
+        );
+        services.AddSingleton<DirectRoomsService>();
 
         return services;
     }

@@ -3,24 +3,12 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using WheelWizard.Views.Components;
-using WheelWizard.WheelWizardData.Domain;
 using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
 
 namespace WheelWizard.RrRooms.Views;
 
 public class PlayerListItem : TemplatedControl
 {
-    public static readonly StyledProperty<BadgeVariant[]> BadgeVariantsProperty = AvaloniaProperty.Register<PlayerListItem, BadgeVariant[]>(
-        nameof(BadgeVariants),
-        []
-    );
-
-    public BadgeVariant[] BadgeVariants
-    {
-        get => GetValue(BadgeVariantsProperty);
-        set => SetValue(BadgeVariantsProperty, value);
-    }
-
     private Avalonia.Controls.Button? _joinRoomButton;
 
     public static readonly StyledProperty<bool> IsOnlineProperty = AvaloniaProperty.Register<PlayerListItem, bool>(nameof(IsOnline));

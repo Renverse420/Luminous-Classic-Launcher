@@ -12,8 +12,4 @@ public static class RuntimeEnvironmentExtensions
     public static bool IsMissingDolphinFlatpakExtension(this IRuntimeEnvironment environment, IFileSystem fileSystem) =>
         IsFlatpakSandboxed(environment, fileSystem)
         && !fileSystem.File.Exists("/app/extensions/backends/dolphin-emu/bin/dolphin-emu-wrapper");
-
-    public static bool IsMissingRecompFlatpakExtension(this IRuntimeEnvironment environment, IFileSystem fileSystem) =>
-        IsFlatpakSandboxed(environment, fileSystem)
-        && !fileSystem.File.Exists("/app/extensions/backends/wiicompiled/bin/wiicompiled-setup");
 }

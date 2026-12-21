@@ -1,4 +1,4 @@
-name: CI/CD for Wheel Wizard
+name: CI for Luminous & Classic Launcher
 
 on:
   push:

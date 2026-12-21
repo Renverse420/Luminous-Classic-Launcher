@@ -255,19 +255,6 @@
 
                                         <Border Classes="NightShade" />
 
-                                        <ItemsControl ItemsSource="{Binding BadgeVariants}" IsVisible="{Binding HasBadges}"
-                                                      HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <StackPanel Orientation="Horizontal" Spacing="3" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="wwData:BadgeVariant">
-                                                    <community:CommunityBadge Variant="{Binding}" Width="22" Height="22" />
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
 
                                         <components:ActionButton Classes="RoomButton" Tone="Brand"
                                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="7"
@@ -314,8 +301,6 @@
                                                   Click="ViewRoom_OnClick" />
                                         <Separator IsVisible="{Binding IsOnline}" />
                                         <MenuItem Header="{loc:T action.copy_friend_code}" Click="CopyFriendCode_OnClick" />
-                                        <MenuItem Header="{loc:T action.view_profile}" Click="ViewProfile_OnClick" />
-                                        <MenuItem Header="View player on RWFC" Click="ViewOnRwfc_OnClick" />
                                         <Separator />
                                         <MenuItem Header="Remove Friend" Foreground="{StaticResource Danger400}"
                                                   Click="RemoveFriend_OnClick" />

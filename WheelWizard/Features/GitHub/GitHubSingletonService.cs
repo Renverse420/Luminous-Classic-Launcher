@@ -16,9 +16,11 @@ public interface IGitHubSingletonService
     Task<OperationResult<List<GithubRelease>>> GetReleasesAsync(string owner, string repository, int count = 3);
 }
 
-public class GitHubSingletonService(IApiCaller<IGitHubApi> apiService) : IGitHubSingletonService
+public class GitHubSingletonService(IApiCaller<IGitHubApi> apiService, WheelWizard.Branding.IBrandingSingletonService brandingService)
+    : IGitHubSingletonService
 {
-    public async Task<OperationResult<List<GithubRelease>>> GetReleasesAsync() => await GetReleasesAsync("TeamWheelWizard", "WheelWizard");
+    public async Task<OperationResult<List<GithubRelease>>> GetReleasesAsync() =>
+        await GetReleasesAsync(brandingService.Branding.RepositoryOwner, brandingService.Branding.RepositoryName);
 
     public async Task<OperationResult<List<GithubRelease>>> GetReleasesAsync(string owner, string repository, int count = 3)
     {

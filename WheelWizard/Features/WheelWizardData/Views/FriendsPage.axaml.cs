@@ -36,8 +36,6 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
 
     private LiveRoomsService LiveRooms { get; }
 
-    private IRrLeaderboardSingletonService Leaderboard { get; }
-
     private IGameLicenseSingletonService GameLicenseService { get; }
 
     private IMiiDbService MiiDbService { get; }
@@ -100,7 +98,6 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
         IModalFactory popups,
         INavigationService navigation,
         LiveRoomsService liveRooms,
-        IRrLeaderboardSingletonService leaderboard,
         IGameLicenseSingletonService gameLicenseService,
         IMiiDbService miiDbService,
         ISettingsManager settingsService
@@ -109,7 +106,6 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
         Popups = popups;
         Navigation = navigation;
         LiveRooms = liveRooms;
-        Leaderboard = leaderboard;
         GameLicenseService = gameLicenseService;
         MiiDbService = miiDbService;
         SettingsService = settingsService;
@@ -156,20 +152,8 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
         {
             if (LiveVr(friend) is { } liveVr)
                 friend.Vr = liveVr;
-            else
-                lookups.Add(LoadVrAsync(friend));
         }
         return Task.WhenAll(lookups);
-    }
-
-    private async Task LoadVrAsync(FriendProfile friend)
-    {
-        var player = await Leaderboard.GetPlayerAsync(friend.FriendCode);
-        // The friend may have come online while loading, their live VR is newer then
-        if (LiveVr(friend) is { } liveVr)
-            friend.Vr = liveVr;
-        else if (player.IsSuccess && player.Value.Vr > 0)
-            friend.Vr = (uint)player.Value.Vr;
     }
 
     private uint? LiveVr(FriendProfile friend) =>
@@ -277,7 +261,8 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
             return;
         if (!new Rect(card.Bounds.Size).Contains(e.GetPosition(card)))
             return;
-        ViewProfile(FriendOf(card));
+        if (FriendOf(card) is { IsOnline: true } friend)
+            ViewRoom(friend.FriendCode);
         e.Handled = true;
     }
 
@@ -289,10 +274,6 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
 
     private void CopyFriendCode_OnClick(object? sender, RoutedEventArgs e) => CopyFriendCode(FriendOf(sender));
 
-    private void ViewProfile_OnClick(object? sender, RoutedEventArgs e) => ViewProfile(FriendOf(sender));
-
-    private void ViewOnRwfc_OnClick(object? sender, RoutedEventArgs e) => ViewOnRwfc(FriendOf(sender));
-
     private void RemoveFriend_OnClick(object? sender, RoutedEventArgs e) => RemoveFriend(FriendOf(sender));
 
     private void CopyFriendCode(FriendProfile? selectedPlayer)
@@ -301,21 +282,6 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
             return;
         TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(selectedPlayer.FriendCode);
         ViewUtils.ShowSnackbar(t("snackbar_success.copied_fc"));
-    }
-
-    private void ViewProfile(FriendProfile? selectedPlayer)
-    {
-        if (string.IsNullOrEmpty(selectedPlayer?.FriendCode))
-            return;
-        var profile = Popups.Create<PlayerProfileWindow>(selectedPlayer.FriendCode);
-        profile.SetModalOwner(this);
-        profile.Show();
-    }
-
-    private void ViewOnRwfc(FriendProfile? selectedPlayer)
-    {
-        if (selectedPlayer is not null)
-            ViewUtils.OpenRwfcPlayer(selectedPlayer.FriendCode);
     }
 
     private void RemoveFriend(FriendProfile? selectedPlayer)

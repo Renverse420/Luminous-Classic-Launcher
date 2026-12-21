@@ -8,6 +8,7 @@
              x:Class="WheelWizard.RrRooms.Views.RoomsPage"
              x:DataType="rooms:RoomsPage"
         xmlns:rooms="clr-namespace:WheelWizard.RrRooms.Views"
+        xmlns:direct="clr-namespace:WheelWizard.RrRooms"
         xmlns:communityControls="clr-namespace:WheelWizard.WheelWizardData.Views">
     <Grid>
         <Grid.RowDefinitions>
@@ -40,6 +41,14 @@
                  HorizontalAlignment="Right"
                  Margin="10,0,10,10"
                  x:Name="PlayerSearchField" />
+
+        <!-- Which rooms: the packs' on Retro WFC, every Retro WFC room, or the room server's Direct Connection rooms -->
+        <components:SegmentedControl Grid.Row="1" x:Name="RoomSourceTabs" HorizontalAlignment="Left" Variant="Dark"
+                                     Margin="10,10,10,4" SelectionChanged="RoomSourceTabs_OnSelectionChanged">
+            <components:SegmentOption Padding="12,7" Tag="packs" Text="Luminous &amp; Classic" />
+            <components:SegmentOption Padding="12,7" Tag="all" Text="All Retro WFC" />
+            <components:SegmentOption Padding="12,7" Tag="direct" Text="Direct Connection" />
+        </components:SegmentedControl>
 
         <components:EmptyPageInfo Grid.Row="2" x:Name="EmptyRoomsView"
                                   HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -145,12 +154,64 @@
                             Vr="{Binding VrDisplay}"
                             Mii="{Binding FirstMii}"
                             IsOpenHost="{Binding IsOpenHost}"
-                            HasBadges="{Binding HasBadges}" BadgeVariants="{Binding BadgeVariants}"
-                            IsTopPlayer="{Binding IsTopLeaderboardPlayer}"
-                            TopLabel="{Binding TopLabel}" />
+                            />
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
         </Grid>
+        <!-- Direct Connection worldwide rooms (friend rooms are private and never listed) -->
+        <ScrollViewer Grid.Row="2" Margin="10,0" x:Name="DirectRoomsContainer" IsVisible="False"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="DirectStatusText" Classes="TinyText" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <StackPanel Orientation="Horizontal" Margin="0,6">
+                    <components:FormFieldLabel Text="Worldwide rooms" />
+                    <communityControls:CommunityCountBadge Text="0" x:Name="DirectRoomsCount" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding DirectRooms}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="direct:DirectRoom">
+                            <Border Classes="BoxItemBackground" Margin="0,0,0,6" Padding="10,8">
+                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                                    <components:FormFieldLabel Grid.Row="0" Text="{Binding ModeName}" />
+                                    <components:StatusBadge Grid.Row="0" Grid.Column="1" IconData="{StaticResource UserCouple}"
+                                                            Text="{Binding Players}" Variant="Gray" />
+                                    <TextBlock Grid.Row="1" Classes="TinyText" Text="{Binding StateName}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="TinyText" Text="{Binding TimeOnline}" HorizontalAlignment="Right" />
+                                    <ItemsControl Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding Members}" Margin="0,6,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="direct:DirectRoomMember">
+                                                <Grid ColumnDefinitions="*,Auto,70" Margin="0,1">
+                                                    <TextBlock Classes="BodyText" Text="{Binding Name}" />
+                                                    <SelectableTextBlock Grid.Column="1" Classes="TinyText" Text="{Binding FriendCode}" Margin="10,0" />
+                                                    <TextBlock Grid.Column="2" Classes="TinyText" Text="{Binding RatingDisplay}" HorizontalAlignment="Right" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <StackPanel Orientation="Horizontal" Margin="0,10,0,6">
+                    <components:FormFieldLabel Text="Looking for a room" />
+                    <communityControls:CommunityCountBadge Text="0" x:Name="DirectSearchingCount" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding DirectSearching}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="direct:DirectSearching">
+                            <Border Classes="BoxItemBackground" Margin="0,0,0,6" Padding="10,8">
+                                <StackPanel Spacing="2">
+                                    <components:FormFieldLabel Text="{Binding ModeName}" />
+                                    <TextBlock Classes="TinyText" TextWrapping="Wrap" Text="{Binding Names}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </UserControl>

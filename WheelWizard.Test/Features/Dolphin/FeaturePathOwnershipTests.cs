@@ -50,64 +50,6 @@ public class FeaturePathOwnershipTests
         Assert.Equal("/second/Config", second.ConfigFolderPath);
     }
 
-    [Fact]
-    public void DistributionWithoutDolphin_UsesApplicationData_AndFollowsRelocation()
-    {
-        var fs = NewFileSystem();
-        var (_, dolphin) = CreateDolphinPaths(fs, "");
-        var location = Substitute.For<IApplicationDataLocation>();
-        var root = "/launcher-data";
-        location.DirectoryPath.Returns(_ => root);
-        var paths = new CustomDistributionPaths(location, dolphin, fs);
-
-        Assert.Equal("/launcher-data/RetroRewind/RetroRewind6", paths.RetroRewindFolderPath);
-
-        root = "/relocated";
-
-        Assert.Equal("/relocated/RetroRewind/RetroRewind6", paths.RetroRewindFolderPath);
-        Assert.Equal("/relocated/RetroRewind/riivolution/save/RetroWFC", paths.SaveFolderPath);
-        Assert.Equal("/relocated/Mods/Temp/RRBetaTemp/Testers.zip", paths.BetaArchivePath);
-        Assert.Equal("/relocated/RRBeta.manifest.json", paths.BetaManifestFilePath);
-    }
-
-    [Fact]
-    public void DistributionWithDolphin_UsesManagedFolder_WhenNoLegacyInstallExists()
-    {
-        var fs = NewFileSystem();
-        var (_, dolphin) = CreateDolphinPaths(fs, "/dolphin-user");
-        var location = Substitute.For<IApplicationDataLocation>();
-        location.DirectoryPath.Returns("/launcher-data");
-        var paths = new CustomDistributionPaths(location, dolphin, fs);
-        fs.Directory.CreateDirectory("/dolphin-user/Load/Riivolution/WheelWizard");
-
-        Assert.Equal("/launcher-data/RetroRewind", paths.RootFolderPath);
-        Assert.Equal("/dolphin-user/Load/Riivolution/WheelWizard", paths.LegacyRootFolderPath);
-        Assert.False(paths.IsLegacyRootActive);
-    }
-
-    [Fact]
-    public void DistributionWithLegacyInstall_StaysInEffectiveLoadDirectory_UntilMoved()
-    {
-        var fs = NewFileSystem();
-        var (settings, dolphin) = CreateDolphinPaths(fs, "/dolphin-user");
-        var location = Substitute.For<IApplicationDataLocation>();
-        location.DirectoryPath.Returns("/launcher-data");
-        var paths = new CustomDistributionPaths(location, dolphin, fs);
-        fs.Directory.CreateDirectory("/custom-load/Riivolution/WheelWizard/RetroRewind6");
-        settings.LOAD_PATH.Set("/custom-load", skipSave: true);
-        location.DirectoryPath.Returns("/relocated");
-
-        Assert.Equal("/custom-load/Riivolution/WheelWizard", paths.RootFolderPath);
-        Assert.Equal("/custom-load/Riivolution/WheelWizard/RRBeta/Patches", paths.BetaPatchesFolderPath);
-        Assert.Equal("/relocated/RetroRewindDownload/RetroRewind.zip", paths.RetroRewindArchivePath);
-
-        // Once moved, a leftover that could not be deleted is never picked again.
-        fs.Directory.CreateDirectory("/relocated/RetroRewind");
-        fs.File.WriteAllText(paths.MigratedMarkerFilePath, "/custom-load/Riivolution/WheelWizard");
-
-        Assert.Equal("/relocated/RetroRewind", paths.RootFolderPath);
-    }
-
     private static MockFileSystem NewFileSystem() => new(options => options.SimulatingOperatingSystem(SimulationMode.Linux));
 
     private static (ISettingsManager, DolphinPaths) CreateDolphinPaths(MockFileSystem fs, string userFolder)

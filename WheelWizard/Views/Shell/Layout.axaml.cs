@@ -8,11 +8,9 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using WheelWizard.AutoUpdating;
 using WheelWizard.Branding;
-using WheelWizard.CrashReporting;
+using WheelWizard.CustomDistributions;
 using WheelWizard.Localization;
 using WheelWizard.MiiImages.Views;
-using WheelWizard.Mods;
-using WheelWizard.Mods.Views;
 using WheelWizard.Onboarding;
 using WheelWizard.Onboarding.Views;
 using WheelWizard.RrRooms;
@@ -28,7 +26,6 @@ using WheelWizard.Views.Shell.Controls;
 using WheelWizard.Views.Shell.Navigation;
 using WheelWizard.Views.Shell.Views;
 using WheelWizard.WheelWizardData;
-using WheelWizard.WheelWizardData.Domain;
 using WheelWizard.WheelWizardData.Views;
 using WheelWizard.WiiManagement.GameLicense;
 using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
@@ -46,13 +43,11 @@ public partial class Layout : BaseWindow, IPollingListener
 
     public const double WindowHeight = 876;
     public const double WindowWidth = 656;
-    private const int TesterClicksRequired = 10;
 
     // so this is not really "Secret" its just ment to hold out people who are not meant to be testers
     // if you came here to find it, it will be useless to you, you can not actually download or play
     // testing builds since they are behind authentication walls.
     // but have fun with the beta button :)
-    private const string TesterSecretPhrase = "WhenSonicInRR?";
     private static readonly TimeSpan PageSwapDuration = TimeSpan.FromMilliseconds(250);
     private static readonly IPageTransition RoomsPageTransition = new CompositePageTransition
     {
@@ -63,16 +58,13 @@ public partial class Layout : BaseWindow, IPollingListener
         ],
     };
 
-    private int _testerClickCount;
-    private bool _testerPromptOpen;
     private bool _devSuccessStatusIconOverride;
     private IDisposable? _settingsSignalSubscription;
-    private readonly Task _modsLoaded;
     private readonly TaskCompletionSource _loaded = new();
 
     private LiveRoomsService LiveRooms { get; }
 
-    private LiveStatusService LiveStatus { get; }
+    private DirectRoomsService DirectRooms { get; }
 
     private IBrandingSingletonService BrandingService { get; }
 
@@ -82,36 +74,32 @@ public partial class Layout : BaseWindow, IPollingListener
 
     private ISettingsSignalBus SettingsSignalBus { get; }
 
-    private IModManager ModManagerService { get; }
-
     private IOnboardingService Onboarding { get; }
 
-    private ICrashReportDialog Reports { get; }
+    private ICustomDistributionPaths PackPaths { get; }
 
     public Layout(
         INavigationService navigation,
         LiveRoomsService liveRooms,
-        LiveStatusService liveStatus,
+        DirectRoomsService directRooms,
         IBrandingSingletonService brandingService,
         IGameLicenseSingletonService gameLicenseService,
         ISettingsManager settingsService,
         ISettingsSignalBus settingsSignalBus,
-        IModManager modManagerService,
         IAutoUpdaterSingletonService autoUpdater,
         IOnboardingService onboarding,
-        ICrashReportDialog reports
+        ICustomDistributionPaths packPaths
     )
     {
         Onboarding = onboarding;
-        Reports = reports;
+        PackPaths = packPaths;
         Navigation = navigation;
         LiveRooms = liveRooms;
-        LiveStatus = liveStatus;
+        DirectRooms = directRooms;
         BrandingService = brandingService;
         GameLicenseService = gameLicenseService;
         SettingsService = settingsService;
         SettingsSignalBus = settingsSignalBus;
-        ModManagerService = modManagerService;
         InitializeComponent();
         CompleteGrid.SizeChanged += (_, e) =>
         {
@@ -131,16 +119,13 @@ public partial class Layout : BaseWindow, IPollingListener
         ClampSavedWindowScaleToCurrentScreen();
         OnSettingChanged(SettingsService.SAVED_WINDOW_SCALE);
         _settingsSignalSubscription = SettingsSignalBus.Subscribe(OnSettingSignal);
-        UpdateTestingButtonVisibility();
 
         UpdateMadeByText();
         LocalizationProvider.LanguageChanged += OnLanguageChanged;
 
-        LiveStatus.Subscribe(this);
         LiveRooms.Subscribe(this);
+        DirectRooms.Subscribe(this);
         GameLicenseService.Subscribe(this);
-        ModManagerService.PropertyChanged += ModManager_PropertyChanged;
-        _modsLoaded = ReloadModsAndShowErrorsAsync();
         UpdateOtherSectionVisibility();
         if (SettingsService.SIDEBAR_COLLAPSED.Get())
             _ = SetSidebarCollapsedAsync(true, animate: false);
@@ -151,8 +136,6 @@ public partial class Layout : BaseWindow, IPollingListener
         base.OnLoaded(e);
         Title = BrandingService.Branding.DisplayName;
         VersionTagText.Text = $"v{BrandingService.Branding.Version}";
-        UpdateModsButtonText();
-        // UpdateModsActionIndicator();
 
         if (Navigation.CurrentPage is { } page)
             Navigation_OnPageChanged(this, page);
@@ -166,10 +149,10 @@ public partial class Layout : BaseWindow, IPollingListener
     public async Task WaitForInitialContentAsync(CancellationToken cancellationToken)
     {
         await _loaded.Task.WaitAsync(cancellationToken);
-        LiveStatus.Start();
         LiveRooms.Start();
+        DirectRooms.Start();
         var initialPageReady = Navigation.CurrentPage is HomePage home ? home.InitialContentReady : Task.CompletedTask;
-        await Task.WhenAll(_modsLoaded, initialPageReady, LiveStatus.InitialUpdate, LiveRooms.InitialUpdate).WaitAsync(cancellationToken);
+        await Task.WhenAll(initialPageReady, LiveRooms.InitialUpdate).WaitAsync(cancellationToken);
         UpdateLayout();
         await Task.WhenAll(
             this.GetVisualDescendants()
@@ -188,7 +171,6 @@ public partial class Layout : BaseWindow, IPollingListener
         _settingsSignalSubscription?.Dispose();
         _settingsSignalSubscription = null;
         LocalizationProvider.LanguageChanged -= OnLanguageChanged;
-        ModManagerService.PropertyChanged -= ModManager_PropertyChanged;
         base.OnClosed(e);
     }
 
@@ -207,33 +189,15 @@ public partial class Layout : BaseWindow, IPollingListener
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
-        UpdateModsButtonText();
         UpdateMadeByText();
         UpdatePlayerAndRoomCount();
-        UpdateLiveAlert();
     }
 
     private void UpdateMadeByText()
     {
-        var completeString = t("text.made_by_string", new { firstAuthor = "Patchzy", secondAuthor = "WantToBeeMe" });
-        MadeBy.Text = completeString;
-    }
-
-    private void ModManager_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        //todo: after patches is more stable, uncomment this
-        // if (e.PropertyName == nameof(ModManager.Mods))
-        //     UpdateModsActionIndicator();
-    }
-
-    private async Task ReloadModsAndShowErrorsAsync()
-    {
-        var reloadResult = await ModManagerService.ReloadAsync();
-        if (reloadResult.IsFailure)
-        {
-            await _loaded.Task;
-            MessageTranslationHelper.ShowMessage(reloadResult.Error);
-        }
+        // GPL-3.0: this launcher is Wheel Wizard's code with Luminous Redux and CTGP Classic in place of Retro Rewind.
+        MadeBy.Text = "Based on Wheel Wizard\nby Patchzy and WantToBeeMe";
+        UpdateDiscordLinks();
     }
 
     private void OnSettingSignal(SettingChangedSignal signal) => OnSettingChanged(signal.Setting);
@@ -256,9 +220,6 @@ public partial class Layout : BaseWindow, IPollingListener
             //ExtendClientAreaToDecorationsHint = scaleFactor <= 1.2f;
             return;
         }
-
-        if (setting == SettingsService.TESTING_MODE_ENABLED)
-            UpdateTestingButtonVisibility();
     }
 
     private void ClampSavedWindowScaleToCurrentScreen()
@@ -271,18 +232,6 @@ public partial class Layout : BaseWindow, IPollingListener
 
     private double GetUsableWindowScale(double requestedScale) =>
         ViewUtils.GetUsableWindowScale(requestedScale, new Size(WindowWidth, WindowHeight), this);
-
-    private void UpdateModsButtonText()
-    {
-        ModsButton.Text = t("page_title.patches");
-    }
-
-    //todo: after patches is more stable, uncomment this
-    // private void UpdateModsActionIndicator()
-    // {
-    //     ModsButton.WarningVisible = ModManagerService.Mods.Any(mod => mod.HasIncompatibleFiles);
-    //     ModsButton.WarningTip = "Some mods need to be converted to patches.";
-    // }
 
     private void Navigation_OnPageChanged(object? sender, UserControl page) => NavigateToPage(page);
 
@@ -401,8 +350,6 @@ public partial class Layout : BaseWindow, IPollingListener
             // TODO: make a better way to have these type of exceptions
             if (button.PageType == typeof(RoomsPage) && typeof(RoomDetailsPage) == page.GetType())
                 button.IsChecked = true;
-            if (button.PageType == typeof(ModsPage) && page is ModBrowserPage)
-                button.IsChecked = true;
             if (button.PageType == typeof(MiiListPage) && page is MiiEditorPage)
                 button.IsChecked = true;
         }
@@ -415,8 +362,8 @@ public partial class Layout : BaseWindow, IPollingListener
             case LiveRoomsService liveRooms:
                 UpdatePlayerAndRoomCount(liveRooms);
                 break;
-            case LiveStatusService liveAlerts:
-                UpdateLiveAlert(liveAlerts);
+            case DirectRoomsService:
+                UpdatePlayerAndRoomCount(LiveRooms);
                 break;
         }
     }
@@ -447,7 +394,7 @@ public partial class Layout : BaseWindow, IPollingListener
     public void DetachLiveSubscriptions()
     {
         LiveRooms.Unsubscribe(this);
-        LiveStatus.Unsubscribe(this);
+        DirectRooms.Unsubscribe(this);
         GameLicenseService.Unsubscribe(this);
     }
 
@@ -455,73 +402,11 @@ public partial class Layout : BaseWindow, IPollingListener
 
     public void UpdatePlayerAndRoomCount(LiveRoomsService sender)
     {
-        var playerCount = sender.PlayerCount;
+        // The packs' players: their Retro WFC rooms and the Direct Connection rooms.
+        var playerCount = sender.PackPlayerCount + DirectRooms.PlayerCount;
         RoomsButton.BoxText = playerCount.ToString();
         RoomsButton.BoxTip = playerCount == 0 ? t("hover.players_online.none") : t("hover.players_online", count: playerCount);
         UpdateFriendCount();
-    }
-
-    public void UpdateLiveAlert() => UpdateLiveAlert(LiveStatus);
-
-    public bool DevSuccessStatusIconOverride => _devSuccessStatusIconOverride;
-
-    public void SetDevSuccessStatusIconOverride(bool enabled)
-    {
-        _devSuccessStatusIconOverride = enabled;
-        UpdateLiveAlert(LiveStatus);
-    }
-
-    private void UpdateLiveAlert(LiveStatusService sender)
-    {
-        var hasVariant = sender.Status?.Variant != null && sender.Status.Variant != WhWzStatusVariant.None;
-        var hasCustomIcon = !_devSuccessStatusIconOverride && !string.IsNullOrEmpty(sender.Status?.Icon);
-        var visible = _devSuccessStatusIconOverride || hasVariant || hasCustomIcon;
-
-        LiveStatusBorder.IsVisible = visible;
-        if (!visible)
-            return;
-
-        ToolTip.SetTip(LiveStatusBorder, sender.Status?.Message ?? "Success status (developer preview)");
-        LiveStatusBorder.Classes.Clear();
-        LiveStatusBorder.Classes.Add("BottomSidebarIcon");
-
-        if (_devSuccessStatusIconOverride)
-        {
-            LiveStatusIcon.ClearValue(PathIcon.DataProperty);
-            LiveStatusIcon.ClearValue(PathIcon.ForegroundProperty);
-            LiveStatusBorder.Classes.Add("Success");
-        }
-        // If custom icon is provided, use it instead of variant
-        else if (hasCustomIcon)
-        {
-            // Clear any variant-based classes
-            LiveStatusBorder.Classes.Add("Custom");
-
-            // Find the PathIcon in the LiveStatusBorder and update it dynamically
-            if (this.FindControl<PathIcon>("LiveStatusIcon") is { } pathIcon)
-            {
-                // Parse the SVG path data
-                var geometry = Geometry.Parse(sender.Status!.Icon!);
-                pathIcon.Data = geometry;
-
-                // Apply custom color if provided, otherwise use a default
-                if (!string.IsNullOrEmpty(sender.Status.Color))
-                {
-                    pathIcon.Foreground = new SolidColorBrush(Color.Parse(sender.Status.Color));
-                }
-                else
-                {
-                    pathIcon.Foreground = new SolidColorBrush(Colors.White);
-                }
-            }
-        }
-        else
-        {
-            LiveStatusIcon.ClearValue(PathIcon.DataProperty);
-            LiveStatusIcon.ClearValue(PathIcon.ForegroundProperty);
-            // Use variant-based styling
-            LiveStatusBorder.Classes.Add(sender.Status!.Variant.ToString()!);
-        }
     }
 
     private void TopBar_PointerPressed(object? sender, PointerPressedEventArgs e)
@@ -530,63 +415,9 @@ public partial class Layout : BaseWindow, IPollingListener
             BeginMoveDrag(e);
     }
 
-    private async void TitleLabel_OnPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || Modals.HasModals)
-            return;
+    private void TitleLabel_OnPointerPressed(object? sender, PointerPressedEventArgs e) { }
 
-        e.Handled = true;
-
-        if (SettingsService.Get<bool>(SettingsService.TESTING_MODE_ENABLED))
-            return;
-
-        if (_testerPromptOpen)
-            return;
-
-        _testerClickCount++;
-        if (_testerClickCount < TesterClicksRequired)
-            return;
-
-        _testerClickCount = 0;
-        _testerPromptOpen = true;
-
-        try
-        {
-            var result = await new TextInputWindow()
-                .SetMainText("Welcome tester, write your secret phrase")
-                .SetPlaceholderText("Secret phrase")
-                .SetButtonText("Cancel", "Submit")
-                .ShowDialog();
-
-            if (string.IsNullOrWhiteSpace(result))
-                return;
-
-            if (result == TesterSecretPhrase)
-            {
-                SettingsService.Set(SettingsService.TESTING_MODE_ENABLED, true);
-                ShowSnackbar("Testing mode enabled", ViewUtils.SnackbarType.Success);
-            }
-            else
-            {
-                ShowSnackbar("Incorrect secret phrase", ViewUtils.SnackbarType.Danger);
-            }
-        }
-        finally
-        {
-            _testerPromptOpen = false;
-        }
-    }
-
-    private void UpdateTestingButtonVisibility()
-    {
-        TestingButton.IsVisible = SettingsService.Get<bool>(SettingsService.TESTING_MODE_ENABLED);
-        UpdateOtherSectionVisibility();
-    }
-
-    private void UpdateOtherSectionVisibility()
-    {
-        OtherSectionText.IsVisible = TestingButton.IsVisible;
-    }
+    private void UpdateOtherSectionVisibility() => OtherSectionText.IsVisible = false;
 
     public void HideDevelopmentFeatures()
     {
@@ -635,15 +466,31 @@ public partial class Layout : BaseWindow, IPollingListener
     private static IBrush GetResourceBrush(string resourceName) =>
         new SolidColorBrush((Color)Application.Current!.FindResource(resourceName)!);
 
-    private void Discord_Click(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.DiscordUrl.ToString());
+    /// <summary>The Discord of the pack Home has selected; its buttons only show when the pack has one.</summary>
+    private string? ActiveDiscordUrl => PackPaths.ActivePack.DiscordUrl;
+
+    public void UpdateDiscordLinks()
+    {
+        var hasDiscord = !string.IsNullOrWhiteSpace(ActiveDiscordUrl);
+        DiscordMenuItem.IsVisible = hasDiscord;
+        SupportUsButton.Text = $"{PackPaths.ActivePack.Title} Discord";
+        SupportUsButton.IsVisible = hasDiscord && !_sidebarCollapsed;
+        CollapsedSupportMenuItem.IsVisible = hasDiscord && _sidebarCollapsed;
+    }
+
+    private void Discord_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ActiveDiscordUrl is { } url)
+            ViewUtils.OpenLink(url);
+    }
 
     private void Github_Click(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.RepositoryUrl.ToString());
 
-    private async void ReportProblem_Click(object? sender, RoutedEventArgs e) => await Reports.ShowProblemReportAsync();
+    private void Upstream_Click(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.UpstreamUrl.ToString());
 
-    private void Support_Click(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.SupportUrl.ToString());
+    private void Support_Click(object? sender, RoutedEventArgs e) => Discord_Click(sender, e);
 
-    private void SupportUs_OnClick(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.SupportUrl.ToString());
+    private void SupportUs_OnClick(object? sender, RoutedEventArgs e) => Discord_Click(sender, e);
 
     public bool CompleteContentEnabled => InteractionContent.IsEnabled;
 
@@ -656,8 +503,7 @@ public partial class Layout : BaseWindow, IPollingListener
             link switch
             {
                 "github" => BrandingService.Branding.RepositoryUrl.ToString(),
-                "discord" => BrandingService.Branding.DiscordUrl.ToString(),
-                "support" => BrandingService.Branding.SupportUrl.ToString(),
+                "discord" or "support" => ActiveDiscordUrl ?? BrandingService.Branding.RepositoryUrl.ToString(),
                 _ => throw new ArgumentOutOfRangeException(nameof(link)),
             }
         );

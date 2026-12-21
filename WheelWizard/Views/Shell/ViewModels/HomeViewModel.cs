@@ -1,66 +1,54 @@
 using System.ComponentModel;
-using Testably.Abstractions;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Launching;
 using WheelWizard.Models.Enums;
-using WheelWizard.Recomp;
 using WheelWizard.Settings;
-using WheelWizard.Shared.Calendar;
-using WheelWizard.Shared.MessageTranslations;
 using WheelWizard.Views.Components;
 
 namespace WheelWizard.Views.Shell.ViewModels;
 
-public sealed record HomeLaunchPrompt(string MainText, string ExtraText, string YesText, string NoText);
-
 public interface IHomePresentation
 {
     void ShowError(OperationError error);
-
-    /// <summary>Shows a failed WiiCompiled install or update with ways to report it: upload the log and create an issue.</summary>
-    void ShowRecompSetupError(OperationError error);
     void OpenSettings();
     void SetCloseGuarded(bool guarded);
-    Task ShowLaunchPromptAsync(HomeLaunchPrompt prompt);
 }
 
 public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
 {
-    private readonly ILauncher _launcher;
+    private readonly ILauncherProvider _launchers;
+    private readonly ICustomDistributionPaths _paths;
+    private readonly ICustomDistributionSingletonService _distributions;
     private readonly IDolphinLaunchService _dolphin;
     private readonly ISettingsManager _settings;
     private readonly IHomePresentation _presentation;
-    private readonly ISeasonalCalendar _calendar;
-    private readonly IRandomSystem _random;
     private readonly TimeProvider _time;
-    private readonly IRetroRewindBackgroundInstall _backgroundInstall;
-    private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly CancellationTokenSource _lifetime = new();
+    private ILauncher _launcher;
     private int _refreshGeneration;
     private string? _repairMessage;
+    private string _versionText = string.Empty;
     private bool _disposed;
     private bool _busy;
     private WheelWizardStatus _status = WheelWizardStatus.Loading;
 
     public HomeViewModel(
         ILauncherProvider launchers,
+        ICustomDistributionPaths paths,
+        ICustomDistributionSingletonService distributions,
         IDolphinLaunchService dolphin,
         ISettingsManager settings,
         IHomePresentation presentation,
-        ISeasonalCalendar calendar,
-        IRandomSystem random,
-        TimeProvider time,
-        IRetroRewindBackgroundInstall backgroundInstall
+        TimeProvider time
     )
     {
-        _backgroundInstall = backgroundInstall;
-        _backgroundInstall.Changed += BackgroundInstall_OnChanged;
+        _launchers = launchers;
+        _paths = paths;
+        _distributions = distributions;
         _launcher = launchers.GetActiveLauncher();
         _dolphin = dolphin;
         _settings = settings;
         _presentation = presentation;
-        _calendar = calendar;
-        _random = random;
         _time = time;
     }
 
@@ -70,18 +58,25 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
     public bool IsBusy => _busy;
     public bool IsInteractable => !_busy && !_disposed;
 
-    /// <summary>The onboarding's Retro Rewind download is still running; Play waits for it.</summary>
-    public bool IsBackgroundInstalling => _backgroundInstall.IsRunning;
+    /// <summary>The pack the toggle has selected.</summary>
+    public PackDefinition ActivePack => _paths.ActivePack;
+    public bool IsClassicActive => ActivePack.Id == PackId.Classic;
 
     /// <summary>What stops a setup from playing right now, e.g. a Dolphin folder on an unplugged drive; <see langword="null"/> when nothing does.</summary>
     public string? RepairMessage => _repairMessage;
     public bool IsRepairVisible => _repairMessage is not null;
-    public bool IsDolphinVisible => !_settings.IsRecompModeActive();
+    public bool IsDolphinVisible => true;
     public bool AnimationsEnabled => _settings.Get<bool>(_settings.ENABLE_ANIMATIONS);
-    public string GameTitle => _launcher.GameTitle == "Retro Rewind" && _calendar.IsAprilFirst ? "Retro Beefbai" : _launcher.GameTitle;
+    public string GameTitle => _launcher.GameTitle;
+
+    /// <summary>"Beta 142 installed", with the newest beta when there is a newer one.</summary>
+    public string VersionText => _versionText;
+    public bool IsVersionVisible => !string.IsNullOrEmpty(_versionText);
+
+    public bool CanSwitchPack => IsInteractable;
+
     public bool CanExecuteMain =>
         IsInteractable
-        && !IsBackgroundInstalling
         && _status
             is WheelWizardStatus.NoServerButInstalled
                 or WheelWizardStatus.NoDolphin
@@ -91,48 +86,54 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
                 or WheelWizardStatus.Ready;
     public bool CanLaunchDolphin =>
         IsInteractable
-        && IsDolphinVisible
         && _settings.PathsSetupCorrectly()
         && _status is not (WheelWizardStatus.Loading or WheelWizardStatus.NoDolphin or WheelWizardStatus.NoDolphinExtension);
 
     public string ButtonText =>
-        IsBackgroundInstalling
-            ? t("onboarding.rr_installing_button", new { percent = _backgroundInstall.Percent })
-            : _status switch
-            {
-                WheelWizardStatus.NoServer => t("state.no_server"),
-                WheelWizardStatus.NoDolphinExtension => t("state.no_dolphin_extension"),
-                WheelWizardStatus.NoRecompExtension => t("state.no_recomp_extension"),
-                WheelWizardStatus.NoServerButInstalled => t("action.play_offline"),
-                WheelWizardStatus.NoDolphin => "Dolphin not setup",
-                WheelWizardStatus.ConfigNotFinished => t("state.config_not_finished"),
-                WheelWizardStatus.NotInstalled => t("action.install"),
-                WheelWizardStatus.OutOfDate => t("action.update"),
-                WheelWizardStatus.Ready => t("action.play"),
-                _ => t("state.loading"),
-            };
+        _status switch
+        {
+            WheelWizardStatus.NoServer => t("state.no_server"),
+            WheelWizardStatus.NoDolphinExtension => t("state.no_dolphin_extension"),
+            WheelWizardStatus.NoServerButInstalled => t("action.play_offline"),
+            WheelWizardStatus.NoDolphin => "Dolphin not setup",
+            WheelWizardStatus.ConfigNotFinished => t("state.config_not_finished"),
+            WheelWizardStatus.NotInstalled => t("action.install"),
+            WheelWizardStatus.OutOfDate => t("action.update"),
+            WheelWizardStatus.Ready => t("action.play"),
+            _ => t("state.loading"),
+        };
 
     public ActionButtonTone ButtonTone =>
         _status switch
         {
-            WheelWizardStatus.NoServer or WheelWizardStatus.NoRecompExtension or WheelWizardStatus.NoDolphinExtension =>
-                ActionButtonTone.Danger,
+            WheelWizardStatus.NoServer or WheelWizardStatus.NoDolphinExtension => ActionButtonTone.Danger,
             WheelWizardStatus.Ready => ActionButtonTone.Brand,
             WheelWizardStatus.Loading => ActionButtonTone.Secondary,
             _ => ActionButtonTone.Primary,
         };
 
-    public bool IsLoading => IsBusy || IsBackgroundInstalling || Status == WheelWizardStatus.Loading;
+    public bool IsLoading => IsBusy || Status == WheelWizardStatus.Loading;
 
     public string IconName =>
         _status switch
         {
-            WheelWizardStatus.NoServer or WheelWizardStatus.NoRecompExtension or WheelWizardStatus.NoDolphinExtension => "RoadError",
+            WheelWizardStatus.NoServer or WheelWizardStatus.NoDolphinExtension => "RoadError",
             WheelWizardStatus.NoServerButInstalled or WheelWizardStatus.Ready => "Play",
             WheelWizardStatus.NoDolphin or WheelWizardStatus.ConfigNotFinished => "Settings",
             WheelWizardStatus.NotInstalled or WheelWizardStatus.OutOfDate => "Download",
             _ => string.Empty,
         };
+
+    /// <summary>Switches Home to the other pack (the toggle).</summary>
+    public async Task SelectPackAsync(PackDefinition pack)
+    {
+        if (_disposed || _busy || pack.Id == ActivePack.Id)
+            return;
+        _settings.Set(_settings.ACTIVE_PACK, pack.Key);
+        _launcher = _launchers.GetLauncher(pack);
+        _versionText = string.Empty;
+        await RefreshAsync();
+    }
 
     public async Task RefreshAsync()
     {
@@ -142,6 +143,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         _status = WheelWizardStatus.Loading;
         NotifyStateChanged();
         WheelWizardStatus status;
+        var pack = ActivePack;
         try
         {
             status = await _launcher.GetCurrentStatus();
@@ -155,11 +157,41 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         var repairMessage = status is WheelWizardStatus.NoDolphin or WheelWizardStatus.ConfigNotFinished
             ? await Task.Run(GetRepairMessage)
             : null;
+        var versionText = await DescribeVersionAsync(pack, status);
         if (_disposed || generation != _refreshGeneration)
             return;
         _status = status;
         _repairMessage = repairMessage;
+        _versionText = versionText;
         NotifyStateChanged();
+    }
+
+    private async Task<string> DescribeVersionAsync(PackDefinition pack, WheelWizardStatus status)
+    {
+        var text = await DescribeInstalledAsync(pack, status);
+        // The Play button starts the native PC build instead of Dolphin
+        return text.Length > 0 && _launcher is PackLauncher { PlaysNative: true } ? text + " · native PC" : text;
+    }
+
+    private async Task<string> DescribeInstalledAsync(PackDefinition pack, WheelWizardStatus status)
+    {
+        try
+        {
+            var distribution = _distributions.Get(pack);
+            var installed = distribution.InstalledVersion;
+            if (status == WheelWizardStatus.OutOfDate && await distribution.GetNewestReleaseAsync() is { } newest)
+                return $"{installed?.Name ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
+            if (installed is not null)
+                return status == WheelWizardStatus.NoServerButInstalled ? $"{installed.Name} installed" : $"{installed.Name} · newest";
+            if (status == WheelWizardStatus.NotInstalled && await distribution.GetNewestReleaseAsync() is { } release)
+                return $"{pack.BetaWord} {release.Number} available";
+        }
+        catch
+        {
+            // Only a hint under the title; never breaks Home.
+        }
+
+        return string.Empty;
     }
 
     public void OpenSettings() => _presentation.OpenSettings();
@@ -197,8 +229,6 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         await RunActionAsync(
             async () =>
             {
-                if (_calendar.IsAprilFirst && action is WheelWizardStatus.Ready or WheelWizardStatus.NoServerButInstalled)
-                    await ShowAprilFirstPromptsAsync();
                 MainActionStarted?.Invoke(this, EventArgs.Empty);
                 if (action is WheelWizardStatus.NoDolphin or WheelWizardStatus.ConfigNotFinished)
                 {
@@ -232,12 +262,12 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
                 _presentation.SetCloseGuarded(true);
             var result = await action();
             if (showResultErrors && result.IsFailure && !_disposed)
-                ShowActionError(result.Error, setup);
+                _presentation.ShowError(result.Error);
         }
         catch (Exception ex)
         {
             if (!_disposed)
-                ShowActionError(new OperationError { Message = "The requested game operation failed.", Exception = ex }, setup);
+                _presentation.ShowError(new OperationError { Message = "The requested game operation failed.", Exception = ex });
         }
         finally
         {
@@ -256,57 +286,13 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void ShowActionError(OperationError error, bool setup)
-    {
-        // Only a real WiiCompiled install or update failure is worth reporting; a cancellation or another warning is not.
-        var reportable = error.MessageTranslation is not { } translation || translation >= MessageTranslation.Error_StanderdError;
-        if (setup && reportable && _settings.IsRecompModeActive() && !RecompSetupHostAcquirer.IsSetupSpaceWarning(error.Message))
-            _presentation.ShowRecompSetupError(error);
-        else
-            _presentation.ShowError(error);
-    }
-
-    private async Task ShowAprilFirstPromptsAsync()
-    {
-        HomeLaunchPrompt[] prompts =
-        [
-            new("You wanna start the game?", "This feels suspiciously productive.", "Yeah", "Nah"),
-            new("Eeeeh not feeling like it", "Try asking a little nicer next time.", "Please", "Whatever"),
-            new("Launch Retro Beefbai?", "I am consulting the ancient wheel.", "Do it", "Nope"),
-            new("You again?", "The game is pretending not to notice you.", "Open it", "Leave it"),
-            new("Starting the game already?", "That was fast. Almost too fast.", "Fine", "Hold on"),
-        ];
-        _random.Random.Shared.Shuffle(prompts);
-        foreach (var prompt in prompts.Take(4))
-            await _presentation.ShowLaunchPromptAsync(prompt);
-    }
-
     private void NotifyStateChanged() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
-
-    private void BackgroundInstall_OnChanged(object? sender, EventArgs e)
-    {
-        void Apply()
-        {
-            if (_disposed)
-                return;
-            if (_backgroundInstall.IsRunning)
-                NotifyStateChanged();
-            else
-                _ = RefreshAsync();
-        }
-
-        if (_context is null)
-            Apply();
-        else
-            _context.Post(_ => Apply(), null);
-    }
 
     public void Dispose()
     {
         if (_disposed)
             return;
         _disposed = true;
-        _backgroundInstall.Changed -= BackgroundInstall_OnChanged;
         ++_refreshGeneration;
         _lifetime.Cancel();
         _lifetime.Dispose();
