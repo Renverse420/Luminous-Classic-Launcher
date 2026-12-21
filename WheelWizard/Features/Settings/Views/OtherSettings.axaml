@@ -33,128 +33,31 @@
                 </Border>
             </Grid>
 
-            <components1:FormFieldLabel Text="{loc:T section.retro_rewind}" Margin="0,0,0,4" />
-            <StackPanel Spacing="4" Margin="0,0,0,7">
-                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowTop">
-                    <Grid ColumnDefinitions="*,Auto" MinHeight="40">
-                        <StackPanel Grid.Column="0"
-                                    Margin="0,0,16,0"
-                                    Spacing="3"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center">
-                            <components1:FormFieldLabel Text="{loc:T option.launch_rr_on_startup}" />
-                            <SelectableTextBlock Classes="TinyText"
-                                       Text="{loc:T helper_text.launch_rr_on_startup}"
-                                       TextAlignment="Left"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <components1:ToggleCheckBox Grid.Column="1"
-                                  x:Name="LaunchRrOnStartup"
-                                  Variant="Switch"
-                                  IsChecked="False"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Center" />
-                    </Grid>
-                </Border>
-
-                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowMiddle">
-                    <Grid ColumnDefinitions="*,Auto" MinHeight="40">
-                        <StackPanel Grid.Column="0"
-                                    Margin="0,0,16,0"
-                                    Spacing="3"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center">
-                            <components1:FormFieldLabel Text="{loc:T option.retro_rewind_installation}" />
-                            <SelectableTextBlock x:Name="RetroRewindVersionText"
-                                       Classes="TinyText"
-                                       TextAlignment="Left"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <components1:ActionButton Grid.Column="1"
-                                            x:Name="DolphinReinstallButton"
-                                            Tone="Danger"
-                                            Size="Compact"
-                                            IsEnabled="True"
-                                            IconData="{StaticResource Download}"
-                                            Text="{loc:T option.reinstall}"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center"
-                                            Click="Reinstall_RetroRewind" />
-                    </Grid>
-                </Border>
-
-                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowMiddle">
-                    <Grid ColumnDefinitions="*,Auto" MinHeight="40">
-                        <StackPanel Grid.Column="0"
-                                    Margin="0,0,16,0"
-                                    Spacing="3"
-                                    HorizontalAlignment="Left"
-                                    VerticalAlignment="Center">
-                            <components1:FormFieldLabel Text="{loc:T option.retro_rewind_folder}" />
-                            <SelectableTextBlock Classes="TinyText"
-                                       Text="{loc:T helper_text.retro_rewind_folder}"
-                                       TextAlignment="Left"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                        <components1:ActionButton Grid.Column="1"
-                                            x:Name="OpenGameFolderButton"
-                                            Tone="Secondary"
-                                            Size="Compact"
-                                            IsEnabled="True"
-                                            IconData="{StaticResource Folder}"
-                                            Text="{loc:T action.open}"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center"
-                                            Click="GameFileFolder_Click" />
-                    </Grid>
-                </Border>
-
-                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowBottom">
-                    <Grid ColumnDefinitions="*,Auto" MinHeight="40">
-                        <components1:FormFieldLabel Grid.Column="0"
-                                                    Margin="0,0,16,0"
-                                                    HorizontalAlignment="Left"
-                                                    VerticalAlignment="Center"
-                                                    Text="{loc:T option.save_folder}" />
-                        <components1:ActionButton Grid.Column="1"
-                                            x:Name="OpenSaveFolderButton"
-                                            Tone="Secondary"
-                                            Size="Compact"
-                                            IsEnabled="True"
-                                            IconData="{StaticResource Folder}"
-                                            Text="{loc:T action.open}"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center"
-                                            Click="OpenSaveFolder_OnClick" />
-                    </Grid>
-                </Border>
-            </StackPanel>
-
-            <components1:FormFieldLabel x:Name="RecompSectionLabel"
-                                        Text="{loc:T section.recomp}"
-                                        Margin="0,10,0,4" />
-            <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" x:Name="RecompBorder">
+            <components1:FormFieldLabel Text="Starting" Margin="0,0,0,4" />
+            <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" Margin="0,0,0,7">
                 <Grid ColumnDefinitions="*,Auto" MinHeight="40">
                     <StackPanel Grid.Column="0"
                                 Margin="0,0,16,0"
                                 Spacing="3"
                                 HorizontalAlignment="Left"
                                 VerticalAlignment="Center">
-                        <components1:FormFieldLabel Text="{loc:T option.enable_recomp}" />
-                        <SelectableTextBlock x:Name="EnableRecompHelperText"
-                                   Classes="TinyText"
-                                   Text="{loc:T helper_text.enable_recomp}"
+                        <components1:FormFieldLabel Text="{loc:T option.launch_on_startup}" />
+                        <SelectableTextBlock Classes="TinyText"
+                                   Text="{loc:T helper_text.launch_on_startup}"
                                    TextAlignment="Left"
                                    TextWrapping="Wrap" />
                     </StackPanel>
                     <components1:ToggleCheckBox Grid.Column="1"
-                              x:Name="EnableRecomp"
+                              x:Name="LaunchOnStartup"
                               Variant="Switch"
                               IsChecked="False"
                               HorizontalAlignment="Right"
                               VerticalAlignment="Center" />
                 </Grid>
             </Border>
+
+            <!-- One section per pack (Luminous Redux, CTGP Classic), made in code -->
+            <StackPanel x:Name="PackSections" />
 
             <Border Classes="SettingsBottomSpacer" />
         </StackPanel>

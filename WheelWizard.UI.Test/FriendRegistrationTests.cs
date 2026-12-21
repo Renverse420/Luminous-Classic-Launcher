@@ -25,11 +25,8 @@ namespace WheelWizard.UI.Test;
 public class FriendRegistrationTests
 {
     [AvaloniaTheory]
-    [InlineData(false, 1)]
-    [InlineData(false, 30)]
     [InlineData(true, 1)]
     [InlineData(true, 30)]
-    [InlineData(false, 120)]
     [InlineData(true, 120)]
     public async Task AddFriend_OffersConfirmationForAnExistingFriendEvenWhenFull(bool fromRoom, int friendCount)
     {
@@ -105,27 +102,7 @@ public class FriendRegistrationTests
             page = roomPage;
         }
         else
-        {
-            page = ActivatorUtilities.CreateInstance<LeaderboardPage>(services);
-            var menus = page.GetLogicalDescendants()
-                .OfType<Control>()
-                .Where(control => control.ContextMenu != null)
-                .Select(control => control.ContextMenu!)
-                .ToList();
-            Assert.Equal(3, menus.Count);
-            foreach (var menu in menus)
-                Assert.Contains("friend", menu.Items.OfType<MenuItem>().First().Header!.ToString()!, StringComparison.OrdinalIgnoreCase);
-            add = menus[0].Items.OfType<MenuItem>().First();
-            add.DataContext = new LeaderboardPlayerItem
-            {
-                Rank = 1,
-                PlacementLabel = "1",
-                Name = "Friend",
-                FriendCode = friendCode,
-                VrText = "5000",
-                Mii = mii,
-            };
-        }
+            throw new InvalidOperationException("Friends are added from a room's player list.");
         using var host = new UiTestHost();
         host.Show();
         add.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));

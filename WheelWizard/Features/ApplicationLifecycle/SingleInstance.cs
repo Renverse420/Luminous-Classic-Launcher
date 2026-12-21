@@ -65,7 +65,7 @@ public sealed class SingleInstance : IInstanceActivations, IDisposable
         var directory = InstanceDirectory();
         fileSystem.Directory.CreateDirectory(directory);
         // Short, since a socket path is limited to about 100 characters and macOS temp folders are long.
-        var name = $"ww-{UserTag()}";
+        var name = $"lcl-{UserTag()}";
         var lockFilePath = fileSystem.Path.Combine(directory, name + ".lock");
         // Pipe names on Windows are machine wide; elsewhere a rooted name is the socket's path.
         var pipeName = OperatingSystem.IsWindows() ? name : fileSystem.Path.Combine(directory, name + ".sock");

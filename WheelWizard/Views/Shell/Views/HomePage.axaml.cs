@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Testably.Abstractions;
+using WheelWizard.CustomDistributions;
 using WheelWizard.Models.Enums;
 using WheelWizard.Views.Components;
 using WheelWizard.Views.Shell.Controls;
@@ -34,6 +35,29 @@ public partial class HomePage : UserControl
         DataContext = Model;
         if (Model.IsDolphinVisible)
             ApplyDolphinTrailColors();
+        _selectingPack = true;
+        PackToggle.SelectedIndex = Model.IsClassicActive ? 1 : 0;
+        _selectingPack = false;
+    }
+
+    // Set while the code moves the toggle, so only the user's clicks switch the pack.
+    private bool _selectingPack;
+
+    private async void PackToggle_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_selectingPack || PackToggle.SelectedItem is not Control { Tag: string key })
+            return;
+        await Model.SelectPackAsync(Packs.FromKey(key));
+        // Each pack has its own save, and maybe its own Discord.
+        if (TopLevel.GetTopLevel(this) is Layout layout)
+        {
+            layout.UpdateSidebarProfile();
+            layout.UpdateFriendCount();
+            layout.UpdateDiscordLinks();
+        }
+        _selectingPack = true;
+        PackToggle.SelectedIndex = Model.IsClassicActive ? 1 : 0;
+        _selectingPack = false;
     }
 
     protected override async void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -42,6 +66,9 @@ public partial class HomePage : UserControl
         _isAttached = true;
         Model.PropertyChanged += Model_OnPropertyChanged;
         Model.MainActionStarted += Model_OnMainActionStarted;
+        // The pack may have changed elsewhere (the onboarding's choice): the sidebar's Discord button follows the pack Home shows
+        if (TopLevel.GetTopLevel(this) is Layout layout)
+            layout.UpdateDiscordLinks();
         try
         {
             await Model.RefreshAsync();

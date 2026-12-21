@@ -1,0 +1,202 @@
+using System.IO.Compression;
+using System.Text;
+using WheelWizard.CustomDistributions;
+using WheelWizard.Native;
+
+namespace WheelWizard.Test.Features.Native;
+
+public class NativeTests
+{
+    // The shipped NTSC-J project file (WiiCompiled v0.9.12), its parts the launcher reads and writes.
+    private const string JapaneseProject = """
+        schema_version: 1
+        workspace_root: ../..
+
+        project:
+          id: mkwii-rmcj01
+          display_name: Mario Kart Wii NTSC-J
+          game_id: RMCJ01
+          region: J
+
+        inputs:
+          dol:
+            path: Assets/main.dol
+            sha256: 1b9621ef7c5d97dada103e50e5389730e67f3c2545dda592edd4b5843655af91
+
+          rel:
+            path: Assets/StaticR.rel
+            load_address: 0x8050FC60
+            sha256: 88539012d357a1420724e51dc7e351192ce696da4b0045994895518a3fad6fae
+
+        translation:
+          entry_points:
+            - 0x800060A4
+          function_map:
+            path: projects/mkwii-ntsc-j/MAP.txt
+
+        # Code.pul carries a separate chunk for this region.
+        profiles:
+          retro-rewind:
+            enabled: true
+            requires_game_id: RMCJ01
+            requires_dol_sha256: 1b9621ef7c5d97dada103e50e5389730e67f3c2545dda592edd4b5843655af91
+            code_pul: PulsarPacks/completed/RetroRewind/RetroRewind6/Binaries/Code.pul
+            mod_root: PulsarPacks/completed/RetroRewind/RetroRewind6
+            region: J
+            module_guest_base: 0x81800000
+            module_link_base: 0x80398C60
+            output: build/mods/retro_rewind_full_cpp
+            enable_retro_wfc: true
+            riivolution:
+              xml: xml/RetroRewind6.xml
+              options:
+                - section: Retro Rewind
+                  option: Pack
+                  choice: 1
+        """;
+
+    [Fact]
+    public void Project_FactsAreRead()
+    {
+        Assert.Equal("1b9621ef7c5d97dada103e50e5389730e67f3c2545dda592edd4b5843655af91", NativeProject.DolSha256(JapaneseProject));
+        Assert.Equal("J", NativeProject.Region(JapaneseProject));
+        Assert.Equal("RMCJ01", NativeProject.GameId(JapaneseProject));
+        Assert.Equal("0x800060A4", NativeProject.EntryPoint(JapaneseProject));
+    }
+
+    [Fact]
+    public void Project_IsFoundByTheDiscsMainDol()
+    {
+        var projects = new[] { ("mkwii", JapaneseProject.Replace("1b9621ef", "80d18895")), ("mkwii-ntsc-j", JapaneseProject) };
+        Assert.Equal(
+            "mkwii-ntsc-j",
+            NativeProject.FindProjectForDol(projects, "1B9621EF7C5D97DADA103E50E5389730E67F3C2545DDA592EDD4B5843655AF91")
+        );
+        Assert.Null(NativeProject.FindProjectForDol(projects, new string('0', 64)));
+    }
+
+    [Fact]
+    public void PackProfiles_SwitchRetroRewindOff_AndCopyTheRegionsFacts()
+    {
+        var yaml = NativeProject.WithPackProfiles(
+            JapaneseProject,
+            [
+                NativeProject.ProfileOf(Packs.Luminous, null, 1),
+                NativeProject.ProfileOf(Packs.Classic, new PackXmlInfo("CTGP Classic v5", "CTGP Classic + Save To SD Options", []), 4),
+            ]
+        );
+
+        Assert.Contains("  retro-rewind:\n    enabled: false", yaml.Replace("\r\n", "\n"));
+        Assert.DoesNotContain(
+            "enabled: true\n    requires_game_id: RMCJ01\n    requires_dol_sha256: 1b9621ef7c5d97dada103e50e5389730e67f3c2545dda592edd4b5843655af91\n    code_pul: PulsarPacks/completed",
+            yaml.Replace("\r\n", "\n")
+        );
+        var luminous = Section(yaml, "  luminous:");
+        Assert.Contains("    code_pul: PulsarPacks/luminous/CodeR.pul", luminous);
+        Assert.Contains("    mod_root: PulsarPacks/luminous/LumReduxBETA", luminous);
+        Assert.Contains("    region: J", luminous);
+        Assert.Contains("    module_link_base: 0x80398C60", luminous);
+        Assert.Contains("    requires_game_id: RMCJ01", luminous);
+        Assert.Contains("    enable_retro_wfc: false", luminous);
+        Assert.Contains("      xml: ../Riivolution/LuminousReduxBETA.xml", luminous);
+        Assert.Contains("        - section: Luminous Redux v2 BETA", luminous);
+        Assert.Contains("          choice: 1", luminous);
+        var classic = Section(yaml, "  classic:");
+        Assert.Contains("      xml: ../Riivolution/ctgpclassic.xml", classic);
+        // "+ " and spaces are fine in a plain scalar; ':' would not be
+        Assert.Contains("          option: CTGP Classic + Save To SD Options", classic);
+        Assert.Contains("          choice: 4", classic);
+        // The file still reads the same way
+        Assert.Equal("J", NativeProject.Region(yaml));
+        Assert.Equal("0x800060A4", NativeProject.EntryPoint(yaml));
+    }
+
+    [Fact]
+    public void PackProfiles_QuoteNamesYamlWouldMisread()
+    {
+        var yaml = NativeProject.WithPackProfiles(JapaneseProject, [new("luminous", "LumReduxBETA", "x.xml", "Pack: v2 # beta", "On", 1)]);
+        Assert.Contains("- section: \"Pack: v2 # beta\"", yaml);
+    }
+
+    private static string Section(string yaml, string head)
+    {
+        var text = yaml.Replace("\r\n", "\n");
+        var start = text.IndexOf(head + "\n", StringComparison.Ordinal);
+        Assert.True(start >= 0, head);
+        var end = text.IndexOf("\n  ", start + head.Length + 1, StringComparison.Ordinal);
+        while (end >= 0 && text.Length > end + 3 && text[end + 3] == ' ')
+            end = text.IndexOf("\n  ", end + 1, StringComparison.Ordinal);
+        return end < 0 ? text[start..] : text[start..end];
+    }
+
+    [Fact]
+    public void AppendedZip_IsReadBehindTheProgram()
+    {
+        using var zipBytes = new MemoryStream();
+        using (var zip = new ZipArchive(zipBytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var writer = new StreamWriter(zip.CreateEntry("Toolkit/nodtool.exe").Open()))
+                writer.Write("tool");
+            using (var writer = new StreamWriter(zip.CreateEntry("BuildWorkspace/projects/mkwii/recomp.yml").Open()))
+                writer.Write("project");
+        }
+        var setup = new MemoryStream();
+        setup.Write(Encoding.ASCII.GetBytes(new string('M', 12345)));
+        setup.Write(zipBytes.ToArray());
+        setup.Position = 0;
+
+        Assert.Equal(12345, AppendedZip.FindZipStart(setup));
+        using var archive = AppendedZip.Open(setup);
+        Assert.Equal(["Toolkit/nodtool.exe", "BuildWorkspace/projects/mkwii/recomp.yml"], archive.Entries.Select(entry => entry.FullName));
+        using var reader = new StreamReader(archive.GetEntry("BuildWorkspace/projects/mkwii/recomp.yml")!.Open());
+        Assert.Equal("project", reader.ReadToEnd());
+    }
+
+    [Fact]
+    public void AppendedZip_WiiCompiledsTrailer_GivesThePayload()
+    {
+        // WiiCompiled-Setup.exe: program, payload zip, then "MKWCPAY1" + offset + length
+        using var zipBytes = new MemoryStream();
+        using (var zip = new ZipArchive(zipBytes, ZipArchiveMode.Create, leaveOpen: true))
+        using (var writer = new StreamWriter(zip.CreateEntry("Toolkit/Translator/Translator.Cli.exe").Open()))
+            writer.Write("translator");
+        var setup = new MemoryStream();
+        setup.Write(Encoding.ASCII.GetBytes(new string('M', 777)));
+        setup.Write(zipBytes.ToArray());
+        setup.Write("MKWCPAY1"u8);
+        setup.Write(BitConverter.GetBytes(777L));
+        setup.Write(BitConverter.GetBytes(zipBytes.Length));
+        setup.Position = 0;
+
+        Assert.Equal((777L, zipBytes.Length), AppendedZip.FindZip(setup));
+        using var archive = AppendedZip.Open(setup);
+        using var reader = new StreamReader(archive.GetEntry("Toolkit/Translator/Translator.Cli.exe")!.Open());
+        Assert.Equal("translator", reader.ReadToEnd());
+    }
+
+    [Fact]
+    public void AppendedZip_NoZip_IsAnError()
+    {
+        using var file = new MemoryStream(Encoding.ASCII.GetBytes(new string('M', 500)));
+        Assert.Throws<InvalidDataException>(() => AppendedZip.FindZipStart(file));
+    }
+
+    [Fact]
+    public void ConfigToml_SetsThePaths_AndKeepsTheProgramsOwnSettings()
+    {
+        var first = NativeBuildService.ConfigToml(null, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Luminous\LumReduxBETA");
+        Assert.Equal(
+            "[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Luminous/LumReduxBETA\"]\n",
+            first
+        );
+
+        // The program saved its graphics settings and an old disc path; a rebuild changes only the three paths
+        var saved =
+            "[graphics]\nbackend = \"d3d12\"\n\n[paths]\ndvd_root = \"D:/old\"\nretro_rewind_root = \"\"\n\n[input]\nport0 = \"keyboard\"\n";
+        var updated = NativeBuildService.ConfigToml(saved, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Classic\ctgpclassicB");
+        Assert.Equal(
+            "[graphics]\nbackend = \"d3d12\"\n\n[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Classic/ctgpclassicB\"]\nretro_rewind_root = \"\"\n\n[input]\nport0 = \"keyboard\"\n",
+            updated
+        );
+    }
+}

@@ -49,7 +49,7 @@ public class ApplicationDataLocationTests
         var transfer = Substitute.For<IDirectoryTransferService>();
         transfer
             .MoveContents(Arg.Any<string>(), Arg.Any<string>(), true, Arg.Any<IProgress<double>?>())
-            .Returns(new DirectoryMoveContentsResult(outcome, "/appdata/CT-MKWII", "/relocated", true, true, true, false));
+            .Returns(new DirectoryMoveContentsResult(outcome, "/appdata/LuminousClassicLauncher", "/relocated", true, true, true, false));
         var (_, store, location) = Create(transfer: transfer);
         var original = location.DirectoryPath;
 
@@ -68,7 +68,7 @@ public class ApplicationDataLocationTests
         fs.Intercept.Creating(FileSystemTypes.Directory, _ => throw new IOException("Unavailable drive"));
         var (_, _, location) = Create(fs, savedLocation: "/unavailable");
 
-        Assert.Equal("/appdata/CT-MKWII", location.DirectoryPath);
+        Assert.Equal("/appdata/LuminousClassicLauncher", location.DirectoryPath);
         Assert.False(location.IsCustom);
     }
 
@@ -90,8 +90,8 @@ public class ApplicationDataLocationTests
     [Theory]
     [InlineData("/")]
     [InlineData("/appdata")]
-    [InlineData("/appdata/CT-MKWII/child")]
-    [InlineData("/appdata/CT-MKWII/..cache")]
+    [InlineData("/appdata/LuminousClassicLauncher/child")]
+    [InlineData("/appdata/LuminousClassicLauncher/..cache")]
     [InlineData("/occupied")]
     public void InvalidDestination_IsRejectedBeforeMoving(string destination)
     {
@@ -101,7 +101,7 @@ public class ApplicationDataLocationTests
 
         Assert.False(location.TryMove(destination, out var error, out _));
         Assert.NotEmpty(error);
-        Assert.Equal("/appdata/CT-MKWII", location.DirectoryPath);
+        Assert.Equal("/appdata/LuminousClassicLauncher", location.DirectoryPath);
         Assert.Equal("keep", fs.File.ReadAllText("/occupied/keep.dat"));
     }
 
@@ -115,7 +115,7 @@ public class ApplicationDataLocationTests
 
         Assert.Empty(error);
         Assert.False(location.IsCustom);
-        Assert.Equal("saved settings", fs.File.ReadAllText("/appdata/CT-MKWII/config.json"));
+        Assert.Equal("saved settings", fs.File.ReadAllText("/appdata/LuminousClassicLauncher/config.json"));
         store.Received(1).Save(null);
     }
 
@@ -128,7 +128,7 @@ public class ApplicationDataLocationTests
             .Returns(
                 new DirectoryMoveContentsResult(
                     DirectoryMoveOutcome.SourceDeletionFailed,
-                    "/appdata/CT-MKWII",
+                    "/appdata/LuminousClassicLauncher",
                     "/relocated",
                     true,
                     true,
@@ -146,8 +146,8 @@ public class ApplicationDataLocationTests
         Assert.True(location.TryRevertMove(result.SourcePath, result.DestinationPath, out var error));
 
         Assert.Empty(error);
-        Assert.Equal("/appdata/CT-MKWII", location.DirectoryPath);
-        Assert.Equal("saved settings", fs.File.ReadAllText("/appdata/CT-MKWII/config.json"));
+        Assert.Equal("/appdata/LuminousClassicLauncher", location.DirectoryPath);
+        Assert.Equal("saved settings", fs.File.ReadAllText("/appdata/LuminousClassicLauncher/config.json"));
         Assert.False(fs.Directory.Exists("/relocated"));
         store.Received(1).Save(null);
     }
@@ -158,12 +158,12 @@ public class ApplicationDataLocationTests
     public void Revert_RefusesToDeleteCompleteDestination_WhenPreviousCopyIsMissingOrDifferent(string? previousContents)
     {
         var (fs, store, location) = Create(savedLocation: "/relocated");
-        fs.Directory.CreateDirectory("/appdata/CT-MKWII");
+        fs.Directory.CreateDirectory("/appdata/LuminousClassicLauncher");
         fs.File.WriteAllText("/relocated/config.json", "saved settings");
         if (previousContents is not null)
-            fs.File.WriteAllText("/appdata/CT-MKWII/config.json", previousContents);
+            fs.File.WriteAllText("/appdata/LuminousClassicLauncher/config.json", previousContents);
 
-        Assert.False(location.TryRevertMove("/appdata/CT-MKWII", "/relocated", out var error));
+        Assert.False(location.TryRevertMove("/appdata/LuminousClassicLauncher", "/relocated", out var error));
 
         Assert.Contains("complete copy", error);
         Assert.Equal("/relocated", location.DirectoryPath);
@@ -178,9 +178,9 @@ public class ApplicationDataLocationTests
     public void Revert_RequiresCopiedLogsToRemainUnchanged(bool appendLog, bool createLog, bool expectedSuccess)
     {
         var (fs, _, location) = Create(savedLocation: "/relocated");
-        fs.Directory.CreateDirectory("/appdata/CT-MKWII/logs");
+        fs.Directory.CreateDirectory("/appdata/LuminousClassicLauncher/logs");
         fs.Directory.CreateDirectory("/relocated/logs");
-        fs.File.WriteAllText("/appdata/CT-MKWII/logs/log.txt", "before move");
+        fs.File.WriteAllText("/appdata/LuminousClassicLauncher/logs/log.txt", "before move");
         fs.File.WriteAllText("/relocated/logs/log.txt", "before move");
 
         if (appendLog)
@@ -188,10 +188,10 @@ public class ApplicationDataLocationTests
         if (createLog)
             fs.File.WriteAllText("/relocated/logs/new-day.txt", "after move");
 
-        Assert.Equal(expectedSuccess, location.TryRevertMove("/appdata/CT-MKWII", "/relocated", out _));
-        Assert.Equal(expectedSuccess ? "/appdata/CT-MKWII" : "/relocated", location.DirectoryPath);
+        Assert.Equal(expectedSuccess, location.TryRevertMove("/appdata/LuminousClassicLauncher", "/relocated", out _));
+        Assert.Equal(expectedSuccess ? "/appdata/LuminousClassicLauncher" : "/relocated", location.DirectoryPath);
         Assert.Equal(!expectedSuccess, fs.Directory.Exists("/relocated"));
-        Assert.Equal("before move", fs.File.ReadAllText("/appdata/CT-MKWII/logs/log.txt"));
+        Assert.Equal("before move", fs.File.ReadAllText("/appdata/LuminousClassicLauncher/logs/log.txt"));
         if (appendLog)
             Assert.EndsWith("after move", fs.File.ReadAllText("/relocated/logs/log.txt"));
         if (createLog)

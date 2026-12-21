@@ -16,12 +16,12 @@ public partial class AddFriendConfirmationWindow : ModalContent
         IsDismissible = true;
     }
 
-    public AddFriendConfirmationWindow(PlayerProfileResponse profile, Mii friendMii)
+    public AddFriendConfirmationWindow(string name, string friendCode, int vr, Mii friendMii)
         : this()
     {
-        FriendName = string.IsNullOrWhiteSpace(profile.Name) ? "Unknown player" : profile.Name;
-        FriendCode = profile.FriendCode;
-        FriendVr = profile.Vr;
+        FriendName = string.IsNullOrWhiteSpace(name) ? "Unknown player" : name;
+        FriendCode = friendCode;
+        FriendVr = vr;
         FriendMii = friendMii;
 
         DataContext = this;

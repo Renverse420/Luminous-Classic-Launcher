@@ -1,7 +1,6 @@
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
 using WheelWizard.Dolphin.Paths;
-using WheelWizard.Recomp;
 using WheelWizard.Settings;
 using WheelWizard.Shared;
 using WheelWizard.Shared.Platform;
@@ -28,30 +27,20 @@ public class EnvironmentDependencyTests
     }
 
     [Theory]
-    [InlineData(true, true, "io.example.App", false, true, false, true)]
-    [InlineData(true, false, "io.example.App", false, false, false, false)]
-    [InlineData(false, true, "io.example.App", false, false, false, false)]
-    [InlineData(false, false, "io.example.App", false, false, false, false)]
-    [InlineData(true, true, "io.example.App", true, false, false, true)]
-    [InlineData(true, false, "io.example.App", true, false, false, false)]
-    [InlineData(false, true, "io.example.App", true, false, false, false)]
-    [InlineData(false, false, "io.example.App", true, false, false, false)]
-    [InlineData(true, true, "io.example.App", false, true, true, false)]
-    [InlineData(true, false, "io.example.App", false, false, true, false)]
-    [InlineData(false, true, "io.example.App", false, false, true, false)]
-    [InlineData(false, false, "io.example.App", false, false, true, false)]
-    [InlineData(true, true, "io.example.App", true, false, true, false)]
-    [InlineData(true, false, "io.example.App", true, false, true, false)]
-    [InlineData(false, true, "io.example.App", true, false, true, false)]
-    [InlineData(false, false, "io.example.App", true, false, true, false)]
+    [InlineData(true, true, "io.example.App", false, true)]
+    [InlineData(true, false, "io.example.App", false, false)]
+    [InlineData(false, true, "io.example.App", false, false)]
+    [InlineData(false, false, "io.example.App", false, false)]
+    [InlineData(true, true, "io.example.App", true, false)]
+    [InlineData(true, false, "io.example.App", true, false)]
+    [InlineData(false, true, "io.example.App", true, false)]
+    [InlineData(false, false, "io.example.App", true, false)]
     public void SandboxExtensions_RequiresDetectedSandboxAndSpecificRequiredExtensionProgram(
         bool linux,
         bool marker,
         string appId,
         bool hasDolphinExtensionFile,
-        bool expectsMissingDolphinExtension,
-        bool hasRecompExtensionFile,
-        bool expectsMissingRecompExtension
+        bool expectsMissingDolphinExtension
     )
     {
         // Flatpak environment setup
@@ -68,14 +57,7 @@ public class EnvironmentDependencyTests
             fs.File.WriteAllText("/app/extensions/backends/dolphin-emu/bin/dolphin-emu-wrapper", "#!/bin/sh\n");
         }
 
-        if (hasRecompExtensionFile)
-        {
-            fs.Directory.CreateDirectory("/app/extensions/backends/wiicompiled/bin/");
-            fs.File.WriteAllText("/app/extensions/backends/wiicompiled/bin/wiicompiled-setup", "#!/bin/sh\n");
-        }
-
         Assert.Equal(expectsMissingDolphinExtension, environment.IsMissingDolphinFlatpakExtension(fs));
-        Assert.Equal(expectsMissingRecompExtension, environment.IsMissingRecompFlatpakExtension(fs));
     }
 
     [Fact]
@@ -144,12 +126,10 @@ public class EnvironmentDependencyTests
         using var settings = new SettingsManager(
             Substitute.For<IWhWzSettingManager>(),
             Substitute.For<IDolphinSettingManager>(),
-            Substitute.For<IRecompSettingManager>(),
             fs,
             Substitute.For<ISettingsSignalBus>(),
             new DolphinPathResolver(fs, environment),
             Substitute.For<IApplicationDataLocation>(),
-            Substitute.For<IRecompPaths>(),
             environment,
             commands
         );

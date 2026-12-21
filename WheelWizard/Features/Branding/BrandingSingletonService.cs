@@ -18,12 +18,13 @@ public class BrandingSingletonService : IBrandingSingletonService
     public Branding Branding { get; } =
         new()
         {
-            DisplayName = "Wheel Wizard",
-            Identifier = "WheelWizard",
+            DisplayName = "Luminous & Classic Launcher",
+            Identifier = "LuminousClassicLauncher",
             Version = string.Join('.', Assembly.GetExecutingAssembly().GetName().Version?.ToString().Split('.')[..3] ?? ["0.0.0"]),
 
-            RepositoryUrl = new("https://github.com/TeamWheelWizard/WheelWizard"),
-            DiscordUrl = new("https://discord.gg/vZ7T2wJnsq"),
-            SupportUrl = new("https://ko-fi.com/wheelwizard"),
+            RepositoryUrl = new("https://github.com/Renverse420/Luminous-Classic-Launcher"),
+            RepositoryOwner = "Renverse420",
+            RepositoryName = "Luminous-Classic-Launcher",
+            UpstreamUrl = new("https://github.com/TeamWheelWizard/WheelWizard"),
         };
 }

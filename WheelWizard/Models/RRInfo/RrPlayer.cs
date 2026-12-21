@@ -1,4 +1,3 @@
-using WheelWizard.WheelWizardData.Domain;
 using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
 
 namespace WheelWizard.Models.RRInfo;
@@ -16,10 +15,6 @@ public class RrPlayer : IEquatable<RrPlayer>
     public bool IsSuspended { get; set; }
     public bool IsFriend { get; set; }
 
-    public int? LeaderboardRank { get; set; }
-    public bool IsTopLeaderboardPlayer => LeaderboardRank.HasValue;
-    public string TopLabel => LeaderboardRank is { } rank ? $"#{rank}" : string.Empty;
-
     public List<string> ConnectionMap { get; set; } = [];
 
     public Mii? Mii { get; set; }
@@ -28,9 +23,6 @@ public class RrPlayer : IEquatable<RrPlayer>
 
     public string VrDisplay => Vr?.ToString() ?? "--";
     public string BrDisplay => Br?.ToString() ?? "--";
-
-    public BadgeVariant[] BadgeVariants { get; set; } = [];
-    public bool HasBadges => BadgeVariants.Length != 0;
 
     public bool Equals(RrPlayer? other)
     {

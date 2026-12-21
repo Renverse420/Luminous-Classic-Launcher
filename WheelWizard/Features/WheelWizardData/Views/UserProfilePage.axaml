@@ -249,27 +249,12 @@
                                     </components:ActionButton>
                                 </Panel>
 
-                                <ItemsControl Grid.Column="1" ItemsSource="{Binding Badges}"
-                                              VerticalAlignment="Center" Margin="8,0,0,0">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <StackPanel Orientation="Horizontal" Spacing="4" />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="domain:BadgeVariant">
-                                            <community:CommunityBadge Variant="{Binding}" Width="24" Height="24" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
                             </Grid>
                         </Grid>
                     </Grid>
                     </Border>
                 </Border>
 
-                <!-- VR HISTORY: gets the rest of the page (the chart grows to fill it, see code-behind) -->
-                <ContentControl x:Name="HistoryHost" HorizontalContentAlignment="Stretch" Margin="2,26,2,0" />
             </StackPanel>
         </ScrollViewer>
 

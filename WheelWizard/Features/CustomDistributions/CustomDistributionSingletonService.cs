@@ -1,29 +1,45 @@
+using System.IO.Abstractions;
+using Microsoft.Extensions.Logging;
+using WheelWizard.Settings;
+using WheelWizard.Shared.Downloads;
+
 namespace WheelWizard.CustomDistributions;
 
 public interface ICustomDistributionSingletonService
 {
     List<IDistribution> GetAllDistributions();
 
-    // FIXME: Abstract this reference away. A generic Distributions service kinda loses its purpose when you still have to reference a distribution by name (like done here)
-    //  Instead you would want something like DistService.GetCurrentDistro()
-    //  The rest of the application should not have to know what distribution is currently active.
-    IDistribution RetroRewind { get; }
-    IDistribution RetroRewindBeta { get; }
+    /// <summary>The distribution of the given pack.</summary>
+    PackDistribution Get(PackDefinition pack);
+
+    /// <summary>The pack the toggle on Home has selected.</summary>
+    PackDistribution Active { get; }
 }
 
 public class CustomDistributionSingletonService : ICustomDistributionSingletonService
 {
-    public IDistribution RetroRewind { get; }
-    public IDistribution RetroRewindBeta { get; }
+    private readonly ICustomDistributionPaths _paths;
+    private readonly Dictionary<PackId, PackDistribution> _packs;
 
-    public CustomDistributionSingletonService(RetroRewind retroRewind, RetroRewindBeta retroRewindBeta)
+    public CustomDistributionSingletonService(
+        IFileSystem fileSystem,
+        ILoggerFactory loggers,
+        ISettingsManager settings,
+        IDownloadService downloads,
+        ICustomDistributionPaths paths,
+        IPackReleaseService releases
+    )
     {
-        RetroRewind = retroRewind;
-        RetroRewindBeta = retroRewindBeta;
+        _paths = paths;
+        _packs = Packs.All.ToDictionary(
+            pack => pack.Id,
+            pack => new PackDistribution(pack, fileSystem, loggers.CreateLogger<PackDistribution>(), settings, downloads, paths, releases)
+        );
     }
 
-    public List<IDistribution> GetAllDistributions()
-    {
-        return [RetroRewind, RetroRewindBeta];
-    }
+    public List<IDistribution> GetAllDistributions() => Packs.All.Select(pack => (IDistribution)_packs[pack.Id]).ToList();
+
+    public PackDistribution Get(PackDefinition pack) => _packs[pack.Id];
+
+    public PackDistribution Active => _packs[_paths.ActivePack.Id];
 }

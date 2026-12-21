@@ -11,7 +11,7 @@ public partial class Layout
     {
         menu.Items.Clear();
         var profiles = GameLicenseService.GetRegionLicenses();
-        var activeRegion = SettingsService.Get<MarioKartWiiEnums.Regions>(SettingsService.RR_REGION);
+        var activeRegion = SettingsService.Get<MarioKartWiiEnums.Regions>(SettingsService.GAME_REGION);
         var activeSlot = SettingsService.Get<int>(SettingsService.FOCUSED_USER);
         // The region follows the game file, so only its profiles can be switched to.
         foreach (var profile in profiles.Where(p => p.Region == activeRegion))

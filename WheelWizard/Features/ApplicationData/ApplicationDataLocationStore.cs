@@ -27,7 +27,7 @@ public sealed class FileApplicationDataLocationStore(IFileSystem fileSystem, App
 
 public sealed class WindowsApplicationDataLocationStore : IApplicationDataLocationStore
 {
-    private const string KeyPath = @"Software\\WheelWizard";
+    private const string KeyPath = @"Software\\LuminousClassicLauncher";
     private const string ValueName = "AppDataLocation";
 
     public string? Load()
@@ -51,7 +51,7 @@ public sealed class WindowsApplicationDataLocationStore : IApplicationDataLocati
         {
             using var key = Registry.CurrentUser.CreateSubKey(KeyPath, writable: true);
             if (key is null)
-                throw new IOException("Could not open the Wheel Wizard registry key.");
+                throw new IOException("Could not open the Luminous & Classic Launcher registry key.");
             key.SetValue(ValueName, location, RegistryValueKind.String);
         }
     }

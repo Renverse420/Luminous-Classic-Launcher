@@ -20,7 +20,10 @@ public partial class SettingsVersionInfo : UserControl
         BrandingSingletonService = brandingSingletonService;
         InitializeComponent();
 
-        RrVersionText.Text = "RR: " + CustomDistributionSingletonService.RetroRewind.GetCurrentVersion();
+        RrVersionText.Text = string.Join(
+            "\n",
+            Packs.All.Select(pack => $"{pack.Title}: {CustomDistributionSingletonService.Get(pack).InstalledVersion?.Name ?? "-"}")
+        );
 
         ReleaseText.Text = DevelopmentMode.IsEnabled ? "Dev" : "Release";
     }
@@ -28,7 +31,7 @@ public partial class SettingsVersionInfo : UserControl
     protected override void OnInitialized()
     {
         var branding = BrandingSingletonService.Branding;
-        WhWzVersionText.Text = $"WhWz: v{branding.Version}";
+        WhWzVersionText.Text = $"Launcher: v{branding.Version}";
         base.OnInitialized();
     }
 }

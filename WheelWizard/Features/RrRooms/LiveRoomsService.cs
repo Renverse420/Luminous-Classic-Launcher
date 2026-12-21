@@ -12,21 +12,20 @@ namespace WheelWizard.RrRooms;
 
 public class LiveRoomsService : ObservablePollingService
 {
-    private readonly IRrBadgeSingletonService _badgeService;
     private readonly IRrRoomsSingletonService _roomsService;
-    private readonly IRrLeaderboardSingletonService _leaderboardService;
     private readonly IGameLicenseSingletonService _gameLicenseService;
 
     public List<RrRoom> CurrentRooms { get; private set; } = [];
     public int PlayerCount => CurrentRooms.Sum(room => room.PlayerCount);
+
+    /// <summary>Players in Luminous Redux and CTGP Classic rooms on Retro WFC.</summary>
+    public int PackPlayerCount => CurrentRooms.Where(room => room.IsLuminousOrClassic).Sum(room => room.PlayerCount);
     public int RoomCount => CurrentRooms.Count;
 
     private readonly IRoomPresence _presence;
 
     public LiveRoomsService(
-        IRrBadgeSingletonService badgeService,
         IRrRoomsSingletonService roomsService,
-        IRrLeaderboardSingletonService leaderboardService,
         IGameLicenseSingletonService gameLicenseService,
         IRoomPresence presence,
         IPollingScheduler scheduler,
@@ -35,43 +34,21 @@ public class LiveRoomsService : ObservablePollingService
     )
         : base(40, scheduler, timeProvider, logger)
     {
-        _badgeService = badgeService;
         _roomsService = roomsService;
-        _leaderboardService = leaderboardService;
         _gameLicenseService = gameLicenseService;
         _presence = presence;
     }
 
     protected override async Task ExecuteTaskAsync(CancellationToken cancellationToken)
     {
-        var roomsTask = _roomsService.GetRoomsAsync();
-        var leaderboardTask = _leaderboardService.GetTopPlayersAsync(50);
-
-        await Task.WhenAll(roomsTask, leaderboardTask).WaitAsync(cancellationToken);
+        var roomsResult = await _roomsService.GetRoomsAsync().WaitAsync(cancellationToken);
         // Stop may run after the request completes but before this continuation.
         cancellationToken.ThrowIfCancellationRequested();
-
-        var roomsResult = roomsTask.Result;
-        var leaderboardResult = leaderboardTask.Result;
         if (roomsResult.IsFailure)
         {
             PublishRooms([]);
             return;
         }
-
-        var leaderboardByPid = leaderboardResult.IsSuccess
-            ? leaderboardResult
-                .Value.Where(entry => !string.IsNullOrWhiteSpace(entry.Pid))
-                .GroupBy(entry => entry.Pid, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal)
-            : new Dictionary<string, RwfcLeaderboardEntry>(StringComparer.Ordinal);
-
-        var leaderboardByFriendCode = leaderboardResult.IsSuccess
-            ? leaderboardResult
-                .Value.Where(entry => !string.IsNullOrWhiteSpace(entry.FriendCode))
-                .GroupBy(entry => entry.FriendCode, StringComparer.Ordinal)
-                .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal)
-            : new Dictionary<string, RwfcLeaderboardEntry>(StringComparer.Ordinal);
 
         //source: https://kevinvg207.github.io/rr-rooms/
         // 1) split any “accidentally merged” rooms
@@ -83,9 +60,7 @@ public class LiveRoomsService : ObservablePollingService
             .Where(profileId => profileId != 0)
             .ToHashSet();
 
-        var rrRooms = splitRaw
-            .Select(room => MapRoom(room, _badgeService, leaderboardByPid, leaderboardByFriendCode, friendProfileIds))
-            .ToList();
+        var rrRooms = splitRaw.Select(room => MapRoom(room, friendProfileIds)).ToList();
 
         PublishRooms(rrRooms);
     }
@@ -97,13 +72,7 @@ public class LiveRoomsService : ObservablePollingService
         _gameLicenseService.RefreshOnlineStatus();
     }
 
-    private static RrRoom MapRoom(
-        RwfcRoomStatusRoom room,
-        IRrBadgeSingletonService badgeService,
-        IReadOnlyDictionary<string, RwfcLeaderboardEntry> leaderboardByPid,
-        IReadOnlyDictionary<string, RwfcLeaderboardEntry> leaderboardByFriendCode,
-        IReadOnlySet<uint> friendProfileIds
-    )
+    private static RrRoom MapRoom(RwfcRoomStatusRoom room, IReadOnlySet<uint> friendProfileIds)
     {
         return new()
         {
@@ -112,19 +81,11 @@ public class LiveRoomsService : ObservablePollingService
             Type = room.Type,
             Suspend = room.Suspend,
             Rk = room.Rk,
-            Players = room
-                .Players.Select(p => MapPlayer(p, badgeService, leaderboardByPid, leaderboardByFriendCode, friendProfileIds))
-                .ToList(),
+            Players = room.Players.Select(p => MapPlayer(p, friendProfileIds)).ToList(),
         };
     }
 
-    private static RrPlayer MapPlayer(
-        RwfcRoomStatusPlayer p,
-        IRrBadgeSingletonService badgeService,
-        IReadOnlyDictionary<string, RwfcLeaderboardEntry> leaderboardByPid,
-        IReadOnlyDictionary<string, RwfcLeaderboardEntry> leaderboardByFriendCode,
-        IReadOnlySet<uint> friendProfileIds
-    )
+    private static RrPlayer MapPlayer(RwfcRoomStatusPlayer p, IReadOnlySet<uint> friendProfileIds)
     {
         Mii? mii = null;
         if (p.Mii is not null && !string.IsNullOrWhiteSpace(p.Mii.Data))
@@ -145,8 +106,6 @@ public class LiveRoomsService : ObservablePollingService
         var friendCode = p.FriendCode ?? string.Empty;
         var profileId = FriendCode.FriendCodeToProfileId(friendCode);
 
-        var leaderboardEntry = GetLeaderboardEntry(p, friendCode, leaderboardByPid, leaderboardByFriendCode);
-
         return new()
         {
             Pid = p.Pid,
@@ -158,26 +117,8 @@ public class LiveRoomsService : ObservablePollingService
             IsSuspended = p.IsSuspended,
             ConnectionMap = p.ConnectionMap ?? [],
             Mii = mii,
-            BadgeVariants = badgeService.GetBadges(friendCode),
-            LeaderboardRank = leaderboardEntry?.Rank ?? leaderboardEntry?.ActiveRank,
             IsFriend = profileId != 0 && friendProfileIds.Contains(profileId),
         };
-    }
-
-    private static RwfcLeaderboardEntry? GetLeaderboardEntry(
-        RwfcRoomStatusPlayer player,
-        string friendCode,
-        IReadOnlyDictionary<string, RwfcLeaderboardEntry> leaderboardByPid,
-        IReadOnlyDictionary<string, RwfcLeaderboardEntry> leaderboardByFriendCode
-    )
-    {
-        if (leaderboardByPid.TryGetValue(player.Pid, out var byPid))
-            return byPid;
-
-        if (!string.IsNullOrWhiteSpace(friendCode) && leaderboardByFriendCode.TryGetValue(friendCode, out var byFriendCode))
-            return byFriendCode;
-
-        return null;
     }
 
     private static List<RwfcRoomStatusRoom> SplitMergedRooms(List<RwfcRoomStatusRoom> rooms)

@@ -1,155 +1,165 @@
 using System.IO.Abstractions;
 using WheelWizard.ApplicationData;
-using WheelWizard.Dolphin.Paths;
-using WheelWizard.Shared.IO;
+using WheelWizard.Models.Enums;
+using WheelWizard.Settings;
 
 namespace WheelWizard.CustomDistributions;
 
+/// <summary>
+/// Where each pack lives. Every pack has its own root inside the data folder, laid out like an SD card's root (the pack's
+/// folder, <c>Riivolution/&lt;xml&gt;</c>, the Wii launcher's folders); Dolphin gets that root as the Riivolution root, so
+/// the XML's paths, its save folders included, all resolve inside it.
+/// </summary>
 public interface ICustomDistributionPaths
 {
-    /// <summary>Where Retro Rewind lives right now: the managed folder, or a legacy install that has not been moved yet.</summary>
+    /// <summary>The pack the toggle on Home has selected.</summary>
+    PackDefinition ActivePack { get; }
+
+    string PacksFolderPath { get; }
+    string GetRootFolderPath(PackDefinition pack);
+
+    /// <summary>The pack's Riivolution XML, in <c>Riivolution</c> or <c>riivolution</c> (whichever exists; the zips use the first).</summary>
+    string GetXmlFilePath(PackDefinition pack);
+
+    string GetPackFolderPath(PackDefinition pack);
+    string GetVersionFilePath(PackDefinition pack);
+    string GetMyStuffFolderPath(PackDefinition pack);
+    string GetLaunchJsonFilePath(PackDefinition pack);
+    string GetDownloadFolderPath(PackDefinition pack);
+
+    /// <summary>The files an install put into the pack's root, so a later install can take away the ones a newer beta dropped.</summary>
+    string GetManifestFilePath(PackDefinition pack);
+
+    PackXmlInfo? ReadXml(PackDefinition pack);
+    PackVersion? ReadVersion(PackDefinition pack);
+
+    /// <summary>The XML choice the user picked for the pack (1 = the first, "On").</summary>
+    int GetSaveChoice(PackDefinition pack);
+
+    /// <summary>The folder holding <c>rksys.dat</c> for the region, as the picked choice's <c>savegame</c> line names it.</summary>
+    string? GetSaveFolderPath(PackDefinition pack, MarioKartWiiEnums.Regions region);
+
+    /// <summary>The active pack's root: the root folder its saves are below.</summary>
     string RootFolderPath { get; }
 
-    /// <summary>The single Wheel Wizard-owned Retro Rewind folder inside the data folder, for every frontend.</summary>
-    string ManagedRootFolderPath { get; }
-
-    /// <summary>
-    /// The pre-onboarding location inside Dolphin's Load folder, or <see langword="null"/> when no Dolphin
-    /// folder is configured. It stays active until <see cref="IRetroRewindMigrationService"/> has moved it.
-    /// </summary>
-    string? LegacyRootFolderPath { get; }
-
-    /// <summary>Whether a legacy install still holds Retro Rewind and is therefore the active root.</summary>
-    bool IsLegacyRootActive { get; }
-
-    /// <summary>
-    /// Whether "no legacy install" can be trusted right now: there is no Dolphin folder at all, or the folder that would
-    /// hold the legacy install can be read. An unplugged drive or an unreachable share cannot rule one out.
-    /// </summary>
-    bool CanRuleOutLegacyRoot { get; }
-
-    /// <summary>
-    /// Written into the managed root once the startup migration moved a legacy install there or found none,
-    /// so a Retro Rewind in some Dolphin's Load folder is never picked up after that.
-    /// </summary>
-    string MigratedMarkerFilePath { get; }
-
-    string RetroRewindFolderPath { get; }
-    string BetaFolderPath { get; }
-    string PatchesFolderPath { get; }
-    string BetaPatchesFolderPath { get; }
-    string SaveFolderPath { get; }
-    string XmlFolderPath { get; }
-    string XmlFilePath { get; }
-    string BetaXmlFilePath { get; }
     string LaunchJsonFilePath { get; }
-    string DownloadFolderPath { get; }
-
-    /// <summary>Kept outside <see cref="DownloadFolderPath"/> so a complete download survives a failed install.</summary>
-    string RetroRewindArchivePath { get; }
-    string BetaDownloadFolderPath { get; }
-    string BetaArchivePath { get; }
-    string BetaManifestFilePath { get; }
 }
 
-public sealed class CustomDistributionPaths(IApplicationDataLocation applicationData, IDolphinPaths dolphin, IFileSystem fileSystem)
+public sealed class CustomDistributionPaths(IApplicationDataLocation applicationData, IFileSystem fileSystem, ISettingsManager settings)
     : ICustomDistributionPaths
 {
-    public const string MigratedMarkerFileName = ".wheelwizard-moved";
+    public PackDefinition ActivePack => Packs.FromKey(settings.Get(settings.ACTIVE_PACK));
 
-    // Both frontends share this installation. The launch descriptor passes the root to Dolphin explicitly,
-    // so it does not have to live in Dolphin's Load folder; older installs did, and keep working from
-    // there until the startup migration has moved them.
-    public string RootFolderPath => IsLegacyRootActive ? LegacyRootFolderPath! : ManagedRootFolderPath;
-    public string ManagedRootFolderPath => fileSystem.Path.Combine(applicationData.DirectoryPath, "RetroRewind");
-    public string MigratedMarkerFilePath => fileSystem.Path.Combine(ManagedRootFolderPath, MigratedMarkerFileName);
+    public string PacksFolderPath => fileSystem.Path.Combine(applicationData.DirectoryPath, "Packs");
 
-    public string? LegacyRootFolderPath =>
-        dolphin.HasCustomLoadFolder || !string.IsNullOrWhiteSpace(dolphin.UserFolderPath)
-            ? fileSystem.Path.Combine(dolphin.LoadFolderPath, "Riivolution", "WheelWizard")
-            : null;
+    public string GetRootFolderPath(PackDefinition pack) =>
+        fileSystem.Path.Combine(PacksFolderPath, pack.Id == PackId.Classic ? "Classic" : "Luminous");
 
-    public bool IsLegacyRootActive
+    public string GetXmlFilePath(PackDefinition pack)
     {
-        get
+        var root = GetRootFolderPath(pack);
+        foreach (var folder in new[] { "Riivolution", "riivolution" })
         {
-            var legacy = LegacyRootFolderPath;
-            if (legacy is null || fileSystem.Path.PathsEqual(legacy, ManagedRootFolderPath))
-                return false;
-            try
-            {
-                return !fileSystem.File.Exists(MigratedMarkerFilePath)
-                    && fileSystem.Directory.Exists(legacy)
-                    && fileSystem.Directory.EnumerateFileSystemEntries(legacy).Any();
-            }
-            catch
-            {
-                return false;
-            }
+            var path = fileSystem.Path.Combine(root, folder, pack.XmlFileName);
+            if (fileSystem.File.Exists(path))
+                return path;
         }
+
+        return fileSystem.Path.Combine(root, "Riivolution", pack.XmlFileName);
     }
 
-    public bool CanRuleOutLegacyRoot
-    {
-        get
-        {
-            // Nothing usable is set. That only rules a legacy install out when nothing is configured at all: a
-            // Dolphin or Load folder that was chosen but is not reachable right now (an unplugged drive) may hold it.
-            if (LegacyRootFolderPath is null)
-                return string.IsNullOrWhiteSpace(dolphin.ConfiguredUserFolderPath)
-                    && string.IsNullOrWhiteSpace(dolphin.ConfiguredLoadFolderPath);
-            // A custom Load folder that is configured but missing falls back to the user folder's Load folder,
-            // which would wrongly look empty.
-            if (!dolphin.HasCustomLoadFolder && !string.IsNullOrWhiteSpace(dolphin.ConfiguredLoadFolderPath))
-                return false;
-            if (!IsReadable(dolphin.HasCustomLoadFolder ? dolphin.LoadFolderPath : dolphin.UserFolderPath))
-                return false;
-            // A legacy folder that is there but cannot be listed (wrong owner, a flaky share) looks empty to
-            // IsLegacyRootActive; ruling it out would hide that install and its saves for good.
-            return !SafeDirectoryExists(LegacyRootFolderPath) || IsReadable(LegacyRootFolderPath);
-        }
-    }
+    public string GetPackFolderPath(PackDefinition pack) => fileSystem.Path.Combine(GetRootFolderPath(pack), pack.PackFolder);
 
-    private bool SafeDirectoryExists(string folder)
+    public string GetVersionFilePath(PackDefinition pack) => fileSystem.Path.Combine(GetPackFolderPath(pack), "Binaries", "Version.txt");
+
+    public string GetMyStuffFolderPath(PackDefinition pack) => fileSystem.Path.Combine(GetPackFolderPath(pack), "My Stuff");
+
+    public string GetLaunchJsonFilePath(PackDefinition pack) =>
+        fileSystem.Path.Combine(applicationData.DirectoryPath, pack.Id == PackId.Classic ? "Classic.json" : "Luminous.json");
+
+    public string GetDownloadFolderPath(PackDefinition pack) =>
+        fileSystem.Path.Combine(applicationData.DirectoryPath, "Downloads", pack.Id == PackId.Classic ? "Classic" : "Luminous");
+
+    public string GetManifestFilePath(PackDefinition pack) =>
+        fileSystem.Path.Combine(
+            applicationData.DirectoryPath,
+            pack.Id == PackId.Classic ? "Classic.manifest.json" : "Luminous.manifest.json"
+        );
+
+    public PackXmlInfo? ReadXml(PackDefinition pack)
     {
         try
         {
-            return fileSystem.Directory.Exists(folder);
+            var path = GetXmlFilePath(pack);
+            return fileSystem.File.Exists(path) ? PackXml.Parse(fileSystem.File.ReadAllText(path)) : null;
         }
-        catch
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return true;
+            return null;
         }
     }
 
-    private bool IsReadable(string folder)
+    public PackVersion? ReadVersion(PackDefinition pack)
     {
         try
         {
-            if (!fileSystem.Directory.Exists(folder))
-                return false;
-            _ = fileSystem.Directory.EnumerateFileSystemEntries(folder).Any();
-            return true;
+            var path = GetVersionFilePath(pack);
+            return fileSystem.File.Exists(path) ? PackVersionFile.Parse(fileSystem.File.ReadAllText(path)) : null;
         }
-        catch
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
-    public string RetroRewindFolderPath => fileSystem.Path.Combine(RootFolderPath, "RetroRewind6");
-    public string BetaFolderPath => fileSystem.Path.Combine(RootFolderPath, "RRBeta");
-    public string PatchesFolderPath => fileSystem.Path.Combine(RetroRewindFolderPath, "Patches");
-    public string BetaPatchesFolderPath => fileSystem.Path.Combine(BetaFolderPath, "Patches");
-    public string SaveFolderPath => fileSystem.Path.Combine(RootFolderPath, "riivolution", "save", "RetroWFC");
-    public string XmlFolderPath => fileSystem.Path.Combine(RootFolderPath, "riivolution");
-    public string XmlFilePath => fileSystem.Path.Combine(XmlFolderPath, "RetroRewind6.xml");
-    public string BetaXmlFilePath => fileSystem.Path.Combine(XmlFolderPath, "RRBeta.xml");
-    public string LaunchJsonFilePath => fileSystem.Path.Combine(applicationData.DirectoryPath, "RR.json");
-    public string DownloadFolderPath => fileSystem.Path.Combine(applicationData.DirectoryPath, "Mods", "Temp");
-    public string RetroRewindArchivePath =>
-        fileSystem.Path.Combine(applicationData.DirectoryPath, "RetroRewindDownload", "RetroRewind.zip");
-    public string BetaDownloadFolderPath => fileSystem.Path.Combine(DownloadFolderPath, "RRBetaTemp");
-    public string BetaArchivePath => fileSystem.Path.Combine(BetaDownloadFolderPath, "Testers.zip");
-    public string BetaManifestFilePath => fileSystem.Path.Combine(applicationData.DirectoryPath, "RRBeta.manifest.json");
+    public int GetSaveChoice(PackDefinition pack)
+    {
+        var value = settings.Get(pack.Id == PackId.Classic ? settings.CLASSIC_SAVE_CHOICE : settings.LUMINOUS_SAVE_CHOICE);
+        return value < 1 ? 1 : value;
+    }
+
+    public string? GetSaveFolderPath(PackDefinition pack, MarioKartWiiEnums.Regions region)
+    {
+        var xml = ReadXml(pack);
+        // Without the XML the pack is not installed; its first choice keeps the save here in both packs so far.
+        var external = xml is null
+            ? "/riivolution/save/RetroWFC_NoVR/{$__gameid}{$__region}"
+            : xml.Choice(GetSaveChoice(pack)).SaveExternal;
+        var relative = PackXmlInfo.ExpandSavePath(external, region);
+        if (relative is null)
+            return null;
+        return ResolveCaseInsensitive(GetRootFolderPath(pack), relative);
+    }
+
+    public string RootFolderPath => GetRootFolderPath(ActivePack);
+
+    public string LaunchJsonFilePath => GetLaunchJsonFilePath(ActivePack);
+
+    /// <summary>
+    /// The XML says <c>/riivolution/save/...</c> while the zips have <c>Riivolution/</c>: on a case-sensitive file system
+    /// use whichever spelling of each folder already exists, so the app reads the save Dolphin writes.
+    /// </summary>
+    private string ResolveCaseInsensitive(string root, string relative)
+    {
+        var current = root;
+        foreach (var part in relative.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var exact = fileSystem.Path.Combine(current, part);
+            if (!fileSystem.Directory.Exists(exact) && fileSystem.Directory.Exists(current))
+            {
+                var match = fileSystem
+                    .Directory.EnumerateDirectories(current)
+                    .FirstOrDefault(dir => string.Equals(fileSystem.Path.GetFileName(dir), part, StringComparison.OrdinalIgnoreCase));
+                if (match is not null)
+                {
+                    current = match;
+                    continue;
+                }
+            }
+
+            current = exact;
+        }
+
+        return current;
+    }
 }

@@ -82,6 +82,9 @@ public class AutoUpdaterSingletonService(
         var releasesResult = await gitHubService.GetReleasesAsync();
         if (releasesResult.IsFailure)
         {
+            // No repository (or no releases page) yet: there is simply nothing to update to.
+            if (releasesResult.Error.Exception is Refit.ApiException { StatusCode: System.Net.HttpStatusCode.NotFound })
+                return null;
             await presentation.ShowCheckFailureAsync(releasesResult.Error.Message);
 
             return null;

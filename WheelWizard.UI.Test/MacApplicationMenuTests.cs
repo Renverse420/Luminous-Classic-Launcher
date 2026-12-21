@@ -12,7 +12,7 @@ public class MacApplicationMenuTests
         var app = new App(() => throw new InvalidOperationException("Startup should not run during initialization."));
         app.Initialize();
 
-        Assert.Equal("Wheel Wizard", app.Name);
+        Assert.Equal("Luminous & Classic Launcher", app.Name);
         if (!OperatingSystem.IsMacOS())
             return;
 

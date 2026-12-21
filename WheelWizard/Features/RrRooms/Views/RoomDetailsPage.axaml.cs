@@ -5,7 +5,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using WheelWizard.Models;
 using WheelWizard.Models.RRInfo;
-using WheelWizard.Mods.Views;
 using WheelWizard.RrRooms;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Polling;
@@ -125,21 +124,6 @@ public partial class RoomDetailsPage : UserControl, INotifyPropertyChanged, IPol
         ViewUtils.ShowSnackbar(t("snackbar_success.copied_fc"));
     }
 
-    private void ViewProfile_OnClick(object sender, RoutedEventArgs e)
-    {
-        if (PlayersListView.SelectedItem is not RrPlayer selectedPlayer)
-            return;
-        if (string.IsNullOrEmpty(selectedPlayer.FriendCode))
-            return;
-        Popups.Create<PlayerProfileWindow>(selectedPlayer.FriendCode).Show();
-    }
-
-    private void ViewOnRwfc_OnClick(object sender, RoutedEventArgs e)
-    {
-        if (PlayersListView.SelectedItem is RrPlayer selectedPlayer)
-            ViewUtils.OpenRwfcPlayer(selectedPlayer.FriendCode);
-    }
-
     private async void AddFriend_OnClick(object sender, RoutedEventArgs e)
     {
         if (PlayersListView.SelectedItem is not RrPlayer selectedPlayer)
@@ -180,14 +164,12 @@ public partial class RoomDetailsPage : UserControl, INotifyPropertyChanged, IPol
             return;
         }
 
-        var profile = new PlayerProfileResponse
-        {
-            Name = selectedPlayer.Name,
-            FriendCode = normalizedFriendCode,
-            Vr = Math.Max(selectedPlayer.Vr ?? 0, 0),
-        };
-
-        var shouldAdd = await new AddFriendConfirmationWindow(profile, selectedPlayer.FirstMii).AwaitAnswer();
+        var shouldAdd = await new AddFriendConfirmationWindow(
+            selectedPlayer.Name,
+            normalizedFriendCode,
+            Math.Max(selectedPlayer.Vr ?? 0, 0),
+            selectedPlayer.FirstMii
+        ).AwaitAnswer();
         if (!shouldAdd)
             return;
 

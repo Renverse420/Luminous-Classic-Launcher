@@ -169,17 +169,17 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
         }
         catch (Exception ex)
         {
-            errorMessage = $"Failed to move Wheel Wizard files: {ex.Message}";
+            errorMessage = $"Failed to move Luminous & Classic Launcher files: {ex.Message}";
             return false;
         }
 
         switch (moveResult.Outcome)
         {
             case DirectoryMoveOutcome.CopyFailed:
-                errorMessage = moveResult.ErrorMessage ?? "Failed to copy Wheel Wizard files.";
+                errorMessage = moveResult.ErrorMessage ?? "Failed to copy Luminous & Classic Launcher files.";
                 return false;
             case DirectoryMoveOutcome.VerificationFailed:
-                var failureMessage = moveResult.ErrorMessage ?? "Failed to verify Wheel Wizard files.";
+                var failureMessage = moveResult.ErrorMessage ?? "Failed to verify Luminous & Classic Launcher files.";
                 if (moveResult.VerificationFailures.Count > 0)
                     failureMessage += $"\n{string.Join("\n", moveResult.VerificationFailures)}";
                 errorMessage = failureMessage;
@@ -189,7 +189,7 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
             case DirectoryMoveOutcome.SourceDeletionFailed:
                 break;
             default:
-                errorMessage = "Unknown outcome while moving Wheel Wizard files.";
+                errorMessage = "Unknown outcome while moving Luminous & Classic Launcher files.";
                 return false;
         }
 
@@ -279,7 +279,7 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
         }
         catch (Exception ex)
         {
-            errorMessage = $"Failed to persist Wheel Wizard data folder setting: {ex.Message}";
+            errorMessage = $"Failed to persist Luminous & Classic Launcher data folder setting: {ex.Message}";
             return false;
         }
 
@@ -369,13 +369,15 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
 
         if (_fileSystem.Path.IsDescendantPath(normalizedTarget, currentPath))
         {
-            errorMessage = "The selected folder is inside the current Wheel Wizard data folder. Please choose a different folder.";
+            errorMessage =
+                "The selected folder is inside the current Luminous & Classic Launcher data folder. Please choose a different folder.";
             return false;
         }
 
         if (_fileSystem.Path.IsDescendantPath(currentPath, normalizedTarget))
         {
-            errorMessage = "The selected folder contains the current Wheel Wizard data folder. Please choose a different folder.";
+            errorMessage =
+                "The selected folder contains the current Luminous & Classic Launcher data folder. Please choose a different folder.";
             return false;
         }
 
@@ -401,7 +403,7 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            errorMessage = $"Wheel Wizard can't read the selected folder: {ex.Message}";
+            errorMessage = $"Luminous & Classic Launcher can't read the selected folder: {ex.Message}";
             return false;
         }
 

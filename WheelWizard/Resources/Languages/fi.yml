@@ -1,56 +1,34 @@
----
 fi:
   action:
     apply: Käytä
     back: Takaisin
-    browse: Selaa
     cancel: Peruuta
     change: Muuta
-    clone: Kloonaa
-    convert_to_patches: Muunna paikkauksiksi
     copy_friend_code: Kopioi kaverikoodi
     delete: Poista
-    disable_all: Poista kaikki
-    do_manually: Tee manuaalisesti
-    download_and_install: Lataa ja asenna
     duplicate: Monista
     edit: Muokkaa
-    enable_all: Ota kaikki käyttöön
     export: Vie
     favorite: Suosikki
-    gamebanana_page: Gamebanana-sivusto
     import: Tuo
     install: Asenna
-    keep: Säilytä
     launch_dolphin: Käynnistä Dolphin
     link:
-      discord: Puhu meille!
       github: Lähdekoodi
-      support: Tue meitä!
     maybe_later: Myöhemmin
     'no': Ei
     ok: Ok
     open: Avoin
-    open_folder: Avaa kansio
     play: Pelaa
     play_anyway: Pelaa silti
     play_offline: Pelaa offline-tilassa
-    randomize: Satunnaista
-    recomp_install_offline: Asenna vain offline-tilassa
-    recomp_nand_copy: Luo kopio
-    recomp_nand_share: Käytä suoraan
     rename: Nimeä uudelleen
-    report: Ilmoita
     revert: Palauta
     save: Tallenna
-    save_external_mii: Lisää Mii omiin Mii-hahmoihin
     submit: Lähetä
-    un_install: Poista asennus
     unfavorite: Poista suosikeista
     update: Päivitä
-    upload_crash_log: "Lähetä kaatumisloki"
     view_custom_chars: Näytä mukautetut hahmot
-    view_mod: Näytä modi
     view_room: Näytä huone
     'yes': Kyllä
   attribute:
@@ -58,162 +36,72 @@ fi:
     average_room_vr: Keskiarvoinen KP
     br_abbreviation: TP
     br_full: Taistelupisteet
-    description: Kuvaus
-    downloads: Lataukset
-    enable_matches: Ottelua
-    enabled: Käytössä
-    end_vr: KP lopussa
-    friend_code: Kaverikoodi
-    gender: Sukupuoli
-    gender_female: Nainen
-    gender_male: Mies
     id: ID
-    images: Kuvat
     is_online: Paikalla
-    likes: Tykkäykset
-    losses: Häviöt
-    match: Ottelu
     message: Viesti
     mii:
       beard_type: Partatyyli
       creator_name: Tekijän nimi
       default_name: Uusi Mii
-      eyebrow_type: Kulmakarvojen tyyli
       facial_feature: Kasvojen ominaisuus
-      fav_color: Lempiväri
-      gender: Sukupuoli
       gender_female: Nainen
       gender_male: Mies
-      glasses_color: Silmälasien väri
-      glasses_type: Silmälasien tyyli
-      hair_color: Hiusväri
-      hair_type: Hiustyyli
       head_shape: Pään muoto
       height: Pituus
-      horizontal_position: Vaakasuuntainen sijainti
-      irish_color: Silmien väri
-      mirror_hair: Peilaa hiukset
-      mouth_type: Huulien tyyli
-      mustache_size: Viiksien koko
       mustache_type: Viiksityyli
-      mustache_vertical_position: Viiksien pystysuuntainen sijainti
       name: Miin nimi
-      nose_type: Nenän tyyli
-      rotation: Kierto (vasen/oikea)
-      size: Koko
-      skin_color: Ihonväri
-      space_between: Välitys
-      vertical_position: Pystysuuntainen sijainti
       width: Leveys
     mii_section:
       eyebrows: Kulmakarvat
       eyes: Silmät
-      face: Kasvot
       facial_hair: Naamakarvoitus
-      general: Yleiset
       glasses: Silmälasit
       hair: Hiukset
       lips: Huulet
       mole: Luomi
       nose: Nenä
-    mod_name: Modin nimi
     name: Nimi
-    net_change: Nettomuutos
-    player_count: Pelaajia
-    priority: Prioriteetti
     races_played: Kisoja pelattu
     sort_by: Järjestä
     speed: Nopeus
-    start_vr: KP alussa
-    status: Status
-    status_offline: Offline
     status_online: Online
     time_online: Aika verkossa
-    title: Otsikko
     total_games_played: Kisoja pelattu yhteensä
     total_games_won: Kisoja voitettu yhteensä
     type: Tyyppi
-    views: Näyttökerrat
     vr_abbreviation: KP
     vr_full: Kilpailupisteet
-    vr_history: KP-historia
     wins: Voitot
   category:
     about: Tietoa
     dolphin: Dolphin
     general: Yleiset
     other: Muut
-    video: Video
   empty_content:
     no_friends: Voit lisätä kavereita pelissä
     no_friends_title: Ei kavereita vielä.
-    no_miis: Mii-tietojen lukeminen järjestelmältäsi epäonnistui. Varmista, että olet
-      käynnistänyt pelin ainakin kerran.
+    no_miis: Mii-tietojen lukeminen järjestelmältäsi epäonnistui. Varmista, että olet käynnistänyt pelin ainakin kerran.
     no_miis_title: Ei Mii-hahmoja vielä.
-    no_mod_selected: Valitse modi listalta nähdäksesi sen tiedot
-    no_mod_selected_title: Ei modia valittuna
-    no_mods: Modit voivat muuttaa pelin toimintoja. Tuo ensimmäinen modisi painamalla
-      alla olevaa painiketta.
-    no_mods_title: Modeja ei löytynyt
     no_profiles: Sinun on pelattava peliä vähintään kerran nähdäksesi profiilisi listalla
-    no_rooms: Sinulta joko puuttuu internet-yhteys tai kukaan ei ole pelaamassa tällä
-      hetkellä.
+    no_rooms: Sinulta joko puuttuu internet-yhteys tai kukaan ei ole pelaamassa tällä hetkellä.
     no_rooms_title: Huoneita ei löytynyt
-    no_vr_history: Kaverikoodi vaaditaan KP-historian lataamiseen.
-    no_vr_history_range: Tällä aikavälillä ei löydy KP-historiaa.
-    no_vr_history_title: Ei KP-historiaa
-  file_picker:
-    select_mod_file: Valittu moditiedosto
   helper_note:
-    creator_name_less10: Tekijän nimen täytyy olla alle 10 merkkiä pitkä.
     creator_name_less11: Tekijän nimen täytyy olla alle 11 merkkiä pitkä.
     name_must_between: Nimien täytyy olla 3–10 merkkiä pitkä.
   helper_text:
-    30_fps: Pakottaa pelin toimimaan 30 FPS -tilassa (oletus on 60)
-    enable_animations: Ottaa käyttöön animaatiot Wheel Wizard -sovelluksessa
-    enable_recomp: Käyttää WiiCompiledia käynnistysohjelmana kotisivulla. Poista tämä
-      käytöstä käyttääksesi Dolphinia ja Retro Rewindia. Vain Windowsille.
     end_with_exe: Polun täytyy loppua päätteeseen .exe
     end_with_x: 'Polku voi loppua:'
-    force_disable_wiimote: Poistaa Wiimoten käytöstä pelissä, mutta ottaa sen käyttöön
-      Wii-valikossa
-    installed_version: 'Asennettu versio: %{version}'
-    launch_rr_on_startup: Retro Rewind käynnistetään heti kun Wheel Wizard käynnistyy
+    force_disable_wiimote: Poistaa Wiimoten käytöstä pelissä, mutta ottaa sen käyttöön Wii-valikossa
     launch_with_dolphin: Käynnistää Dolphinin pääikkunan pelin mukana
-    must_set_game_path: Sinun on valittava Mario Kart Wii -pelitiedostosi ennen kuin
-      voit pelata WiiCompiledia
-    must_set_paths: Nämä 3 polkua on määritettävä ennen kuin voit pelata Retro Rewindia
     optional: Valinnainen
     recommended: Muuttaa joitakin Dolphinin asetuksia pätkimisen ja lagipiikkien vähentämiseksi
-    recomp_clone_dolphin_data: Kopioi Dolphinin nykyiset tallennukset, Miit ja Wii-asetukset
-      yksityiseksi WiiCompiled-dataksi.
-    recomp_dolphin_data_not_found: Määritä ensin olemassa oleva Dolphin-käyttäjäkansio
-      sijaintiasetuksissa. Sen on sisällettävä Wii-kansio.
-    recomp_graphics_api: Vain DirectX 12 ja Vulkan suorittavat WiiCompiledia luotettavasti,
-      joten muita vaihtoehtoja ei ole tarjolla.
-    recomp_prevent_stutters: Varjostinta käännettäessä sitä tarvitsevat objektit ohitetaan
-      muutaman kuvan ajan sen sijaan, että koko peli jumiutuisi, kunnes se on valmis.
-      Vähentää pätkimistä grafiikan äkillisen ilmestymisen kustannuksella.
-    recomp_share_dolphin_data: WiiCompiled ja Dolphin käyttävät samoja tallennuksia,
-      Miitä ja Wii-asetuksia.
-    recomp_shared_nand_warning: Älä käytä Dolphinia ja WiiCompiledia samaan aikaan,
-      kun NAND-data jaetaan.
-    recomp_use_dolphin_data: Käytä Dolphinin olemassa olevaa Wii-kansiota, jotta WiiCompiled
-      jakaa tallennukset, Miit ja Wii-asetukset. Muutos tulee voimaan, kun WiiCompiled
-      käynnistyy seuraavan kerran.
     renderer: Valitsee grafiikkaohjelman, jota Dolphin käyttää pelin renderöintiin.
     resolution_scale: 1x on alkuperäinen resoluutio
-    retro_rewind_folder: Avaa kansion, joka sisältää asennetut Retro Rewind -tiedostot.
-    retro_rewind_version: 'Asennettu versio: %{version}'
     select_dolphin_linux: Valitse Dolphin-ohjelmatiedosto tai anna käynnistyskomento
     select_dolphin_macos: Valitse Dolphin.app
     topbar:
       location_warning: Asetukset on lukittu, suorita sijaintipolkujen asetukset ensin
     v_sync: Synkronoi pelin kuvataajuuden näyttösi kanssa estääkseen kuvan pilkottumista.
-    wh_wz_language: Muuttaa Wheel Wizardin käyttämää kieltä, mutta ei pelin sisäistä
-      kieltä.
-    wheel_wizard_data_folder: Valitse Wheel Wizardin tiedostosijainti. Siirtäminen
-      voi kestää hetken.
   hover:
     friends_online:
       none: Ei kavereita paikalla
@@ -224,29 +112,13 @@ fi:
       none: Ei pelaajia paikalla
       one: 1 pelaaja on paikalla
       other: "%{count} pelaajaa on paikalla"
-    primary_profile: Pääprofiilia käytetään viitteenä Wheel Wizardissa
-    rooms_online:
-      none: Ei aktiivisia huoneita
-      one: 1 aktiivinen huone
-      other: "%{count} aktiivista huonetta"
     rooms_page_disclaimer: |-
       Huomioi, että tältä sivulta ei voi liittyä huoneeseen suoraan.
       Liittyäksesi tiettyyn huoneeseen, se tulee tehdä joko kaverin kautta tai toivoa että pääset siihen liittymällä verkkopeliin.
   list_title:
-    friends: Kaverit
-    miis: Miit
     players: Pelaajat
     rooms: Huoneet
   message_error:
-    abort_rr:
-      extra:
-        failed_update_apply: Päivityksen käyttöönotto epäonnistui. Perutaan.
-        failed_update_delete: Tiedostojen poistaminen päivitystä varten epäonnistui.
-          Perutaan.
-        invalid_file_path: |-
-          Virheellinen polku. Ota yhteyttä kehittäjiin.
-          Palvelinvirhe: %{error}
-      title: Perutaan RR-päivitys
     data_folder_move:
       title: Tietojen siirto epäonnistui
     failed_change_mii:
@@ -256,208 +128,68 @@ fi:
     failed_create_mii_db:
       title: Mii-tietokannan luominen epäonnistui
     failed_install_dolphin:
-      extra: Dolphin-emulaattorin asennus epäonnistui. Kokeile asentaa Flatpak Dolphin
-        manuaalisesti.
+      extra: Dolphin-emulaattorin asennus epäonnistui. Kokeile asentaa Flatpak Dolphin manuaalisesti.
       title: Dolphinin asennus epäonnistui.
-    failed_retrieve_mod:
-      title: Modin tietojen noutaminen epäonnistui
-    failed_vr_history: KP-historian lataaminen epäonnistui
-    game_crashed:
-      extra: "Peli pysähtyi, koska %{reason}. Kaatumislokin lähettäminen auttaa meitä löytämään ja korjaamaan ongelman."
-      title: "WiiCompiled kaatui"
     generic_error:
       title: Tapahtui virhe.
-    last_session_crashed:
-      extra: "Kaatumisraportin lähettäminen auttaa meitä löytämään ja korjaamaan ongelman. Peli käynnistyy, kun suljet tämän viestin."
-      title: "Edellinen Retro Rewind -pelikertasi kaatui"
-    mod_download_fail:
-      extra: 'Ladattaessa tapahtui virhe: %{error}'
-      title: Modin lataus epäonnistui.
-    no_mod_folder:
-      extra: Modikansiota ei ole olemassa
     restart_admin_fail:
       extra: Käynnistäminen järjestelmänvalvojan oikeuksilla epäonnistui.
   message_success:
     data_folder_moved:
-      extra: |-
-        Wheel Wizardin tiedot sijaitsevat nyt kohteessa:
-        %{path}
       title: Tietokansio päivitetty
     mii_changed: Mii vaihdettu!
-    mod_converted_to_patches:
-      title: Muunnettu paikkauksiksi
-    mod_installed:
-      extra: Modi '%{modName}' asennettu.
-      title: Modi asennettu!
-    patch_conversion_notes: 'Huomautus: %{amount}'
-    patch_conversion_result: "%{fileCount} tiedostoa muunnettu %{patchCount} paikkaustiedostoksi."
-    patch_conversion_skipped: "%{amount} tiedostoa ei muutettu, koska niitä ei voitu
-      muuntaa."
-    rr_up_to_date:
-      title: Retro Rewind on ajan tasalla.
     settings_saved:
       title: Asetukset tallennettu!
   message_warning:
     cannot_delete_fav_mii:
-      extra: Yksi tai useampi valituista Miistä on merkitty suosikiksi. Vahinkopoistojen
-        välttämiseksi Miit voi poistaa vain, jos ne eivät ole suosikkeja.
+      extra: Yksi tai useampi valituista Miistä on merkitty suosikiksi. Vahinkopoistojen välttämiseksi Miit voi poistaa vain, jos ne eivät ole suosikkeja.
       title: Suosikki-Miitä ei voi poistaa
-    cant_view_mod:
-      extra:
-        not_from_browser: Ei voida näyttää modia, jota ei ole asennettu modiselaimen
-          kautta.
-        something_else: Jokin meni pieleen avatessa valittua modia.
-      title: Tätä modia ei voi näyttää
-    could_not_convert_mod:
-      title: Modia ei voitu muuntaa
     dolphin_not_found:
-      extra: Dolphin-emulaattorin kansiota ei löytynyt automaattisesti. Yritä etsiä
-        kansio mauaalisesti. Lisätietoa saat napsauttamalla 'Ohje'.
+      extra: Dolphin-emulaattorin kansiota ei löytynyt automaattisesti. Yritä etsiä kansio mauaalisesti. Lisätietoa saat napsauttamalla 'Ohje'.
       title: Dolphin-emulaattorin kansiota ei löytynyt
     dolphin_tool_selected:
-      extra: Sinulla on DolphinTool.exe valittuna. Ole hyvä ja valitse Dolphin.exe
-        (Dolphin-emulaattorin käynnistystiedosto) sen sijaan.
+      extra: Sinulla on DolphinTool.exe valittuna. Ole hyvä ja valitse Dolphin.exe (Dolphin-emulaattorin käynnistystiedosto) sen sijaan.
       title: Kelvoton Dolphinin käynnistystiedosto valittuna
     dolphin_version_unverified:
-      extra: |-
-        Wheel Wizard ei voinut lukea määrittämääsi Dolphin-emulaattorin versiota, joten se ei voi tietää, onko siinä tietoturvakorjauksia.
-
-        Tarkista, että käytät %{minimumVersion}-versiota tai uudempaa. Vanhemmissa versioissa on tunnettu tietoturvaongelma, jossa haitalliset pelitiedostot, modit tai huijaavat verkkopelaajat voivat tartuttaa tietokoneesi haittaohjelmilla.
       title: Dolphin-emulaattorin versiota ei voitu vahvistaa
-    fail_check_updates:
-      extra: Päivityksiä ei voi tarkistaa juuri nyt. Internet-yhteyttä ei ole tai
-        palvelimessa on ongelma.
-      title: Päivitysten tarkistus epäonnistui
-    invalid_name:
-      extra:
-        mod_name_exists: Modi nimellä '%{modName}' on jo olemassa.
-      title: Nimi ei kelpaa.
     invalid_paths:
       extra: Varmista, että kaikki polut ovat oikein ja yritä uudelleen.
       title: Virheelliset polut.
-    mod_name_empty:
-      extra: Anna modille nimi.
-      title: Modin nimi ei voi olla tyhjä.
-    mod_name_invalid:
-      extra: Modin nimi sisältää virheellisiä merkkejä.
-      title: Modin nimi on virheellinen.
-    multiple_files_selected:
-      title: Usea tiedosto valittuna
-    no_connect_server:
-      extra: Yhdistäminen palvelimelle epäonnistui. Yritä myöhemmin uudelleen.
-      title: Yhdistäminen palvelimelle epäonnistui.
-    not_find_dolphin:
-      extra: Dolphin-emulaattoria ei löytynyt. Määritä sijaintipolku asetuksissa.
     not_find_game:
       extra: Peliä ei löytynyt. Määritä sijaintipolku asetuksissa.
-    recomp_operation_cancelled:
-      extra: Toiminto pysäytettiin ennen sen valmistumista. Voit aloittaa sen uudelleen
-        milloin tahansa.
-      title: WiiCompiledin toiminto peruttiin
-    unable_download_mod:
-      extra: Tiedostoja ei löytynyt.
-      title: Modia ei voi ladata
-    unable_update_wh_wz:
-      extra:
-        reason_location: |-
-          Wheel Wizardia ei voi päivittää. Varmista, että sovellus sijaitsee kansiossa, johon voi kirjoittaa tietoja.
-          Nykyistä kansiota ei löytynyt.
-        reason_network: |-
-          Ei voitu tarkistaa, onko Wheel Wizard ajan tasalla.
-          Syynä saattaa olla verkkoyhteysongelmat.
-      title: Wheel Wizardia ei voi päivittää.
   option:
     dolphin_emulator_exe: Dolphin-emulaattorin käynnistystiedosto
     dolphin_user_path: Dolphin-käyttäjäkansio
     enable_animations: Animaatiot
-    enable_recomp: Käytä WiiCompiledia (beta)
     force_disable_wiimote: Pakota Wiimote pois käytöstä
-    installation_folder: Asennuskansio
-    launch_rr_on_startup: Käynnistä Retro Rewind heti
     launch_with_dolphin: Käynnistä peli Dolphin-ikkunassa
     make_primary: Aseta ensisijaiseksi
     mario_kart_game: Mario Kart Wii -pelitiedosto
-    open_config: Avaa asetuskansio
-    open_game_folder: Avaa pelikansio
-    open_save_folder: Avaa tallennuskansio
     recommended: Suositellut asetukset
-    recomp_clone_dolphin_data: Kloonaa Dolphinin NAND
-    recomp_graphics_api: Grafiikan API
-    recomp_installation: WiiCompiled -asennus
-    recomp_prevent_stutters: Estä pätkiminen
-    recomp_resolution: Resoluutio
-    recomp_share_dolphin_data: Jaa NAND-data Dolphinin kanssa
-    recomp_use_dolphin_data: Jaa Dolphin-tallennustiedot
-    reinstall: Asenna RR uudelleen
     renderer: Renderöijä
     reset_data_folder: Käytä oletussijaintia
-    retro_rewind_folder: Retro Rewind -kansio
-    retro_rewind_installation: Retro Rewind -asennus
-    save_folder: Tallennuskansio
     show_fps: Näytä kuvalaskuri
     v_sync: Pystytahdistus (V-Sync)
-    wh_wz_language: Wheel Wizardin kieli
-    wheel_wizard_data_folder: Wheel Wizardinin tietokansio
     window_scale: Ikkunan koko
   page_title:
     friends: Kaverit
     home: Etusivu
-    leaderboard: Tulostaulu
     mods: My Stuff
     my_miis: Omat Miit
     my_profiles: Omat profiilit
-    patches: Paikkaukset
     room_details: Huoneen tiedot
     rooms: Huoneet
     settings: Asetukset
-  patch:
-    incompatible_mod:
-      message: Tämä modi on yhteensopimaton muiden modien kanssa. Pelin käynnistäminen
-        tämän modin kanssa voi aiheuttaa virheellistä toimintaa tai kaatumisia. Harkitse
-        modin muuntamista paikkauksiksi napsauttamalla sitä hiiren oikealla painikkeella.
-      title: YHTEENSOPIMATON MODI
   placeholder:
     enter_mii_name: Anna Miin nimi...
-    enter_mod_name: Anna modin nimi...
-    enter_path: Anna haluttu polku tähän...
     enter_text_here: Kirjoita tähän...
     search_for_players: Hae pelaajia...
-    search_mod: Hae modeja...
   popup_title:
-    mii_editor: Mii-editori
     mii_selector: Miin valinta
-    mod_browser: Modiselain
-    mod_details: Modin tiedot
   progress:
-    applying_converted_mod: Sovelletaan muunnettu modi
-    combining_files: Yhdistetään tiedostoja
-    converting_file: Muunnetaan %{fileName}
-    converting_files_count: Muunnetaan %{amount} tiedostoa
-    converting_mod_to_patches: Muunnetaan modi paikkauksiksi
     downloading_mb: Ladataan %{megabytes} Mt
-    downloading_mod: Ladataan %{modName}
     estimated_time_remaining: 'Arvioitu kestoaika:'
-    installing_dolphin: Asennetaan Dolphin-emulaattoria
-    installing_mod: Asennetaan modia
-    installing_mods: Asennetaan modeja
-    installing_mods_count: Asennetaan %{amount} modia
-    installing_recomp: Asennetaan WiiCompiled
-    installing_rr: Asennetaan Retro Rewindia
-    installing_rr_first_time: Asennetaan Retro Rewindia ensimmäistä kertaa
-    latest_wh_wz_github: Hankitaan uusinta Wheel Wizard -versiota GitHubista
-    preparing_files_count: Valmistellaan %{amount} tiedostoa
-    processing_xof_y: Käsitellään %{processed}/%{total} tiedostoa...
-    recomp_checking_release: Etsitään uusinta WiiCompiled-versiota
-    recomp_copying_nand: Kopioidaan Dolphin-dataa
-    recomp_downloading_setup: Ladataan WiiCompiledin asennusohjelmaa
-    recomp_finished: WiiCompiled on valmis pelattavaksi
-    recomp_running_setup: Käynnistetään WiiCompiledin asennusohjelmaa
-    this_may_take_a_while: Tässä voi kestää jonkin aikaa riippuen internet-yhteydestäsi.
-    uninstalling_recomp: Poistetaan WiiCompiled-asennusta
-    update_rr: Päivitetään Retro Rewindia
-    update_wh_wz: Päivitetään Wheel Wizardia
     updating_dolphin: Päivitetään Dolphin-emulaattoria
-    updating_recomp: Päivitetään WiiCompiled
   question:
     apply_language_settings:
       extra: Haluatko ottaa uuden kieliasetuksen käyttöön?
@@ -465,10 +197,6 @@ fi:
     apply_scale:
       extra: Muutos perutaan %{remainingTime} kuluttua, ellet aio pitää muutosta.
       title: Haluatko ottaa uuden skaalan käyttöön?
-    dolphin_flatpak:
-      extra: Dolphin-emulaattorin Flatpak-versio ei näytä olevan asennettuna. Haluatko,
-        että asennamme sen vain omalle käyttäjätilillesi?
-      title: Dolphin Flatpakin asennus
     dolphin_found:
       extra: |-
         Jos et tiedä, mitä kaikki tarkoittaa, paina vain 'Kyllä'.
@@ -480,92 +208,18 @@ fi:
 
         Päivitä versioon %{minimumVersion} tai uudempaan varmuuden vuoksi.
       title: Dolphin-emulaattorisi on vanhentunut
-    dolphin_program_found:
-      extra: |-
-        Jos et tiedä, mitä kaikki tarkoittaa, paina vain 'Kyllä'.
-        Dolphin-emulaattori löytyi. Haluatko käyttää sitä?
-      title: Dolphin-emulaattori löytyi
-    enter_mod_name:
-      title: 'Modin nimi:'
     enter_new_name:
       extra: 'Muutetaan nimeä: %{name}'
       title: Anna uusi nimi
-    install_mod:
-      title: 'Haluatko ladata ja asentaa modin: %{modName}?'
-    launch_clear_mods_found:
-      extra: |-
-        Aiot käynnistää pelin ilman modeja.
-        Haluatko tyhjentää 'my-stuff'-kansiosi?
-      title: Modeja löytyi
-    launch_clear_patches_found:
-      extra: Olet käynnistämässä pelin ilman modeja. Haluatko tyhjentää paikkauskansiosi?
-        Pelin käynnistyy muuten nykyisen paikkauskansion ollessa aktiivinen.
-    move_data:
-      extra: |-
-        Wheel Wizardin tiedostot siirretään sijaintiin:
-        %{path}
-        Tässä saattaa mennä hetki riippuen tietojen määrästä.
-      title: Siirretäänkö Wheel Wizardin tiedot?
-    new_version_wh_wz:
-      extra: 'Wheel Wizardin versio %{latestVersion} on saatavilla (nykyinen versio:
-        %{currentVersion}). Haluatko päivittää heti?'
-      title: Wheel Wizard -päivitys saatavilla
     old_rksys_found:
       extra: Vanhoja tallennustietoja löytyi. Haluatko käyttää sitä? (suositeltu)
       title: Vanha rksys.dat löytyi
-    recomp_nand_mode:
-      extra: Dolphin suosittelee, etteivät muut ohjelmat käytä Wii-dataa (NAND) suoraan,
-        koska kaksi samaan aikaan siihen kirjoittavaa ohjelmaa voi vioittaa sen. Kopio
-        pitää WiiCompiledin täysin erillään, mutta toisessa tehdyt edistymiset eivät
-        näy toisessa.
-      title: Kopioidaanko Dolphin-data vai käytetäänkö niitä suoraan?
-    recomp_overwrite_dolphin_clone:
-      extra: Korvaa nykyisen kloonin Dolphinin tiedoilla. Vain WiiCompiledissa muutetut
-        tallennukset, Miit ja Wii-asetukset menetetään.
-      title: Korvataanko yksityinen Dolphin-klooni?
-    recomp_retro_wfc_unavailable:
-      extra: WiiCompiled vaatii Retro WFC -palvelimia verkkopelaamista varten, ja
-        ne eivät vastaa juuri nyt. Voit asentaa ilman verkkopeliä nyt; WiiCompiled
-        lisää sen automaattisesti seuraavalla päivityskerralla, kun palvelimet ovat
-        taas toiminnassa.
-      title: Retro WFC:hen ei saada yhteyttä
-    recomp_share_dolphin_data:
-      extra: Kloonaus antaa WiiCompiledille samat nykyiset tallennukset, Miit ja Wii-asetukset,
-        mutta pitää kopion erillään ja on turvallisempi. Suora jakaminen antaa Dolphinille
-        ja WiiCompiledille mahdollisuuden kirjoittaa samaan NAND-muistiin, mikä voi
-        vioittaa sitä, jos molemmat suorittavat samanaikaisesti. Jatka vain, jos ymmärrät
-        riskin.
-      title: Jaetaanko NAND-data Dolphinin kanssa?
-    recomp_uninstall:
-      extra_copy: Poistaa WiiCompiledin asennuksen sekä sen kopiot Dolphin-datastasi.
-        Alkuperäinen Dolphin-data pysyy muuttumattomana, ja Retro Rewind pysyy asennettuna.
-      extra_private: Poistaa WiiCompiledin asennuksen sekä sen yksityiset Wii-tallennustiedot.
-        Retro Rewind pysyy asennettuna.
-      extra_shared: Poistaa WiiCompiledin asennuksen. Tallennuksesi säilyy Dolphinin
-        Wii-kansiossa, ja Retro Rewind pysyy asennettuna.
-      title: Poistetaanko WiiCompiledin asennus?
-    recomp_use_dolphin_nand:
-      extra: WiiCompiled voi käyttää tallennuksia, Miitä ja kaverikoodeja, jotka ovat
-        jo käytössä Dolphinissa. Jos niitä ei ole, se aloittaa alusta omalla Wii-datallaan.
-      title: Käytetäänkö Dolphin-tallennustietoja?
-    reinstall_rr:
-      extra: Haluatko varmasti asentaa Retro Rewindin uudelleen?
-      title: Asenna Retro Rewind uudelleen
-    rr_not_determined:
-      extra: Retro Rewind -versiotasi ei voitu määrittää. Haluatko ladata Retro Rewindin?
-      title: Lataa Retro Rewind
-    rr_to_old:
-      extra: Retro Rewind -versiosi on liian vanha päivittämiseen. Haluatko asentaa
-        Retro Rewindin uudelleen?
-      title: Retro Rewind -versio on liian vanha.
-    search_mod: Haetaan modeja...
     sure_delete:
       extra: Poistaminen on pysyvää eikä sitä voi perua.
       title: Haluatko varmasti poistaa '%{name}'?
       title_miis: Haluatko varmasti poistaa %{amount} Miitä?
     update_admin:
-      extra: Joskus päivitys vaatii järjestelmänvalvojan oikeuet. Haluatko aktivoida
-        ne tätä päivitystä varten?
+      extra: Joskus päivitys vaatii järjestelmänvalvojan oikeuet. Haluatko aktivoida ne tätä päivitystä varten?
       title: Päivitä järjestelmänvalvojana
   region:
     america: Amerikka
@@ -578,19 +232,8 @@ fi:
   section:
     general: Yleiset
     graphics: Grafiikka
-    installation: Asennus
-    language: Kieli
     location_paths: Sijaintiasetukset
-    performance: Suorituskyvyn asetukset
-    recomp: WiiCompiled (beta)
-    recomp_dolphin_data: Dolphin-data
-    recomp_video: Video
-    renderer: Renderöintiasetukset
     resolution: Resoluutio
-    retro_rewind: Retro Rewind
-    setup: Kokoonpano
-    wh_wz_appearance: Wheel Wizardin ulkoasu
-    wii: Wii-asetukset
   snackbar_error:
     mii_failure_create: Miin '%{error}' luominen epäonnistui
     mii_failure_deserialize: Miin '%{error}' deserialisointi epäonnistui
@@ -617,52 +260,19 @@ fi:
   state:
     config_not_finished: Määritys kesken
     custom: Mukautettu
-    error: Virhe
     extracting: Puretaan tiedostoja...
-    installed: Asennettu
-    installing: Asennetaan...
     loading: Ladataan...
     no_license: Ei ajokorttia
     no_name: Ei nimeä
     no_profiles: Ei profiileja
     no_server: Ei palvelinta
-    success: Onnistui
     unknown: Tuntematon
-    updating: Päivitetään...
-    warning: Varoitus
   status:
     data_folder:
       custom: Käytetään mukautettua sijaintia.
-      default: Käytetään oletussijaintia.
       moving: Siirretään tietoja, odota hetki...
-    recomp_dolphin_clone_available: 'Yksityinen klooni: %{path}'
-    recomp_dolphin_clone_missing: Yksityistä kloonia ei ole luotu.
-    recomp_dolphin_data_cloned: Dolphin-data kloonattu WiiCompiledille
-    recomp_dolphin_data_copied: Käytetään Dolphin-datasi kopiota kohteessa %{path}
-    recomp_dolphin_data_linked: Jaetaan Dolphin-dataa kohteesta %{path}
-    recomp_dolphin_data_not_found: Dolphin-dataa ei löytynyt
-    recomp_dolphin_data_not_linked: Ei linkitetty. WiiCompiled käyttää omaa yksityistä
-      Wii-dataa.
-    recomp_not_installed: WiiCompiledia ei ole vielä asennettu. Asenna se ensin kotisivulta.
-    recomp_uninstalled: WiiCompiledin asennus on poistettu
   text:
-    crash_report_id: "Lähetetty tunnuksella %{id}. Tunnus on kopioitu leikepöydälle; mainitse se, kun ilmoitat kaatumisesta."
-    crash_report_id_not_copied: "Lähetetty tunnuksella %{id}. Mainitse tämä tunnus, kun ilmoitat kaatumisesta."
-    crash_report_notice: "Kaatumislokit voivat sisältää tietoja pelikerrastasi."
-    crash_report_uploaded: "Lähetetty"
-    crash_upload_failed: "Lähetys epäonnistui. Yritä myöhemmin uudelleen, tai luo issue ja liitä lokit mukaan."
-    external_reference: Ulkoinen viite
-    external_reference_with_path: 'Ulkoinen viite: %{path}'
     language_translated_by: 'Tämän kielen käännökset tarjoaa: %{translators}'
-    made_by_string: |-
-      Tehnyt: %{firstAuthor}
-      ja %{secondAuthor}
-    modified_archive_member: Muokattu arkiston jäsen
-    new_archive_member: Uusi arkiston jäsen
-    powered_gamebanana: Palvelun tarjoaa GameBanana
-    thanks_translators: 'Suuret kiitokset kaikille kääntäjille:'
-    wh_wz_translation_percentage: Tämän kielen käännökset ovat %{percentage} % valmiita.
-    whole_file_override: Koko tiedoston ohitus
   time:
     days:
       one: 1 pv
@@ -670,23 +280,14 @@ fi:
     hours:
       one: 1 t
       other: "%{count} t"
-    last_24_hours: Viimeiset 24 tuntia
-    last_30_days: Viimeiset 30 päivää
-    last_60_days: Viimeiset 60 päivää
-    last_7_days: Viimeiset 7 päivää
-    lifetime: Koko ajalta
-    lifetime_history: Koko ajan historia
     minutes:
       one: 1 min
       other: "%{count} min"
-    past_n_days_with_range: Viimeiset %{days} päivää (%{fromDate}–%{toDate})
     seconds:
       one: 1 s
       other: "%{count} s"
   value:
     language:
-      arabic: Arabia
-      chinese: Kiina
       czech: Tšekki
       dutch: Hollanti
       english: Englanti
@@ -696,15 +297,9 @@ fi:
       italian: Italia
       japanese: Japani
       korean: Korea
-      norwegian: Norja
       polish: Puola
       portuguese: Portugali
       russian: Venäjä
       spanish: Espanja
       turkish: Turkki
       z_translators: Clavey, Alokas
-  warning:
-    brsar_external_count: "%{amount} BRSAR-tiedostomerkintää ovat ulkoisia viittauksia,
-      eikä niitä voida viedä."
-    brsar_file_id_external: BRSAR-tiedostotunnus %{fileId} on ulkoinen tiedostoviittaus,
-      eikä sitä voida viedä.

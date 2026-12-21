@@ -90,9 +90,7 @@
                             Vr="{Binding VrDisplay}"
                             Mii="{Binding FirstMii}"
                             IsOpenHost="{Binding IsOpenHost}"
-                            HasBadges="{Binding HasBadges}" BadgeVariants="{Binding BadgeVariants}"
-                            IsTopPlayer="{Binding IsTopLeaderboardPlayer}"
-                            TopLabel="{Binding TopLabel}" />
+                            />
                     </DataTemplate>
                 </ListBox.ItemTemplate>
 
@@ -101,8 +99,6 @@
                         <MenuItem Header="{loc:T action.add_friend}" Click="AddFriend_OnClick" />
                         <MenuItem Header="{loc:T action.copy_friend_code}" Click="CopyFriendCode_OnClick" />
                         <Separator />
-                        <MenuItem Header="{loc:T action.view_profile}" Click="ViewProfile_OnClick" />
-                        <MenuItem Header="{loc:T action.view_player_rwfc}" Click="ViewOnRwfc_OnClick" />
                     </ContextMenu>
                 </ListBox.ContextMenu>
             </ListBox>

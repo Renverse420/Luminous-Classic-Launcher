@@ -91,7 +91,7 @@ public partial class Layout
         await AnimateSidebarDetails(appearing: false, animate);
         SupportUsButton.IsVisible = false;
         VersionTagBorder.IsVisible = !_sidebarCollapsed;
-        CollapsedSupportMenuItem.IsVisible = _sidebarCollapsed;
+        CollapsedSupportMenuItem.IsVisible = _sidebarCollapsed && !string.IsNullOrWhiteSpace(ActiveDiscordUrl);
 
         // Keep labels hidden while the column is narrow to avoid wrapping/reflow on expansion.
         ApplySidebarContents(compact: true);
@@ -133,7 +133,7 @@ public partial class Layout
         Grid.SetColumn(SidebarSettingsButton, _sidebarCollapsed ? 0 : 4);
         Grid.SetRow(SidebarSettingsButton, 0);
         Grid.SetColumn(VersionTagBorder, _sidebarCollapsed ? 0 : 6);
-        SupportUsButton.IsVisible = !_sidebarCollapsed;
+        SupportUsButton.IsVisible = !_sidebarCollapsed && !string.IsNullOrWhiteSpace(ActiveDiscordUrl);
         ToolTip.SetPlacement(LiveStatusBorder, _sidebarCollapsed ? PlacementMode.Right : PlacementMode.TopEdgeAlignedLeft);
         ToolTip.SetPlacement(SidebarSettingsButton, _sidebarCollapsed ? PlacementMode.Right : PlacementMode.Top);
 
@@ -200,7 +200,6 @@ public partial class Layout
         SidebarMii.HorizontalAlignment = HorizontalAlignment.Left;
         SidebarMii.VerticalAlignment = VerticalAlignment.Bottom;
 
-        OtherSectionText.IsVisible = TestingButton.IsVisible;
         foreach (var button in SidePanelButtons.Children.OfType<SidebarRadioButton>())
         {
             button.Classes.Set("compact", compact);

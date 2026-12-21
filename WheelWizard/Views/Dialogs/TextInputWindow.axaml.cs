@@ -17,7 +17,7 @@ public partial class TextInputWindow : ModalContent
 
     // Constructor with dynamic label parameter
     public TextInputWindow()
-        : base("Wheel Wizard")
+        : base("Luminous & Classic Launcher")
     {
         InitializeComponent();
         IsDismissible = true;

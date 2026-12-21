@@ -4,5 +4,4 @@ public enum ExtensionConfigurationInfo
 {
     ExtensionFoundOrNotNeeded,
     MissingDolphin,
-    MissingRecomp,
 }

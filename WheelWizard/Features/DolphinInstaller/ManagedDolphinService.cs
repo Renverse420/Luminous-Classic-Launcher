@@ -150,10 +150,10 @@ public sealed class ManagedDolphinService(
                 return flatpak.IsFailure ? flatpak : Activate();
             case ManagedDolphinKind.Bundled:
                 return environment.IsMissingDolphinFlatpakExtension(fileSystem)
-                    ? Fail("The Dolphin extension for the Wheel Wizard Flatpak is not installed.")
+                    ? Fail("The Dolphin extension for the Luminous & Classic Launcher Flatpak is not installed.")
                     : Activate();
             default:
-                return Fail("Wheel Wizard cannot install Dolphin on this system.");
+                return Fail("Luminous & Classic Launcher cannot install Dolphin on this system.");
         }
     }
 
@@ -171,7 +171,7 @@ public sealed class ManagedDolphinService(
                     EnsureUserFolder();
                     var location = environment.IsWindows ? executable : ShellQuoting.QuoteUnixArgument(executable);
                     if (!settings.Set(settings.DOLPHIN_LOCATION, location) || !settings.Set(settings.USER_FOLDER_PATH, UserFolderPath))
-                        return Fail("Wheel Wizard could not save the managed Dolphin location.");
+                        return Fail("Luminous & Classic Launcher could not save the managed Dolphin location.");
                     break;
                 }
                 case ManagedDolphinKind.Flatpak:
@@ -180,16 +180,16 @@ public sealed class ManagedDolphinService(
                     if (string.IsNullOrWhiteSpace(userFolder))
                         return Fail("Dolphin was installed, but its user folder could not be found.");
                     if (!settings.Set(settings.DOLPHIN_LOCATION, FlatpakCommand) || !settings.Set(settings.USER_FOLDER_PATH, userFolder))
-                        return Fail("Wheel Wizard could not save the managed Dolphin location.");
+                        return Fail("Luminous & Classic Launcher could not save the managed Dolphin location.");
                     break;
                 }
                 case ManagedDolphinKind.Bundled:
                     EnsureUserFolder();
                     if (!settings.Set(settings.USER_FOLDER_PATH, UserFolderPath))
-                        return Fail("Wheel Wizard could not save the managed Dolphin user folder.");
+                        return Fail("Luminous & Classic Launcher could not save the managed Dolphin user folder.");
                     break;
                 default:
-                    return Fail("Wheel Wizard cannot manage Dolphin on this system.");
+                    return Fail("Luminous & Classic Launcher cannot manage Dolphin on this system.");
             }
 
             settings.Set(settings.DOLPHIN_MANAGED, true);
@@ -260,7 +260,7 @@ public sealed class ManagedDolphinService(
         catch (Exception exception)
         {
             logger.LogError(exception, "Importing Dolphin data failed");
-            return Fail($"Wheel Wizard could not copy your Dolphin data: {exception.Message}");
+            return Fail($"Luminous & Classic Launcher could not copy your Dolphin data: {exception.Message}");
         }
     }
 
@@ -292,7 +292,7 @@ public sealed class ManagedDolphinService(
                 FlatpakAppId,
                 new Progress<int>(percent => progress?.Report(new(t("onboarding.dolphin_updating"), percent)))
             ),
-            _ => Fail("Wheel Wizard does not manage a Dolphin it can update here."),
+            _ => Fail("Luminous & Classic Launcher does not manage a Dolphin it can update here."),
         };
 
     public long GetInstalledSize()
@@ -319,7 +319,7 @@ public sealed class ManagedDolphinService(
             return Fail("Switch to another Dolphin before removing the managed one.");
         // Deleting the folder would take that Dolphin's saves and Miis with it.
         if (IsUsedByConfiguredDolphin())
-            return Fail("Your Dolphin still uses the folder Wheel Wizard installed Dolphin into.");
+            return Fail("Your Dolphin still uses the folder Luminous & Classic Launcher installed Dolphin into.");
         try
         {
             if (fileSystem.Directory.Exists(RootFolderPath))
@@ -328,7 +328,7 @@ public sealed class ManagedDolphinService(
         }
         catch (Exception exception)
         {
-            return Fail($"Wheel Wizard could not remove the managed Dolphin: {exception.Message}");
+            return Fail($"Luminous & Classic Launcher could not remove the managed Dolphin: {exception.Message}");
         }
     }
 
@@ -400,7 +400,7 @@ public sealed class ManagedDolphinService(
         catch (Exception exception)
         {
             logger.LogError(exception, "Installing the managed Dolphin failed");
-            return Fail($"Wheel Wizard could not install Dolphin: {exception.Message}");
+            return Fail($"Luminous & Classic Launcher could not install Dolphin: {exception.Message}");
         }
         finally
         {
@@ -479,7 +479,7 @@ public sealed class ManagedDolphinService(
         }
         catch (IOException)
         {
-            return Fail("Close Dolphin and try again; it is still running from the folder Wheel Wizard needs to update.");
+            return Fail("Close Dolphin and try again; it is still running from the folder Luminous & Classic Launcher needs to update.");
         }
 
         try

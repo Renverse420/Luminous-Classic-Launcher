@@ -39,8 +39,6 @@ public partial class SettingsPage : UserControl, ILockedSidebarPage
         Pages = pages;
         InitializeComponent();
         VersionInfoSidebar.Content = Pages.Create<SettingsVersionInfo>();
-        UpdateTabVisibility();
-        _settingsSignalSubscription = SettingsSignalBus.Subscribe(OnSettingChanged);
 
         DevButton.IsVisible = DevelopmentMode.IsEnabled;
 
@@ -55,33 +53,6 @@ public partial class SettingsPage : UserControl, ILockedSidebarPage
         _settingsSignalSubscription?.Dispose();
         _settingsSignalSubscription = null;
         base.OnUnloaded(e);
-    }
-
-    private void OnSettingChanged(SettingChangedSignal signal)
-    {
-        if (signal.Setting == SettingsService.ENABLE_RECOMP)
-            UpdateTabVisibility();
-    }
-
-    /// <summary>
-    /// In recomp mode the WiiCompiled tab is the video/data settings surface and Dolphin's Video tab
-    /// is hidden: those settings only affect Dolphin and would silently do nothing for the recomp.
-    /// </summary>
-    private void UpdateTabVisibility()
-    {
-        var recompMode = SettingsService.IsRecompModeActive();
-        RecompSettingsTab.IsVisible = recompMode;
-        VideoSettingsTab.IsVisible = !recompMode;
-
-        // Never leave the content on a tab that just disappeared.
-        var hiddenSelected =
-            (recompMode && SettingsContent.Content is VideoSettings) || (!recompMode && SettingsContent.Content is RecompSettings);
-        if (!hiddenSelected)
-            return;
-
-        var fallback = Pages.Create<WhWzSettings>();
-        SettingsContent.Content = fallback;
-        SetCheckedSidebarButton(fallback);
     }
 
     private void SettingsNavigation_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)

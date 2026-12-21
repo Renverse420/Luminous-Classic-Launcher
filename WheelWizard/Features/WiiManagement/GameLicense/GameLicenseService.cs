@@ -95,8 +95,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
 {
     private readonly IMiiDbService _miiService;
     private readonly IFileSystem _fileSystem;
-    private readonly IRrBadgeSingletonService _badgeService;
-    private readonly IRrRatingReader _rrratingReader;
+    private readonly IPackRatingReader _ratingReader;
     private readonly ISettingsManager _settingsManager;
     private readonly ISaveRegionService _saveRegions;
     private readonly IDolphinPaths _dolphinPaths;
@@ -113,8 +112,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
     public GameLicenseSingletonService(
         IMiiDbService miiService,
         IFileSystem fileSystem,
-        IRrBadgeSingletonService badgeService,
-        IRrRatingReader rrratingReader,
+        IPackRatingReader ratingReader,
         ISettingsManager settingsManager,
         ISaveRegionService saveRegions,
         IDolphinPaths dolphinPaths,
@@ -132,8 +130,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
     {
         _miiService = miiService;
         _fileSystem = fileSystem;
-        _badgeService = badgeService;
-        _rrratingReader = rrratingReader;
+        _ratingReader = ratingReader;
         _settingsManager = settingsManager;
         _saveRegions = saveRegions;
         _dolphinPaths = dolphinPaths;
@@ -205,8 +202,9 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         {
             try
             {
-                var path = _fileSystem.Path.Combine(_distributionPaths.SaveFolderPath, GameRegion.GetGameId(region), "rksys.dat");
-                if (!_fileSystem.File.Exists(path))
+                var folder = _distributionPaths.GetSaveFolderPath(_distributionPaths.ActivePack, region);
+                var path = folder is null ? null : _fileSystem.Path.Combine(folder, "rksys.dat");
+                if (path is null || !_fileSystem.File.Exists(path))
                     continue;
                 var data = _fileSystem.File.ReadAllBytes(path);
                 if (data.Length != RksysSize || Encoding.ASCII.GetString(data, 0, RksysMagic.Length) != RksysMagic)
@@ -236,8 +234,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         _rksysData = loadSaveDataResult.IsSuccess ? loadSaveDataResult.Value : null;
         if (_rksysData != null && ValidateMagicNumber())
         {
-            var result = ReadRrFriends(RrFriendPath);
-            return ParseUsers(result.IsSuccess ? result.Value : null);
+            return ParseUsers();
         }
 
         // If the file was invalid or not found, create 4 dummy licenses
@@ -265,7 +262,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         return dummyLicense;
     }
 
-    private OperationResult ParseUsers(byte[]? rrFriends)
+    private OperationResult ParseUsers()
     {
         Licenses.Users.Clear();
         if (_rksysData == null)
@@ -281,7 +278,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
                 continue;
             }
 
-            var roster = rrFriends == null ? FriendRoster.FromSave(_rksysData, rkpdOffset) : FriendRoster.FromRrFriend(rrFriends, i);
+            var roster = FriendRoster.FromSave(_rksysData, rkpdOffset);
             var user = ParseLicenseUser(rkpdOffset, roster);
             if (user.IsFailure)
             {
@@ -312,7 +309,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
 
         var statistics = StatisticsSerializer.ParseStatistics(_rksysData, rkpdOffset);
 
-        // Try to read VR/BR from RRRating.pul file
+        // The packs keep VR/BR above 9999 in their own LUMRating.pul (Retro Rewind's file format)
         var vrFromRksys = BigEndianBinary.BufferToUint16(_rksysData, rkpdOffset + 0xB0);
         var brFromRksys = BigEndianBinary.BufferToUint16(_rksysData, rkpdOffset + 0xB2);
         var vr = vrFromRksys;
@@ -320,11 +317,11 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
 
         if (profileId > 0 && !string.IsNullOrEmpty(friendCode))
         {
-            var rrRatingData = TryReadRRratingFile();
-            if (rrRatingData != null)
+            var ratingData = TryReadRatingFile();
+            if (ratingData != null)
             {
                 // Try to find by profile_id first
-                var rating = _rrratingReader.ReadRatingFromFile(rrRatingData, profileId);
+                var rating = _ratingReader.ReadRatingFromFile(ratingData, profileId);
 
                 // Verify friend code matches if rating found
                 if (rating.HasValue)
@@ -353,7 +350,6 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
             Br = br,
             TotalRaceCount = BigEndianBinary.BufferToUint32(_rksysData, rkpdOffset + 0xB4),
             TotalWinCount = BigEndianBinary.BufferToUint32(_rksysData, rkpdOffset + 0xDC),
-            BadgeVariants = _badgeService.GetBadges(friendCode),
             // Region is often found near offset 0x23308 + 0x3802 in RKGD. This code is a partial guess.
             // In practice, region might be read differently depending on your rksys layout.
             RegionId = BigEndianBinary.BufferToUint16(_rksysData, 0x23308 + 0x3802) / 4096,
@@ -364,19 +360,13 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         return user;
     }
 
-    private byte[]? TryReadRRratingFile()
+    private byte[]? TryReadRatingFile()
     {
         try
         {
-            var nandFolder = _gameNand.Current.FolderPath;
-            var rrRatingPath = _fileSystem.Path.GetRrRatingFilePath(nandFolder);
-            if (!_fileSystem.File.Exists(rrRatingPath))
-                rrRatingPath = _fileSystem.Path.GetLegacyRrRatingFilePath(nandFolder);
-
-            if (_fileSystem.File.Exists(rrRatingPath))
-            {
-                return _fileSystem.File.ReadAllBytes(rrRatingPath);
-            }
+            var path = _fileSystem.Path.GetPackRatingFilePath(_gameNand.Current.FolderPath);
+            if (_fileSystem.File.Exists(path))
+                return _fileSystem.File.ReadAllBytes(path);
         }
         catch
         {
@@ -435,7 +425,6 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
                 Losses = BigEndianBinary.BufferToUint16(data, currentOffset + 0x12),
                 CountryCode = data[currentOffset + 0x68],
                 RegionId = data[currentOffset + 0x69],
-                BadgeVariants = _badgeService.GetBadges(friendCode),
                 IsPending = !isRegistered,
                 Mii = mii,
             };
@@ -590,72 +579,18 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         )
             return Fail("This license changed since it was loaded. Please try again.");
 
-        var friendPath = RrFriendPath;
-        var result = ReadRrFriends(friendPath);
-        if (result.IsFailure)
-            return result.Error;
-
-        var original = result.Value;
-        var legacy = FriendRoster.FromSave(data, rkpdOffset);
-        var roster = original == null ? legacy : FriendRoster.FromRrFriend(original.ToArray(), userIndex);
+        var roster = FriendRoster.FromSave(data, rkpdOffset);
         var editResult = edit(roster, licenseProfileId, RepairFriendKeys(roster));
         if (editResult.IsFailure)
             return editResult.Error;
 
-        var updateSave = original == null || roster.CopyChangesToSave(original, legacy);
-        if (updateSave)
-        {
-            FixRksysCrc(data);
-            var saveResult = _fileSystem.WriteAllBytesAtomic(path, data, "Failed to save rksys.dat.");
-            if (saveResult.IsFailure)
-                return saveResult.Error;
-        }
-
-        if (original != null)
-        {
-            var write = _fileSystem.WriteAllBytesAtomic(friendPath, roster.Data, "Failed to save RRFriend.pul.");
-            if (write.IsFailure)
-            {
-                if (updateSave)
-                {
-                    var restore = TryCatch(
-                        () => _fileSystem.File.Replace(path + AtomicFileExtensions.BackupExtension, path, null),
-                        "Failed to restore rksys.dat. The original file is in rksys.dat.bak."
-                    );
-                    if (restore.IsFailure)
-                        return restore.Error;
-                }
-                return write.Error;
-            }
-        }
+        FixRksysCrc(data);
+        var saveResult = _fileSystem.WriteAllBytesAtomic(path, data, "Failed to save rksys.dat.");
+        if (saveResult.IsFailure)
+            return saveResult.Error;
 
         _rksysData = data;
-        return ParseUsers(original == null ? null : roster.Data);
-    }
-
-    private string RrFriendPath => _fileSystem.Path.GetRrFriendFilePath(_gameNand.Current.FolderPath);
-
-    private OperationResult<byte[]?> ReadRrFriends(string path)
-    {
-        try
-        {
-            using var stream = _fileSystem.File.OpenRead(path);
-            if (stream.Length != FriendRoster.FileSize)
-                return Fail("RRFriend.pul has an unexpected size. Your friend list was not changed.");
-
-            var data = new byte[FriendRoster.FileSize];
-            stream.ReadExactly(data);
-            return data;
-        }
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-        {
-            return Ok<byte[]?>(null);
-        }
-        catch (Exception e)
-        {
-            _logger.LogWarning(e, "Could not read RRFriend.pul");
-            return Fail("Failed to load RRFriend.pul.");
-        }
+        return ParseUsers();
     }
 
     // Repair only incomplete friend-key tokens with a matching main entry.
@@ -861,24 +796,27 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
     {
         try
         {
-            if (!_fileSystem.Directory.Exists(_distributionPaths.SaveFolderPath))
+            var pack = _distributionPaths.ActivePack;
+            if (!_fileSystem.Directory.Exists(_distributionPaths.GetRootFolderPath(pack)))
                 return Fail("Save folder not found");
 
             // Dolphin uses the save of the game's region, so follow the game file instead of letting the user pick.
-            var currentRegion = _saveRegions.ResolveActiveRegion(_distributionPaths.SaveFolderPath);
+            var currentRegion = _saveRegions.ResolveActiveRegion(region => _distributionPaths.GetSaveFolderPath(pack, region));
             if (currentRegion == MarioKartWiiEnums.Regions.None)
                 return Fail("No valid regions found");
 
-            var previousRegion = _settingsManager.Get<MarioKartWiiEnums.Regions>(_settingsManager.RR_REGION);
+            var previousRegion = _settingsManager.Get<MarioKartWiiEnums.Regions>(_settingsManager.GAME_REGION);
             if (currentRegion != previousRegion)
             {
-                _settingsManager.Set(_settingsManager.RR_REGION, currentRegion);
+                _settingsManager.Set(_settingsManager.GAME_REGION, currentRegion);
                 // The focused slot belonged to the other region's save.
                 if (previousRegion != MarioKartWiiEnums.Regions.None)
                     _settingsManager.Set(_settingsManager.FOCUSED_USER, 0);
             }
 
-            var saveFileFolder = _fileSystem.Path.Combine(_distributionPaths.SaveFolderPath, GameRegion.GetGameId(currentRegion));
+            var saveFileFolder = _distributionPaths.GetSaveFolderPath(pack, currentRegion);
+            if (saveFileFolder is null || !_fileSystem.Directory.Exists(saveFileFolder))
+                return Fail("rksys.dat not found");
             var saveFile = _fileSystem.Directory.GetFiles(saveFileFolder, "rksys.dat", SearchOption.TopDirectoryOnly);
             if (saveFile.Length == 0)
                 return Fail("rksys.dat not found");
@@ -993,8 +931,8 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
 
     private string RksysFilePath()
     {
-        var currentRegion = _settingsManager.Get<MarioKartWiiEnums.Regions>(_settingsManager.RR_REGION);
-        var saveFolder = _fileSystem.Path.Combine(_distributionPaths.SaveFolderPath, GameRegion.GetGameId(currentRegion));
+        var currentRegion = _settingsManager.Get<MarioKartWiiEnums.Regions>(_settingsManager.GAME_REGION);
+        var saveFolder = _distributionPaths.GetSaveFolderPath(_distributionPaths.ActivePack, currentRegion) ?? string.Empty;
         return _fileSystem.Path.Combine(saveFolder, "rksys.dat");
     }
 

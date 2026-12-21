@@ -63,12 +63,10 @@ public sealed class SettingsSignalOwnershipTests
         new(
             Substitute.For<IWhWzSettingManager>(),
             Substitute.For<IDolphinSettingManager>(),
-            Substitute.For<IRecompSettingManager>(),
             new MockFileSystem(),
             bus,
             new DolphinPathResolver(new MockFileSystem(), new RuntimeEnvironment()),
             SettingsTestUtils.CreateApplicationDataLocation(),
-            SettingsTestUtils.CreateRecompPaths(),
             new RuntimeEnvironment(),
             Substitute.For<IUnixCommandService>()
         );

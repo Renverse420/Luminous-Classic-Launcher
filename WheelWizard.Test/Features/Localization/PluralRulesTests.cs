@@ -77,7 +77,7 @@ public class PluralRulesTests
             Assert.Equal("0 seconds", TranslationFunctions.tTime(0));
             Assert.Equal("1 minute", TranslationFunctions.tTime(60));
             Assert.Equal("1 minute 2 seconds", TranslationFunctions.tTime(62));
-            foreach (var key in new[] { "players_online", "friends_online", "rooms_online" })
+            foreach (var key in new[] { "players_online", "friends_online" })
             {
                 var translationKey = $"en.hover.{key}";
                 var emptyText = TranslationFunctions.t($"{translationKey}.none");

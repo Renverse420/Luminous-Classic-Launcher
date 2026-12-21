@@ -1,13 +1,9 @@
 using Microsoft.Extensions.Logging;
-using WheelWizard.ApplicationIntegration;
 using WheelWizard.AutoUpdating;
-using WheelWizard.GameBanana.InstallRequests;
+using WheelWizard.CustomDistributions;
 using WheelWizard.Launching;
 using WheelWizard.Models.Enums;
-using WheelWizard.Mods;
-using WheelWizard.RrRooms;
 using WheelWizard.Settings;
-using WheelWizard.Shared.MessageTranslations;
 
 namespace WheelWizard.ApplicationLifecycle;
 
@@ -15,44 +11,32 @@ public interface IApplicationStartup
 {
     Task RunAsync(StartupOptions options, CancellationToken cancellationToken = default);
 
-    /// <summary>Handles a later launch's link, invite or <c>--launch</c> that was handed to this running instance.</summary>
+    /// <summary>Handles a later launch's <c>--launch</c> that was handed to this running instance.</summary>
     Task HandleActivationAsync(StartupOptions options, CancellationToken cancellationToken = default);
 }
 
 public sealed class ApplicationStartup(
-    IModManager mods,
-    IModInstallRequestHandler installRequests,
     IAutoUpdaterSingletonService updates,
-    IRrBadgeSingletonService badges,
     IApplicationLiveUpdates liveUpdates,
     ISettingsManager settings,
+    ICustomDistributionPaths paths,
     ILauncherProvider launchers,
-    IDiscordInviteLauncher discordInvites,
-    ILaunchPrompts prompts,
     ILogger<ApplicationStartup> logger
 ) : IApplicationStartup
 {
     public async Task RunAsync(StartupOptions options, CancellationToken cancellationToken = default)
     {
-        // #todo: pass shutdown cancellation into the startup operations too; cancelling these waits leaves their work running.
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var openedProtocol = await HandleProtocolAsync(options, cancellationToken);
-
-            cancellationToken.ThrowIfCancellationRequested();
             await updates.CheckForUpdatesAsync().WaitAsync(cancellationToken);
-            cancellationToken.ThrowIfCancellationRequested();
-            await badges.LoadBadgesAsync().WaitAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             liveUpdates.Start();
             cancellationToken.ThrowIfCancellationRequested();
 
-            await HandleLaunchRequestAsync(
-                options.LaunchRetroRewind || (!openedProtocol && settings.Get<bool>(settings.LAUNCH_RR_ON_STARTUP)),
-                options.AcceptDiscordInvite,
-                cancellationToken
-            );
+            var pack = options.LaunchPack ?? (settings.Get<bool>(settings.LAUNCH_ON_STARTUP) ? paths.ActivePack : null);
+            if (pack is not null)
+                await LaunchOnStartupAsync(pack, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)
@@ -65,8 +49,8 @@ public sealed class ApplicationStartup(
     {
         try
         {
-            await HandleProtocolAsync(options, cancellationToken);
-            await HandleLaunchRequestAsync(options.LaunchRetroRewind, options.AcceptDiscordInvite, cancellationToken);
+            if (options.LaunchPack is { } pack)
+                await LaunchOnStartupAsync(pack, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)
@@ -75,45 +59,9 @@ public sealed class ApplicationStartup(
         }
     }
 
-    private async Task<bool> HandleProtocolAsync(StartupOptions options, CancellationToken cancellationToken)
+    private async Task LaunchOnStartupAsync(PackDefinition pack, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(options.ProtocolArgument))
-            return false;
-
-        var reload = await mods.ReloadAsync().WaitAsync(cancellationToken);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (reload.IsFailure)
-            logger.LogError(
-                reload.Error.Exception,
-                "Failed to reload mods before opening protocol window: {Message}",
-                reload.Error.Message
-            );
-        await installRequests.HandleAsync(options.ProtocolArgument).WaitAsync(cancellationToken);
-        return true;
-    }
-
-    private async Task HandleLaunchRequestAsync(bool launch, bool acceptDiscordInvite, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (acceptDiscordInvite)
-        {
-            var result = await discordInvites.LaunchAsync().WaitAsync(cancellationToken);
-            if (result.IsFailure && !await ShowPatchWarningAsync(result.Error, cancellationToken))
-                logger.LogWarning(
-                    result.Error.Exception,
-                    "Failed to launch Retro Rewind for a Discord invite: {Message}",
-                    result.Error.Message
-                );
-        }
-        else if (launch)
-        {
-            await LaunchOnStartupAsync(cancellationToken);
-        }
-    }
-
-    private async Task LaunchOnStartupAsync(CancellationToken cancellationToken)
-    {
-        var launcher = launchers.GetActiveLauncher();
+        var launcher = launchers.GetLauncher(pack);
         var status = await launcher.GetCurrentStatus().WaitAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (status is WheelWizardStatus.OutOfDate)
@@ -142,20 +90,12 @@ public sealed class ApplicationStartup(
         }
 
         var result = await launcher.Launch().WaitAsync(cancellationToken);
-        if (result.IsFailure && !await ShowPatchWarningAsync(result.Error, cancellationToken))
-            logger.LogError(result.Error.Exception, "Failed to launch Retro Rewind on startup: {Message}", result.Error.Message);
-    }
-
-    private async Task<bool> ShowPatchWarningAsync(OperationError error, CancellationToken cancellationToken)
-    {
-        if (
-            error.MessageTranslation
-            is not (MessageTranslation.Warning_AwardArchiveInMod or MessageTranslation.Warning_AwardArchiveInPatches)
-        )
-            return false;
-
-        cancellationToken.ThrowIfCancellationRequested();
-        await prompts.ShowLaunchWarningAsync(error).WaitAsync(cancellationToken);
-        return true;
+        if (result.IsFailure)
+            logger.LogError(
+                result.Error.Exception,
+                "Failed to launch {Game} on startup: {Message}",
+                launcher.GameTitle,
+                result.Error.Message
+            );
     }
 }

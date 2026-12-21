@@ -64,7 +64,7 @@ public sealed class DesktopStartup(
         if (cancellationToken.IsCancellationRequested)
             return;
 
-        logger.LogInformation("Another launch of Wheel Wizard was handed to this instance");
+        logger.LogInformation("Another launch of Luminous & Classic Launcher was handed to this instance");
         if (desktop.MainWindow is { } window)
         {
             if (window.WindowState == WindowState.Minimized)

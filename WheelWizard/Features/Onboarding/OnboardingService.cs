@@ -6,8 +6,6 @@ using WheelWizard.Dolphin.Discovery;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.DolphinInstaller;
 using WheelWizard.Models.Enums;
-using WheelWizard.Recomp;
-using WheelWizard.Recomp.Domain;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
 using WheelWizard.Shared.IO;
@@ -27,23 +25,14 @@ public sealed record DetectedDolphinData(string UserFolderPath, string WiiFolder
 
 public sealed record GameFileCheck(bool IsValid, string Message);
 
-/// <summary>The settings picking a Dolphin or a WiiCompiled NAND writes, as they were before the pick.</summary>
-public sealed record FrontendSettingsSnapshot(
-    string DolphinLocation,
-    string UserFolderPath,
-    bool DolphinManaged,
-    bool RecompSharesDolphinData,
-    bool RecompCopiesDolphinNand
-)
+/// <summary>The settings picking a Dolphin writes, as they were before the pick.</summary>
+public sealed record FrontendSettingsSnapshot(string DolphinLocation, string UserFolderPath, bool DolphinManaged)
 {
     /// <summary>A Dolphin location that was configured but not usable when captured (an unplugged drive).</summary>
     public string? UnavailableDolphinLocation { get; init; }
 
     /// <summary>A user folder that was configured but not usable when captured (an unplugged drive).</summary>
     public string? UnavailableUserFolderPath { get; init; }
-
-    /// <summary>Whether WiiCompiled's data choice had been made, so backing out of the NAND step asks it again.</summary>
-    public bool RecompNandChoiceMade { get; init; }
 }
 
 public interface IOnboardingService
@@ -63,7 +52,6 @@ public interface IOnboardingService
     /// </summary>
     void MarkStarted();
 
-    bool IsWiiCompiledAvailable { get; }
     ManagedDolphinKind ManagedDolphinKind { get; }
 
     /// <summary>A usable Dolphin that needs no choice at all (the Flatpak's bundled extension).</summary>
@@ -84,27 +72,13 @@ public interface IOnboardingService
     GameFileCheck CheckGameFile(string path);
     OperationResult SetGameFile(string path);
 
-    /// <summary>Whether the WiiCompiled path has Dolphin data it can offer to share or copy.</summary>
-    bool HasDolphinNandToOffer { get; }
-
-    Task<OperationResult> ApplyNandChoiceAsync(RecompNandChoice choice);
-
-    /// <summary>
-    /// Without Dolphin data to offer: a WiiCompiled whose data choice was made before keeps it, anything else starts
-    /// with its own data.
-    /// </summary>
-    Task<OperationResult> ApplyDefaultNandChoiceAsync();
-
     /// <summary>Remembers the settings a frontend path writes, so backing out to the frontend choice can undo that path.</summary>
     FrontendSettingsSnapshot CaptureFrontendSettings();
 
     void RestoreFrontendSettings(FrontendSettingsSnapshot snapshot);
 
-    /// <summary>Finishes the Dolphin path; Retro Rewind may still be downloading.</summary>
+    /// <summary>Finishes the onboarding; the chosen pack is installed from Home.</summary>
     OperationResult FinishDolphin();
-
-    /// <summary>Installs WiiCompiled once Retro Rewind is in place, then finishes the onboarding.</summary>
-    Task<OperationResult> FinishWiiCompiledAsync(IProgress<RecompInstallProgress> progress, CancellationToken cancellationToken);
 }
 
 public sealed class OnboardingService(
@@ -118,14 +92,10 @@ public sealed class OnboardingService(
     IManagedDolphinService managedDolphin,
     IMiiRepositoryService miiRepository,
     IGameLicenseSingletonService licenses,
-    ICustomDistributionPaths distributionPaths,
     IServiceProvider services,
     ILogger<OnboardingService> logger
 ) : IOnboardingService
 {
-    private IRecompInstallService? RecompInstall => services.GetService<IRecompInstallService>();
-    private IRecompDolphinDataService? RecompData => services.GetService<IRecompDolphinDataService>();
-
     // A settings file that could not be read says nothing about the user, and nothing could be saved over it anyway.
     public bool IsRequired =>
         !settings.SettingsFileUnreadable
@@ -161,15 +131,7 @@ public sealed class OnboardingService(
         (settings.Get(setting) is { } value && !string.IsNullOrWhiteSpace(value) && value != setting.DefaultValue)
         || setting.HasUnavailableValue;
 
-    private bool IsSetupUsable()
-    {
-        if (settings.DolphinPathsSetupCorrectly())
-            return true;
-        return RecompInstall?.IsInstalled == true && settings.GAME_LOCATION.IsValid();
-    }
-
-    public bool IsWiiCompiledAvailable =>
-        RecompPlatform.IsSupported && RecompInstall is not null && !environment.IsMissingRecompFlatpakExtension(fileSystem);
+    private bool IsSetupUsable() => settings.DolphinPathsSetupCorrectly();
 
     public ManagedDolphinKind ManagedDolphinKind => managedDolphin.Kind;
     public bool HasBundledDolphin => managedDolphin.Kind == ManagedDolphinKind.Bundled && !IsMissingBundledDolphin;
@@ -302,32 +264,11 @@ public sealed class OnboardingService(
         : settings.Set(settings.GAME_LOCATION, path) ? Ok()
         : Fail(t("message_error.invalid_game_file.unreadable"));
 
-    public bool HasDolphinNandToOffer =>
-        RecompInstall?.IsInstalled == false && RecompData is { HasNandChoice: false, SourceNandFolderPath: not null };
-
-    // A backend that is already installed means the choice was made earlier (onboarding resumed after a restart).
-    public Task<OperationResult> ApplyNandChoiceAsync(RecompNandChoice choice) =>
-        RecompData is { } data && RecompInstall?.IsInstalled != true ? Task.Run(() => data.ApplyNandChoice(choice)) : Task.FromResult(Ok());
-
-    public Task<OperationResult> ApplyDefaultNandChoiceAsync() =>
-        RecompData is { } data
-            ? Task.Run(
-                () => RecompInstall?.IsInstalled == true || data.HasNandChoice ? Ok() : data.ApplyNandChoice(RecompNandChoice.Private)
-            )
-            : Task.FromResult(Ok());
-
     public FrontendSettingsSnapshot CaptureFrontendSettings() =>
-        new(
-            settings.Get(settings.DOLPHIN_LOCATION),
-            settings.Get(settings.USER_FOLDER_PATH),
-            settings.Get(settings.DOLPHIN_MANAGED),
-            settings.Get(settings.RECOMP_USE_DOLPHIN_DATA),
-            settings.Get(settings.RECOMP_COPY_DOLPHIN_NAND)
-        )
+        new(settings.Get(settings.DOLPHIN_LOCATION), settings.Get(settings.USER_FOLDER_PATH), settings.Get(settings.DOLPHIN_MANAGED))
         {
             UnavailableDolphinLocation = settings.DOLPHIN_LOCATION.HasUnavailableValue ? settings.DOLPHIN_LOCATION.UnavailableValue : null,
             UnavailableUserFolderPath = settings.USER_FOLDER_PATH.HasUnavailableValue ? settings.USER_FOLDER_PATH.UnavailableValue : null,
-            RecompNandChoiceMade = settings.Get(settings.RECOMP_NAND_CHOICE_MADE),
         };
 
     public void RestoreFrontendSettings(FrontendSettingsSnapshot snapshot)
@@ -336,9 +277,6 @@ public sealed class OnboardingService(
         Restore(settings.DOLPHIN_LOCATION, snapshot.DolphinLocation, snapshot.UnavailableDolphinLocation);
         Restore(settings.USER_FOLDER_PATH, snapshot.UserFolderPath, snapshot.UnavailableUserFolderPath);
         Restore(settings.DOLPHIN_MANAGED, snapshot.DolphinManaged);
-        Restore(settings.RECOMP_USE_DOLPHIN_DATA, snapshot.RecompSharesDolphinData);
-        Restore(settings.RECOMP_COPY_DOLPHIN_NAND, snapshot.RecompCopiesDolphinNand);
-        Restore(settings.RECOMP_NAND_CHOICE_MADE, snapshot.RecompNandChoiceMade);
     }
 
     private void Restore<T>(Setting<T> setting, T value, T? unavailable = default)
@@ -359,38 +297,6 @@ public sealed class OnboardingService(
 
     public OperationResult FinishDolphin()
     {
-        settings.Set(settings.ENABLE_RECOMP, false);
-        CreateMiiDatabase();
-        return Complete();
-    }
-
-    public async Task<OperationResult> FinishWiiCompiledAsync(
-        IProgress<RecompInstallProgress> progress,
-        CancellationToken cancellationToken
-    )
-    {
-        if (RecompInstall is not { } install || RecompData is not { } data)
-            return Fail("WiiCompiled is not available on this system.");
-
-        settings.Set(settings.ENABLE_RECOMP, true);
-        if (!fileSystem.Directory.Exists(distributionPaths.RetroRewindFolderPath))
-            return Fail(t("onboarding.rr_missing"));
-
-        var presentation = services.GetService<IRecompPresentation>();
-        var result = await install.InstallAsync(
-            progress,
-            presentation is null ? null : presentation.ConfirmOfflineInstallAsync,
-            cancellationToken
-        );
-        if (result.IsFailure)
-            return result;
-
-        var paths = await Task.Run(data.ApplyPathsToRecompConfig, cancellationToken);
-        if (paths.IsFailure)
-            return paths;
-
-        // Backing out of the install must not finish the onboarding behind the user's back.
-        cancellationToken.ThrowIfCancellationRequested();
         CreateMiiDatabase();
         return Complete();
     }

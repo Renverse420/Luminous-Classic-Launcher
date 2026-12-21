@@ -6,7 +6,6 @@ using WheelWizard.Models.RRInfo;
 using WheelWizard.RrRooms;
 using WheelWizard.Shared.Polling;
 using WheelWizard.Views.Shell.Navigation;
-using WheelWizard.WheelWizardData;
 
 namespace WheelWizard.RrRooms.Views;
 
@@ -15,6 +14,15 @@ public partial class RoomsPage : UserControl, INotifyPropertyChanged, IPollingLi
     private INavigationService Navigation { get; }
 
     private LiveRoomsService LiveRooms { get; }
+
+    private DirectRoomsService DirectRoomsService { get; }
+
+    /// <summary>"packs" (Luminous and Classic on Retro WFC), "all" (every Retro WFC room) or "direct" (Direct Connection).</summary>
+    private string _source = "packs";
+
+    public ObservableCollection<DirectRoom> DirectRooms { get; } = [];
+
+    public ObservableCollection<DirectSearching> DirectSearching { get; } = [];
 
     private string? _searchQuery;
 
@@ -42,35 +50,88 @@ public partial class RoomsPage : UserControl, INotifyPropertyChanged, IPollingLi
         }
     }
 
-    public RoomsPage(INavigationService navigation, LiveRoomsService liveRooms)
+    public RoomsPage(INavigationService navigation, LiveRoomsService liveRooms, DirectRoomsService directRooms)
     {
         Navigation = navigation;
         LiveRooms = liveRooms;
+        DirectRoomsService = directRooms;
         InitializeComponent();
         DataContext = this;
         LiveRooms.Subscribe(this);
+        DirectRoomsService.Subscribe(this);
+        RoomSourceTabs.SelectedIndex = 0;
 
         OnUpdate(LiveRooms);
+        OnUpdate(DirectRoomsService);
         Unloaded += RoomsPage_Unloaded;
     }
 
     public void OnUpdate(ObservablePollingService sender)
     {
+        if (sender is DirectRoomsService direct)
+        {
+            ShowDirectRooms(direct);
+            return;
+        }
+
         if (sender is not LiveRoomsService liveRooms)
             return;
 
         Rooms.Clear();
-        var count = liveRooms.RoomCount;
+        var shown = liveRooms.CurrentRooms.Where(room => _source == "all" || room.IsLuminousOrClassic).ToList();
+        foreach (var room in shown)
+            Rooms.Add(room);
+        RoomsListItemCount.Text = shown.Count.ToString();
+        UpdateVisibility();
+    }
+
+    private void ShowDirectRooms(DirectRoomsService direct)
+    {
+        DirectRooms.Clear();
+        foreach (var room in direct.Current.Rooms)
+            DirectRooms.Add(room);
+        DirectSearching.Clear();
+        foreach (var entry in direct.Current.Searching)
+            DirectSearching.Add(entry);
+        DirectRoomsCount.Text = direct.Current.Rooms.Count.ToString();
+        DirectSearchingCount.Text = direct.Current.Searching.Sum(entry => entry.Count).ToString();
+        DirectStatusText.Text = direct.IsReachable
+            ? "Worldwide rooms on Direct Connection, from the packs' room server. Friend rooms are private and not listed."
+            : "The room server's list can't be reached right now.";
+    }
+
+    private void UpdateVisibility()
+    {
+        if (_source == "direct")
+        {
+            DirectRoomsContainer.IsVisible = true;
+            EmptyRoomsView.IsVisible = false;
+            RoomsListViewContainer.IsVisible = false;
+            PlayerListViewContainer.IsVisible = false;
+            PlayerSearchField.IsVisible = false;
+            return;
+        }
+
+        DirectRoomsContainer.IsVisible = false;
+        PlayerSearchField.IsVisible = true;
+        var count = Rooms.Count;
         EmptyRoomsView.IsVisible = count == 0;
         RoomsListViewContainer.IsVisible = count != 0;
-        if (count == 0)
+        if (count != 0)
+            PerformSearch(_searchQuery);
+        else
+            PlayerListViewContainer.IsVisible = false;
+    }
+
+    private void RoomSourceTabs_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (RoomSourceTabs?.SelectedItem is not Control { Tag: string source } || LiveRooms is null)
             return;
-
-        foreach (var room in liveRooms.CurrentRooms)
-            Rooms.Add(room);
-
-        RoomsListItemCount.Text = liveRooms.CurrentRooms.Count.ToString();
-        PerformSearch(_searchQuery);
+        _source = source;
+        OnUpdate(LiveRooms);
+        if (_source == "direct")
+            ShowDirectRooms(DirectRoomsService);
+        UpdateVisibility();
     }
 
     private void PerformSearch(string? query)
@@ -102,6 +163,7 @@ public partial class RoomsPage : UserControl, INotifyPropertyChanged, IPollingLi
     private void RoomsPage_Unloaded(object? sender, RoutedEventArgs e)
     {
         LiveRooms.Unsubscribe(this);
+        DirectRoomsService.Unsubscribe(this);
     }
 
     private void PlayerSearchField_OnTextChanged(object? sender, TextChangedEventArgs e)

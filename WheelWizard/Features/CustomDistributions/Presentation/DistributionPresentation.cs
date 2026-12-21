@@ -18,7 +18,7 @@ public static class DistributionPresentation
     public static Task<OperationResult> ReinstallAsync(this IDistribution distribution, ProgressWindow window) =>
         RunAsync(window, distribution.ReinstallAsync);
 
-    private static async Task<OperationResult> RunAsync(ProgressWindow window, Func<DistributionOperation, Task<OperationResult>> action)
+    public static async Task<OperationResult> RunAsync(ProgressWindow window, Func<DistributionOperation, Task<OperationResult>> action)
     {
         using var cancellation = new CancellationTokenSource();
         var active = true;

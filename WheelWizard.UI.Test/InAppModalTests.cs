@@ -8,8 +8,6 @@ using Avalonia.VisualTree;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Testably.Abstractions.Testing;
-using WheelWizard.CrashReporting;
-using WheelWizard.CrashReporting.Presentation;
 using WheelWizard.CustomDistributions;
 using WheelWizard.CustomDistributions.Presentation;
 using WheelWizard.Settings;
@@ -29,192 +27,6 @@ namespace WheelWizard.UI.Test;
 
 public class InAppModalTests
 {
-    [AvaloniaTheory]
-    [InlineData(CrashReportSource.WiiCompiled, PatchStatus.Present, true)]
-    [InlineData(CrashReportSource.Dolphin, PatchStatus.Indexed, true)]
-    [InlineData(CrashReportSource.WiiCompiled, PatchStatus.Unknown, false)]
-    [InlineData(CrashReportSource.WiiCompiled, PatchStatus.None, false)]
-    [InlineData(CrashReportSource.Dolphin, PatchStatus.Disabled, false)]
-    [InlineData(CrashReportSource.Setup, PatchStatus.Present, false)]
-    public async Task CrashUpload_ConfirmsOnlyGameCrashesWithDetectedPatches(CrashReportSource source, PatchStatus patches, bool confirm)
-    {
-        using var owner = new ModalTestWindow();
-        owner.Resources[WindowAppearance.ControlAnimationDurationResourceKey] = TimeSpan.Zero;
-        owner.Show();
-        var uploader = Substitute.For<ICrashReportUploader>();
-        var report = new CrashReport(source, "test", "Test crash", null, null, [], patches);
-        uploader.UploadAsync(report).Returns(OperationResult.Ok("RR-XXXXX-XXXXX"));
-        var dialog = CreateReportDialog(uploader, AcceptedPrivacy());
-        if (source == CrashReportSource.Setup)
-            dialog.ShowSetupError(OperationError.Fail("Setup failed"), report);
-        else
-            _ = dialog.ShowCrashAsync(report);
-        Layout(owner);
-        var box = Assert.IsType<MessageBoxWindow>(owner.Modals.TopModal);
-        var upload = Assert.IsType<ActionButton>(box.FindControl<StackPanel>("ButtonRow")!.Children[1]);
-        void Click(Button button)
-        {
-            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
-            Layout(owner);
-        }
-
-        Click(upload);
-        if (confirm)
-        {
-            var prompt = Assert.IsType<YesNoWindow>(owner.Modals.TopModal);
-            Assert.Contains("patch", prompt.FindControl<SelectableTextBlock>("ExtraTextBlock")!.Text);
-            Click(prompt.FindControl<ActionButton>("NoButton")!);
-            Assert.Same(box, owner.Modals.TopModal);
-            Assert.False(upload.IsLoading);
-            Click(upload);
-            Dismiss(owner, "escape");
-            Layout(owner);
-            Assert.Same(box, owner.Modals.TopModal);
-            await uploader.DidNotReceive().UploadAsync(Arg.Any<CrashReport>());
-            Click(upload);
-            Click(Assert.IsType<YesNoWindow>(owner.Modals.TopModal).FindControl<ActionButton>("YesButton")!);
-        }
-
-        await uploader.Received(1).UploadAsync(report);
-        Assert.Same(box, owner.Modals.TopModal);
-    }
-
-    [AvaloniaTheory]
-    [InlineData("setup_failed", true)]
-    [InlineData("onboarding_wiicompiled", true)]
-    [InlineData("onboarding_dolphin", false)]
-    [InlineData("onboarding_retro_rewind", false)]
-    public void SetupError_OffersAnIssueOnlyForWiiCompiled(string reason, bool offersIssue)
-    {
-        using var owner = new ModalTestWindow();
-        owner.Resources[WindowAppearance.ControlAnimationDurationResourceKey] = TimeSpan.Zero;
-        owner.Show();
-        var report = new CrashReport(CrashReportSource.Setup, reason, "Setup failed", null, null, []);
-
-        CreateReportDialog(Substitute.For<ICrashReportUploader>(), AcceptedPrivacy())
-            .ShowSetupError(OperationError.Fail("Setup failed"), report);
-        Layout(owner);
-
-        var box = Assert.IsType<MessageBoxWindow>(owner.Modals.TopModal);
-        var buttons = box.FindControl<StackPanel>("ButtonRow")!.Children.OfType<ActionButton>().Select(button => button.Text);
-        Assert.Equal(offersIssue, buttons.Contains("Create issue"));
-    }
-
-    [AvaloniaFact]
-    public async Task CrashUpload_NeedsThePrivacyNoticeAcceptedOnce()
-    {
-        using var owner = new ModalTestWindow();
-        owner.Resources[WindowAppearance.ControlAnimationDurationResourceKey] = TimeSpan.Zero;
-        owner.Show();
-        var uploader = Substitute.For<ICrashReportUploader>();
-        var report = new CrashReport(CrashReportSource.WiiCompiled, "test", "Test crash", null, null, []);
-        uploader.UploadAsync(report).Returns(OperationResult.Ok("RR-XXXXX-XXXXX"));
-        var settings = Substitute.For<ISettingsManager>();
-        // Accepting the first notice is not enough once it changed.
-        settings.Get<int>(Arg.Any<Setting<int>>()).Returns(1);
-        _ = CreateReportDialog(uploader, settings).ShowCrashAsync(report);
-        Layout(owner);
-        var box = Assert.IsType<MessageBoxWindow>(owner.Modals.TopModal);
-        var upload = Assert.IsType<ActionButton>(box.FindControl<StackPanel>("ButtonRow")!.Children[1]);
-
-        Click(owner, upload);
-        var notice = Assert.IsType<YesNoWindow>(owner.Modals.TopModal);
-        Assert.Contains("train AI", notice.FindControl<SelectableTextBlock>("ExtraTextBlock")!.Text);
-        Assert.Contains("rr.wheelwizard@gmail.com", notice.FindControl<SelectableTextBlock>("ExtraTextBlock")!.Text);
-        Assert.True(notice.FindControl<ActionButton>("LinkButton")!.IsVisible);
-        Click(owner, notice.FindControl<ActionButton>("NoButton")!);
-        await uploader.DidNotReceive().UploadAsync(Arg.Any<CrashReport>());
-        settings.DidNotReceive().Set(Arg.Any<Setting<int>>(), Arg.Any<int>(), Arg.Any<bool>());
-
-        Click(owner, upload);
-        Click(owner, Assert.IsType<YesNoWindow>(owner.Modals.TopModal).FindControl<ActionButton>("YesButton")!);
-        settings.Received(1).Set(Arg.Any<Setting<int>>(), CrashReportDialog.PrivacyNoticeVersion, Arg.Any<bool>());
-        await uploader.Received(1).UploadAsync(report);
-        Assert.Contains("0123456789abcdef0123456789abcdef", box.FindControl<SelectableTextBlock>("MessageFooterBlock")!.Text);
-    }
-
-    [AvaloniaFact]
-    public async Task ProblemReport_DeclinedPrivacyNotice_OpensNothing()
-    {
-        using var owner = new ModalTestWindow();
-        owner.Resources[WindowAppearance.ControlAnimationDurationResourceKey] = TimeSpan.Zero;
-        owner.Show();
-        var shown = CreateReportDialog(Substitute.For<ICrashReportUploader>(), Substitute.For<ISettingsManager>()).ShowProblemReportAsync();
-        Layout(owner);
-
-        Click(owner, Assert.IsType<YesNoWindow>(owner.Modals.TopModal).FindControl<ActionButton>("NoButton")!);
-
-        await shown.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.False(owner.Modals.HasModals);
-    }
-
-    [AvaloniaFact]
-    public async Task ProblemReport_SendsTheTextAndThanksTheUser()
-    {
-        using var owner = new ModalTestWindow();
-        owner.Resources[WindowAppearance.ControlAnimationDurationResourceKey] = TimeSpan.Zero;
-        owner.Show();
-        var collector = Substitute.For<ICrashReportCollector>();
-        var report = new CrashReport(CrashReportSource.Problem, "vr_br", "vr_br", "VR is wrong", null, []);
-        collector.CollectProblem(ProblemCategory.VrBr, "VR is wrong", Arg.Any<string?>()).Returns(report);
-        var uploader = Substitute.For<ICrashReportUploader>();
-        uploader
-            .UploadAsync(report)
-            .Returns((OperationResult<string>)OperationError.Fail("The upload did not go through."), OperationResult.Ok("RR-ABCDE-12345"));
-        var shown = CreateReportDialog(uploader, AcceptedPrivacy(), collector).ShowProblemReportAsync();
-        Layout(owner);
-        Assert.False(shown.IsFaulted, shown.Exception?.ToString());
-        var form = Assert.IsType<ProblemReportWindow>(owner.Modals.TopModal);
-        var send = form.FindControl<ActionButton>("SendButton")!;
-        Assert.False(send.IsEnabled);
-
-        form.SetCategory(ProblemCategory.VrBr);
-        form.FindControl<InputField>("DescriptionField")!.Text = "VR is wrong";
-        Layout(owner);
-        Click(owner, send);
-        await WaitFor(owner, () => form.FindControl<TextBlock>("ErrorText")!.IsVisible);
-        Assert.Same(form, owner.Modals.TopModal);
-        Assert.Equal("VR is wrong", form.FindControl<InputField>("DescriptionField")!.Text);
-
-        Click(owner, send);
-        await WaitFor(owner, () => owner.Modals.TopModal is MessageBoxWindow);
-        var thanks = (MessageBoxWindow)owner.Modals.TopModal!;
-        Assert.Contains("RR-ABCDE-12345", thanks.FindControl<SelectableTextBlock>("MessageFooterBlock")!.Text);
-        Assert.Contains("0123456789abcdef0123456789abcdef", thanks.FindControl<SelectableTextBlock>("MessageFooterBlock")!.Text);
-        Click(owner, thanks.FindControl<ActionButton>("CancelButton")!);
-        await shown.WaitAsync(TimeSpan.FromSeconds(2));
-        await uploader.Received(2).UploadAsync(report);
-    }
-
-    private static CrashReportDialog CreateReportDialog(
-        ICrashReportUploader uploader,
-        ISettingsManager settings,
-        ICrashReportCollector? collector = null
-    ) =>
-        new(
-            uploader,
-            collector ?? Substitute.For<ICrashReportCollector>(),
-            InstallIdOf("0123456789abcdef0123456789abcdef"),
-            settings,
-            Substitute.For<IFilePickerService>(),
-            new MockFileSystem(),
-            NullLogger<CrashReportDialog>.Instance
-        );
-
-    private static ICrashReportEnvironment InstallIdOf(string id)
-    {
-        var environment = Substitute.For<ICrashReportEnvironment>();
-        environment.InstallId().Returns(id);
-        return environment;
-    }
-
-    private static ISettingsManager AcceptedPrivacy()
-    {
-        var settings = Substitute.For<ISettingsManager>();
-        settings.Get<int>(Arg.Any<Setting<int>>()).Returns(CrashReportDialog.PrivacyNoticeVersion);
-        return settings;
-    }
-
     private static void Click(Window owner, Button button)
     {
         button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
@@ -420,7 +232,7 @@ public class InAppModalTests
     {
         using var owner = new ModalTestWindow { Height = 420 };
         owner.Show();
-        var modal = new ProgressWindow("Retro Rewind");
+        var modal = new ProgressWindow("Luminous Redux");
         var distribution = Substitute.For<IDistribution>();
         var started = new TaskCompletionSource<DistributionOperation>();
         var finished = new TaskCompletionSource<OperationResult>();
@@ -499,22 +311,6 @@ public class InAppModalTests
         var titlePosition = title.TranslatePoint(default, colored)!.Value;
         var closePosition = close.TranslatePoint(default, colored)!.Value;
         Assert.True(titlePosition.X + title.Bounds.Width <= closePosition.X);
-    }
-
-    [AvaloniaFact]
-    public void SteamOsSetupWarning_LinksToWheelWizardOnFlathub()
-    {
-        using var owner = new ModalTestWindow();
-        owner.Show();
-        MessageTranslationHelper.ShowMessage(MessageTranslation.Warning_RecompSteamOs);
-        Layout(owner);
-
-        var modal = Assert.IsType<MessageBoxWindow>(owner.Modals.TopModal);
-        var link = modal.FindControl<ActionButton>("MessageLink")!;
-        Assert.True(link.IsVisible);
-        Assert.Equal("https://flathub.org/apps/io.github.TeamWheelWizard.WheelWizard", link.Tag);
-        Assert.Contains("Flathub", link.Text);
-        Assert.Contains("SteamOS", modal.FindControl<SelectableTextBlock>("MessageInformationBlock")!.Text);
     }
 
     [AvaloniaFact]

@@ -30,15 +30,13 @@
             <ScrollViewer Grid.Row="0" Margin="8,8,10,12" HorizontalScrollBarVisibility="Disabled">
             <components:SegmentedControl x:Name="SettingPages" Orientation="Vertical" HasBorder="False" Variant="Dark" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Top" SelectionChanged="SettingsNavigation_OnSelectionChanged">
                 <components:SegmentOption HorizontalContentAlignment="Left" Padding="10,12" Tag="WhWzSettings"
-                              Text="Wheel Wizard" />
-                <components:SegmentOption x:Name="RecompSettingsTab" HorizontalContentAlignment="Left" Padding="10,12" Tag="RecompSettings"
-                              Text="WiiCompiled" IsVisible="False" />
+                              Text="Launcher" />
                 <components:SegmentOption x:Name="VideoSettingsTab" HorizontalContentAlignment="Left" Padding="10,12" Tag="VideoSettings"
                               Text="{loc:T category.dolphin}"/>
                 <components:SegmentOption HorizontalContentAlignment="Left" Padding="10,12" Tag="AppearanceSettings"
                               Text="{loc:T category.appearance}" />
                 <components:SegmentOption HorizontalContentAlignment="Left" Padding="10,12" Tag="OtherSettings"
-                              Text="{loc:T category.other}" />
+                              Text="Packs" />
                 <components:SegmentOption HorizontalContentAlignment="Left" Padding="10,12" Tag="AppInfo"
                               Text="{loc:T category.about}" />
             </components:SegmentedControl>

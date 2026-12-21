@@ -1,5 +1,4 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:domain="using:WheelWizard.WheelWizardData.Domain"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:WheelWizard.Localization"
         xmlns:components="using:WheelWizard.Views.Components"
@@ -77,23 +76,6 @@
                         </StackPanel>
 
                         <Grid Grid.Column="3" ColumnDefinitions="*,Auto,Auto,Auto" VerticalAlignment="Center">
-                            <Border Grid.Column="0" Background="Transparent" HorizontalAlignment="Stretch"
-                                    IsVisible="{TemplateBinding HasBadges}" Margin="0,0,6,0"
-                                    CornerRadius="6" Height="40" BorderThickness="1"
-                                    BorderBrush="{StaticResource Neutral600}" VerticalAlignment="Center">
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{TemplateBinding BadgeVariants}" x:Name="PART_BadgeContainer">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3" /></ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="domain:BadgeVariant">
-                                                <communityControls:CommunityBadge Variant="{Binding}" Width="30" Height="30" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Border>
 
                             <components:ActionButton x:Name="PART_JoinRoomButton"
                                                Grid.Column="1"

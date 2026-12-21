@@ -4,7 +4,6 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using WheelWizard.ApplicationLifecycle.Logging;
 using WheelWizard.DolphinInstaller;
-using WheelWizard.Recomp;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.IO;
 using WheelWizard.Views.Dialogs;
@@ -30,7 +29,7 @@ public sealed class ApplicationDataRelocation(
         if (!string.IsNullOrWhiteSpace(currentPath) && fileSystem.Directory.Exists(currentPath) && storage.Current is { } provider)
             suggestedStart = await provider.TryGetFolderFromPathAsync(currentPath);
 
-        var folders = await filePicker.SelectFolderAsync("Select Wheel Wizard data folder", suggestedStart);
+        var folders = await filePicker.SelectFolderAsync("Select Luminous & Classic Launcher data folder", suggestedStart);
         if (folders == null || folders.Count == 0)
             return false;
 
@@ -40,7 +39,7 @@ public sealed class ApplicationDataRelocation(
             await new MessageBoxWindow()
                 .SetMessageType(MessageBoxWindow.MessageType.Error)
                 .SetTitleText(t("message_error.data_folder_move.title"))
-                .SetInfoText("Wheel Wizard couldn't resolve the selected folder. Please choose a different location.")
+                .SetInfoText("Luminous & Classic Launcher couldn't resolve the selected folder. Please choose a different location.")
                 .ShowDialog();
             return false;
         }
@@ -78,7 +77,7 @@ public sealed class ApplicationDataRelocation(
 
         var extraText =
             t("question.move_data.extra", new { path = normalizedTarget })
-            ?? $"Wheel Wizard will move its files to:\n{normalizedTarget}\nThis may take a while depending on the amount of data.";
+            ?? $"Luminous & Classic Launcher will move its files to:\n{normalizedTarget}\nThis may take a while depending on the amount of data.";
 
         var confirmed = await new YesNoWindow()
             .SetMainText(t("question.move_data.title"))
@@ -175,7 +174,7 @@ public sealed class ApplicationDataRelocation(
             var prompt = new YesNoWindow()
                 .SetMainText("Unable to delete old data folder")
                 .SetExtraText(
-                    "The previous Wheel Wizard data folder could not be removed."
+                    "The previous Luminous & Classic Launcher data folder could not be removed."
                         + $"\n\nOld location:\n{moveDetails.SourcePath}\n\n"
                         + $"New location:\n{moveDetails.DestinationPath}\n\n"
                         + "Select Revert to undo the move or Continue to keep using the new folder and leave the old files."
@@ -204,7 +203,7 @@ public sealed class ApplicationDataRelocation(
                     await new MessageBoxWindow()
                         .SetMessageType(MessageBoxWindow.MessageType.Message)
                         .SetTitleText("Data folder move reverted")
-                        .SetInfoText($"Wheel Wizard will continue using:\n{moveDetails.SourcePath}")
+                        .SetInfoText($"Luminous & Classic Launcher will continue using:\n{moveDetails.SourcePath}")
                         .ShowDialog();
                 }
 
@@ -214,7 +213,7 @@ public sealed class ApplicationDataRelocation(
 
         var infoText =
             t("message_success.data_folder_moved.extra", new { path = applicationData.DirectoryPath })
-            ?? $"Wheel Wizard data is now stored in:\n{applicationData.DirectoryPath}";
+            ?? $"Luminous & Classic Launcher data is now stored in:\n{applicationData.DirectoryPath}";
 
         if (!string.IsNullOrWhiteSpace(warningMessage))
             infoText += $"\n\n{warningMessage}";
@@ -228,7 +227,9 @@ public sealed class ApplicationDataRelocation(
 
     private async Task HandleFailedAppdataMoveAsync(DirectoryMoveContentsResult moveDetails, string errorMessage)
     {
-        var infoText = string.IsNullOrWhiteSpace(errorMessage) ? "Failed to move the Wheel Wizard data folder." : errorMessage;
+        var infoText = string.IsNullOrWhiteSpace(errorMessage)
+            ? "Failed to move the Luminous & Classic Launcher data folder."
+            : errorMessage;
 
         await new MessageBoxWindow()
             .SetMessageType(MessageBoxWindow.MessageType.Error)
@@ -241,7 +242,7 @@ public sealed class ApplicationDataRelocation(
             var prompt = new YesNoWindow()
                 .SetMainText("Revert changes?")
                 .SetExtraText(
-                    $"Wheel Wizard left a partial copy in:\n{moveDetails.DestinationPath}\n\n"
+                    $"Luminous & Classic Launcher left a partial copy in:\n{moveDetails.DestinationPath}\n\n"
                         + "Choose Revert to delete it now, or Continue to leave the files in place."
                 )
                 .SetButtonText("Revert", "Continue");
@@ -274,8 +275,5 @@ public sealed class ApplicationDataRelocation(
     private void FollowRelocatedDataFolder()
     {
         managedDolphin.SyncSettings();
-        var result = services.GetService<IRecompDolphinDataService>()?.ApplyPathsToRecompConfig();
-        if (result is { IsFailure: true })
-            Serilog.Log.Warning("Could not update WiiCompiled after moving the data folder: {Message}", result.Error.Message);
     }
 }
