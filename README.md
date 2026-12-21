@@ -7,7 +7,7 @@ A PC launcher for two Mario Kart Wii packs: **Luminous Redux** and **CTGP Classi
 - **Your files stay yours.** Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
 - **Save choice.** Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
 - **Wii and Wii U.** "Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
-- **Native PC version (experimental).** Settings > Packs can build a pack into a Windows program with [WiiCompiled](https://github.com/patchzyy/Wiicompiled) and play it without Dolphin ("Play with: Native PC"). See below.
+- **Native PC version (experimental).** Home's **Dolphin | Native PC** switch (also in Settings > Packs) builds the pack into a Windows program with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See below.
 - **Rooms.** Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and the packs' Direct Connection worldwide rooms from the room server.
 - **Everything else from Wheel Wizard**: Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
 

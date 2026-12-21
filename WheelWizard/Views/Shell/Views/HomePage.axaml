@@ -159,11 +159,18 @@
             <components:SegmentOption Padding="12,7" Tag="classic" Text="CTGP Classic" />
         </components:SegmentedControl>
 
-        <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="240" Margin="0,220">
+        <StackPanel Grid.Row="1" x:Name="CenterColumn" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="240" Margin="0,220">
 
             <TextBlock HorizontalAlignment="Center" Classes="TitleText" x:Name="GameTitle" Text="{Binding GameTitle}" />
             <TextBlock HorizontalAlignment="Center" Classes="TinyText Muted" x:Name="VersionText" Margin="0,4,0,0"
                        Text="{Binding VersionText}" IsVisible="{Binding IsVersionVisible}" />
+            <!-- How Play starts the pack: Dolphin, or its native PC build (WiiCompiled); only shown where that can run -->
+            <components:SegmentedControl x:Name="PlayWithToggle" HorizontalAlignment="Center" Variant="Dark" Margin="0,14,0,0"
+                                         IsEnabled="{Binding CanSwitchPack}" IsVisible="False"
+                                         SelectionChanged="PlayWithToggle_OnSelectionChanged">
+                <components:SegmentOption Padding="12,5" Tag="dolphin" Text="Dolphin" />
+                <components:SegmentOption Padding="12,5" Tag="native" Text="Native PC" />
+            </components:SegmentedControl>
             <components:ActionButton x:Name="PlayButton" IsLoading="{Binding IsLoading}"
                                IsEnabled="{Binding CanExecuteMain}"
                                Tone="{Binding ButtonTone}"
