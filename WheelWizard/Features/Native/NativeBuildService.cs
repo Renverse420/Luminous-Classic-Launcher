@@ -605,10 +605,12 @@ public sealed partial class NativeBuildService(
 
         // 4. Configure and compile with the bundled toolchain and the shipped precompiled libraries
         var build = BuildDir(pack);
-        Directory.CreateDirectory(build);
         var bin = Path.Combine(tk, "llvm-mingw", "bin");
         var deps = Path.Combine(ws, "Dependencies");
         string Fwd(string path) => path.Replace('\\', '/');
+        if (!IsBuiltWith(Path.Combine(build, "CMakeCache.txt"), Fwd(Path.Combine(bin, "x86_64-w64-mingw32-clang++.exe"))))
+            DeleteDirectory(build);
+        Directory.CreateDirectory(build);
         var configure = new List<string>
         {
             "-S",
@@ -939,6 +941,18 @@ public sealed partial class NativeBuildService(
             return;
         File.Copy(source, target, overwrite: true);
     }
+
+    /// <summary>
+    /// Whether a build folder can be used again. CMake fails in one made with a compiler at another place: the launcher's data folder was moved,
+    /// or WiiCompiled has a new version.
+    /// </summary>
+    public static bool IsBuiltWith(string cmakeCache, string compiler) =>
+        !File.Exists(cmakeCache)
+        || File.ReadLines(cmakeCache)
+            .Any(line =>
+                line.StartsWith("CMAKE_CXX_COMPILER:", StringComparison.Ordinal)
+                && line.EndsWith("=" + compiler, StringComparison.OrdinalIgnoreCase)
+            );
 
     private static void WriteIfDifferent(string target, byte[] content)
     {
