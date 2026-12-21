@@ -207,6 +207,30 @@ public class NativeTests
     }
 
     [Fact]
+    public void BuildFolder_IsOnlyUsedAgain_WithTheSameCompiler()
+    {
+        const string compiler = "C:/Launcher/Native/WiiCompiled/v0.9.12/Toolkit/llvm-mingw/bin/x86_64-w64-mingw32-clang++.exe";
+        var cache = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(
+                cache,
+                $"CMAKE_BUILD_TYPE:STRING=Release\nCMAKE_CXX_COMPILER:UNINITIALIZED={compiler}\nCMAKE_AR:FILEPATH=ar\n"
+            );
+            Assert.True(NativeBuildService.IsBuiltWith(cache, compiler));
+            Assert.False(NativeBuildService.IsBuiltWith(cache, compiler.Replace("C:/Launcher", "D:/Games/Launcher"))); // moved
+            Assert.False(NativeBuildService.IsBuiltWith(cache, compiler.Replace("v0.9.12", "v0.9.13")));
+            File.WriteAllText(cache, "");
+            Assert.False(NativeBuildService.IsBuiltWith(cache, compiler)); // cut off while it was written
+        }
+        finally
+        {
+            File.Delete(cache);
+        }
+        Assert.True(NativeBuildService.IsBuiltWith(cache, compiler)); // nothing built yet
+    }
+
+    [Fact]
     public void Miis_ComeFromDolphinsNand_WithoutTouchingIt()
     {
         var root = Directory.CreateTempSubdirectory("native-miis-").FullName;
