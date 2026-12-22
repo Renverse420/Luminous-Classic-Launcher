@@ -15,8 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # GitHub has few arm64 Macs with macOS 15 left.
           - name: Apple silicon
-            os: macos-15
+            os: macos-26
             arch: arm64
             image: LuminousClassicLauncher_macOS_arm64.dmg
           - name: Intel
