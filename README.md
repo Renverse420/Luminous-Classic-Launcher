@@ -7,11 +7,20 @@ A PC launcher for two Mario Kart Wii packs: **Luminous Redux** and **CTGP Classi
 - **Your files stay yours.** Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
 - **Save choice.** Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
 - **Wii and Wii U.** "Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
-- **Native PC version (experimental).** Home's **Dolphin | Native PC** switch (also in Settings > Packs) builds the pack into a Windows program with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See below.
+- **Native PC version (experimental, Windows only).** Home's **Dolphin | Native PC** switch (also in Settings > Packs) builds the pack into a Windows program with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See below.
 - **Rooms.** Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and the packs' Direct Connection worldwide rooms from the room server.
 - **Everything else from Wheel Wizard**: Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
 
-Requirements: Windows 10/11 (Linux builds are made too), Dolphin, and your own Mario Kart Wii disc image (PAL, NTSC-U, NTSC-J or NTSC-K).
+Requirements: Windows 10/11, macOS 12 or newer, or Linux; Dolphin (the launcher can install it); and your own Mario Kart Wii disc image (PAL, NTSC-U, NTSC-J or NTSC-K).
+
+## Installing on a Mac
+
+1. Download the disk image from the [latest release](https://github.com/Renverse420/Luminous-Classic-Launcher/releases/latest): `LuminousClassicLauncher_macOS_arm64.dmg` for Apple silicon (M1 and newer) or `LuminousClassicLauncher_macOS_Intel.dmg` for Intel. Apple menu > About This Mac tells you which chip your Mac has.
+2. Open it and drag the launcher to Applications.
+3. Open the launcher there. The app isn't registered with Apple, which takes a paid developer account, so macOS says it can't check it. Close that message, and don't move the app to the Trash.
+4. Open System Settings > Privacy & Security, scroll down, press **Open Anyway** and enter your password. (macOS 12: System Preferences > Security & Privacy > General.)
+
+That is needed once. Later versions are installed by the launcher itself.
 
 ## Based on Wheel Wizard
 
@@ -19,7 +28,8 @@ This launcher is a modified version of [Wheel Wizard](https://github.com/TeamWhe
 
 - Its distribution and its PC port are taken out; Luminous Redux and CTGP Classic are installed instead (`WheelWizard/Features/CustomDistributions/Packs`, `PackDistribution.cs`, `SdCardInstaller.cs`).
 - Its mod manager, leaderboards, badges, crash-report uploads and its own online services are taken out.
-- It keeps its own data folder (`%APPDATA%\LuminousClassicLauncher`), so it never touches an installed Wheel Wizard.
+- It keeps its own data folder (`%APPDATA%\LuminousClassicLauncher`; on a Mac `~/Library/Application Support/LuminousClassicLauncher`), so it never touches an installed Wheel Wizard.
+- The macOS version has its own app, disk image and self-update (`macos`, `MacUpdatePlatform.cs`).
 
 The C# namespaces are still `WheelWizard.*`, so fixes from upstream stay easy to bring over.
 
@@ -46,7 +56,9 @@ dotnet build WheelWizard.sln
 dotnet test WheelWizard.sln
 ```
 
-For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of releases (GitHub's JSON format) and `LCL_DC_ROOMS_URL` at another Direct Connection room list.
+On a Mac, `macos/build-app.sh arm64 <folder>` (or `x64`) builds the app and its disk image. The CI also starts both there and lets an older version update itself (`.github/workflows/mac.yml`).
+
+For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of pack releases (GitHub's JSON format), `LCL_DC_ROOMS_URL` at another Direct Connection room list, and `LCL_GITHUB_API_URL` at another server for its own updates.
 
 ## License
 

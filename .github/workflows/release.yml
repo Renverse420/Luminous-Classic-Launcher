@@ -6,11 +6,11 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build and Publish Release
+  windows-linux:
+    name: Build for Windows and Linux
     runs-on: ubuntu-latest
 
     steps:
@@ -73,13 +73,49 @@ jobs:
           cp publish/win-x64/WheelWizard.exe artifacts/LuminousClassicLauncher.exe
           cp publish/linux-x64/WheelWizard artifacts/LuminousClassicLauncher_Linux
           cp publish/linux-arm64/WheelWizard artifacts/LuminousClassicLauncher_arm64_Linux
-          chmod +x artifacts/LuminousClassicLauncher_Linux artifacts/LuminousClassicLauncher_arm64_Linux
+
+      - name: Keep the files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-linux
+          path: artifacts
+          if-no-files-found: error
+
+  macos:
+    name: Build for macOS
+    uses: ./.github/workflows/mac.yml
+
+  publish:
+    name: Publish the release
+    needs: [windows-linux, macos]
+    # A Mac that fails doesn't hold up the others: the release then goes out without that disk image, and those players
+    # stay on their version, because the self-update takes the newest release that has a file for them.
+    if: ${{ !cancelled() && needs.windows-linux.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Get the files
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: files
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" artifacts/* \
+          mkdir release
+          cp files/windows-linux/* release/
+          for image in files/macos-arm64/LuminousClassicLauncher_macOS_arm64.dmg files/macos-x64/LuminousClassicLauncher_macOS_Intel.dmg; do
+            if [ -f "$image" ]; then
+              cp "$image" release/
+            else
+              echo "::warning::$(basename "$image") was not built; the release goes out without it."
+            fi
+          done
+          ls -l release
+          gh release create "${GITHUB_REF_NAME}" release/* \
             --repo "${{ github.repository }}" \
             --title "${GITHUB_REF_NAME}" \
             --generate-notes

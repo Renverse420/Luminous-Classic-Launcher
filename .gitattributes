@@ -3,3 +3,5 @@
 
 *.metainfo.xml text eol=lf
 *.desktop text eol=lf
+*.sh text eol=lf
+*.plist text eol=lf

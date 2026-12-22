@@ -34,3 +34,7 @@ jobs:
 
       - name: Run tests
         run: dotnet test --configuration Release --no-build --verbosity normal
+
+  macos-app:
+    name: macOS app
+    uses: ./.github/workflows/mac.yml
