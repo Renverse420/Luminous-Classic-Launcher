@@ -25,7 +25,7 @@ jobs:
             arch: x64
             image: LuminousClassicLauncher_macOS_Intel.dmg
           - name: Apple silicon
-            os: macos-15
+            os: macos-26
             arch: arm64
             image: LuminousClassicLauncher_macOS_arm64.dmg
     runs-on: ${{ matrix.os }}

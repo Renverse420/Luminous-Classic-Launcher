@@ -5,6 +5,7 @@
 //   tour-ui click    <program> <text> mouse|press    with the mouse, or a button through accessibility; #<n> = the n-th radio button
 //   tour-ui fill     <program> <n> <text>            writes into the n-th text field
 //   tour-ui type     <program> <n> <text>            the same with the keyboard
+//   tour-ui key      <key code>                      36 = Return
 //   tour-ui programs                                 every program that shows a window
 import AppKit
 
@@ -81,6 +82,14 @@ let running = NSWorkspace.shared.runningApplications
 
 if arguments.first == "programs" {
     print(running.filter { !windows(of: $0.processIdentifier).isEmpty }.compactMap { $0.localizedName }.joined(separator: ", "))
+    exit(0)
+}
+if arguments.first == "key", let code = arguments.dropFirst().first.flatMap({ CGKeyCode($0) }) {
+    for down in [true, false] {
+        CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down)?.post(tap: .cghidEventTap)
+        usleep(50_000)
+    }
+    print("Pressed key \(code)")
     exit(0)
 }
 if arguments.count < 2 { fail("tour-ui tree|has|click|fill|type <program> ...") }

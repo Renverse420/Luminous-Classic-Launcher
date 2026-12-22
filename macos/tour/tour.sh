@@ -50,7 +50,12 @@ go() {
 is() { # is <what> <command...>
     local what=$1
     shift
-    if "$@"; then echo "ok      $what"; else wrong "$what"; fi
+    if "$@"; then
+        echo "ok      $what"
+    else
+        wrong "$what"
+        return 1
+    fi
 }
 section() { echo "== $* ($SECONDS s)"; }
 

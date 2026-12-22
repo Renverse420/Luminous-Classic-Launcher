@@ -3,7 +3,8 @@ name: CI for Luminous & Classic Launcher
 on:
   push:
     branches:
-      - main # and dev again once the tour is done
+      - main
+      - dev
   pull_request:
 
 jobs:
