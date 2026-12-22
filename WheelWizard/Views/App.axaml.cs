@@ -48,7 +48,6 @@ public class App : Application
             menu.Add(new NativeMenuItemSeparator());
             AddItem("GitHub", window => window.OpenCommunityLink("github"));
             AddItem("Discord", window => window.OpenCommunityLink("discord"));
-            AddItem("Support Luminous & Classic Launcher", window => window.OpenCommunityLink("support"));
             menu.NeedsUpdate += (_, _) =>
             {
                 var enabled =

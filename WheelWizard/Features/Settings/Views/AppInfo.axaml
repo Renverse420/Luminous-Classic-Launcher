@@ -49,7 +49,7 @@
             </Border>
 
             <!-- WIICOMPILED (GPL-3.0), downloaded for the native PC builds -->
-            <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
+            <Border x:Name="NativeBuildsBlock" Classes="AboutBlockStyle" Margin="0,10,0,0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
                           HorizontalAlignment="Left" VerticalAlignment="Center"
