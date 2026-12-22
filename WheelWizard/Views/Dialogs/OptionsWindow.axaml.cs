@@ -9,6 +9,12 @@ namespace WheelWizard.Views.Dialogs;
 
 public partial class OptionsWindow : ModalContent
 {
+    private const double OptionWidth = 220;
+    private const double OptionMargin = 6;
+
+    // What the button's icon and padding leave
+    private const double LabelWidth = OptionWidth - 52;
+
     public string? Result { get; private set; } = null;
     private TaskCompletionSource<string?>? _tcs;
 
@@ -30,11 +36,16 @@ public partial class OptionsWindow : ModalContent
         var button = new ActionButton()
         {
             Tone = ActionButtonTone.Secondary,
-            Width = 150,
+            Width = OptionWidth,
             MinHeight = 48,
-            Margin = new Thickness(6),
+            Margin = new Thickness(OptionMargin),
             IconData = icon,
-            Text = title,
+            Content = new TextBlock
+            {
+                Text = title,
+                TextWrapping = TextWrapping.Wrap,
+                MaxWidth = LabelWidth,
+            },
             IsEnabled = enabled,
         };
         button.Click += (_, _) =>
@@ -64,7 +75,7 @@ public partial class OptionsWindow : ModalContent
             childCount <= 4 ? childCount
             : childCount is 5 or 6 or 9 ? 3
             : 4;
-        OptionList.MaxWidth = Math.Max(1, columns) * 162;
+        OptionList.MaxWidth = Math.Max(1, columns) * (OptionWidth + 2 * OptionMargin);
     }
 
     protected override void BeforeClose()

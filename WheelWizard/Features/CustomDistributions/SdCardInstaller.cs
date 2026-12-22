@@ -7,6 +7,16 @@ namespace WheelWizard.CustomDistributions;
 /// <summary>A drive a pack can be copied to, as the app lists it.</summary>
 public sealed record SdCardDrive(string RootPath, string Label, string Format, long FreeBytes, long TotalBytes)
 {
+    /// <summary>What the player calls it: "WII (E:)" on Windows, elsewhere the card's name.</summary>
+    public string Name
+    {
+        get
+        {
+            var path = RootPath.TrimEnd('/', '\\');
+            return Label.Length > 0 ? $"{Label} ({path})" : path[(path.LastIndexOf('/') + 1)..];
+        }
+    }
+
     /// <summary>The file system by the name players know. macOS says "msdos" and Linux "vfat" for FAT32.</summary>
     public string FormatName =>
         Format.ToLowerInvariant() switch
