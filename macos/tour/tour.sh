@@ -38,6 +38,7 @@ go() {
             return 0
         fi
         [ "$SECONDS" -lt "$end" ] || break
+        answer_macos
         if [ "$click" != - ]; then
             if said=$(look click "$(launcher_id)" "$click" "$method" 2>&1); then sleep 2; fi
             if [ "$method" = mouse ]; then method=events; else method=mouse; fi
@@ -54,7 +55,8 @@ is() { # is <what> <command...>
 }
 section() { echo "== $* ($SECONDS s)"; }
 
-# What differs between a Mac and the rehearsal on Windows: get_app, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin, stop_dolphin, update_as_installed.
+# What differs between a Mac and the rehearsal on Windows: get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
+# stop_dolphin, app_menu, update_as_installed.
 . "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
 
 section "Getting the app"
@@ -101,6 +103,7 @@ first_half() {
         sleep 4
         picture "page-$name"
     done
+    app_menu
     quit_app
 }
 [ -n "${TOUR_SETTINGS:-}" ] || first_half
