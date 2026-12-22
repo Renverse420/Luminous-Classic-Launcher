@@ -270,8 +270,7 @@ public partial class OtherSettings : UserControl
         var options = new OptionsWindow().SetWindowTitle($"Copy {pack.Title} to");
         foreach (var drive in SdCard.FindDrives())
         {
-            var name = $"{drive.RootPath} {drive.Label}".TrimEnd();
-            var label = $"{name} ({drive.FormatName}, {drive.FreeBytes / 1e9:0.#} GB free)";
+            var label = $"{drive.Name}\n{drive.FormatName}, {drive.FreeBytes / 1e9:0.#} GB free";
             var driveRoot = drive.RootPath;
             options.AddOption("FileImport", label, () => cardRoot = driveRoot);
         }

@@ -428,21 +428,25 @@ public class PackTests
 
     [Theory]
     // A Mac calls every drive fixed; its cards are in /Volumes with a file system no Mac disk of its own has.
-    [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "msdos", "FAT32")]
-    [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "exfat", "exFAT")]
-    [InlineData("linux", "/media/player/WII", DriveType.Removable, "vfat", "FAT32")]
-    [InlineData("windows", "E:/", DriveType.Removable, "FAT32", "FAT32")]
-    [InlineData("windows", "E:/", DriveType.Removable, "exFAT", "exFAT")]
-    public void SdCard_IsFoundOnEverySystem(string system, string path, DriveType type, string format, string formatName)
+    [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "msdos", "FAT32", "WII")]
+    [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "exfat", "exFAT", "WII")]
+    [InlineData("linux", "/media/player/WII", DriveType.Removable, "vfat", "FAT32", "WII")]
+    [InlineData("windows", @"E:\", DriveType.Removable, "FAT32", "FAT32", "WII (E:)")]
+    [InlineData("windows", @"E:\", DriveType.Removable, "exFAT", "exFAT", "WII (E:)")]
+    public void SdCard_IsFoundOnEverySystem(string system, string path, DriveType type, string format, string formatName, string name)
     {
         var drive = Assert.Single(FindDrives(system, path, type, format));
 
         Assert.Equal(path, drive.RootPath);
+        Assert.Equal(name, drive.Name);
         Assert.Equal(formatName, drive.FormatName);
         Assert.Equal(formatName == "FAT32", drive.IsFat32);
         // Only Windows knows a label; the others give the path a second time.
         Assert.Equal(system == "windows" ? "WII" : "", drive.Label);
     }
+
+    [Fact]
+    public void SdCard_WithoutALabelHasItsDriveLetterAsName() => Assert.Equal("E:", new SdCardDrive(@"E:\", "", "FAT32", 0, 0).Name);
 
     [Theory]
     [InlineData("macos", "/", DriveType.Fixed, "apfs")]

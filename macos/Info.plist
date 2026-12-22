@@ -44,6 +44,6 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Dolphin can play with others in your network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Dolphin can pass your microphone on to a game.</string>
+	<string>Dolphin asks for this because some games use a microphone. Mario Kart Wii doesn't, so you can say no.</string>
 </dict>
 </plist>

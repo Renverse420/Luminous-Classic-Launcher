@@ -26,16 +26,16 @@ public static class SettingValues
         return scale >= MinWindowScale && scale <= MaxWindowScale;
     }
 
+    // The first one is what Dolphin takes on this system when its settings name none.
     public static readonly Dictionary<string, string> GFXRenderers = new() //Display name, value
     {
 #if WINDOWS
         { "DirectX 11 (Default)", "D3D11" },
         { "DirectX 12", "D3D12" },
+#elif MACOS
+        { "Metal (Default)", "Metal" },
 #endif
         { "Vulkan", "Vulkan" },
-# if MACOS
-        { "Metal", "Metal" },
-#endif
         { "OpenGL", "OGL" },
     };
 
