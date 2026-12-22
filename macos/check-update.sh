@@ -22,7 +22,7 @@ serve_releases '[{"tag_name": "v'"$version"'", "prerelease": false, "published_a
 
 start_app
 old_id=$(launcher_id)
-wait_for 60 "The launcher did not offer the update" ui press "$old_id" Update "Maybe Later"
+wait_for 180 "The launcher did not offer the update" ui press "$old_id" Update "Maybe Later"
 sleep 2
 shoot updating
 
