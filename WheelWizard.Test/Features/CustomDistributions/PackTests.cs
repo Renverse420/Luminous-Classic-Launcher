@@ -1,5 +1,7 @@
+using System.IO.Abstractions;
 using System.IO.Compression;
 using Microsoft.Extensions.Logging.Abstractions;
+using Testably.Abstractions;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
@@ -7,6 +9,9 @@ using WheelWizard.Models.Enums;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
 using WheelWizard.Shared.Downloads;
+using WheelWizard.Shared.Platform;
+using WheelWizard.Shared.Processes;
+using WheelWizard.Test.Shared;
 
 namespace WheelWizard.Test.Features.CustomDistributions;
 
@@ -390,7 +395,7 @@ public class PackTests
         fixture.Write("/card/LumReduxBETA/My Stuff/card.szs", "card");
         fixture.Write("/card/riivolution/save/RetroWFC_NoVR/RMCP/rksys.dat", "console save");
         fixture.Write("/card/LumRedux/Update/StateP.pul", "console update");
-        var sd = new SdCardInstaller(fixture.Fs, fixture.Paths, fixture.Distributions, NullLogger<SdCardInstaller>.Instance);
+        var sd = fixture.SdCard();
 
         var plan = sd.Plan(Packs.Luminous, "/card", includeWads: false);
         Assert.True(plan.IsSuccess);
@@ -417,9 +422,106 @@ public class PackTests
     {
         var fixture = new Fixture();
         fixture.Fs.Directory.CreateDirectory("/card");
-        var sd = new SdCardInstaller(fixture.Fs, fixture.Paths, fixture.Distributions, NullLogger<SdCardInstaller>.Instance);
 
-        Assert.True(sd.Plan(Packs.Classic, "/card", includeWads: false).IsFailure);
+        Assert.True(fixture.SdCard().Plan(Packs.Classic, "/card", includeWads: false).IsFailure);
+    }
+
+    [Theory]
+    // A Mac calls every drive fixed; its cards are in /Volumes with a file system no Mac disk of its own has.
+    [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "msdos", "FAT32")]
+    [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "exfat", "exFAT")]
+    [InlineData("linux", "/media/player/WII", DriveType.Removable, "vfat", "FAT32")]
+    [InlineData("windows", "E:/", DriveType.Removable, "FAT32", "FAT32")]
+    [InlineData("windows", "E:/", DriveType.Removable, "exFAT", "exFAT")]
+    public void SdCard_IsFoundOnEverySystem(string system, string path, DriveType type, string format, string formatName)
+    {
+        var drive = Assert.Single(FindDrives(system, path, type, format));
+
+        Assert.Equal(path, drive.RootPath);
+        Assert.Equal(formatName, drive.FormatName);
+        Assert.Equal(formatName == "FAT32", drive.IsFat32);
+        // Only Windows knows a label; the others give the path a second time.
+        Assert.Equal(system == "windows" ? "WII" : "", drive.Label);
+    }
+
+    [Theory]
+    [InlineData("macos", "/", DriveType.Fixed, "apfs")]
+    [InlineData("macos", "/Volumes/Backup", DriveType.Fixed, "apfs")]
+    [InlineData("macos", "/private/var/folders/image", DriveType.Fixed, "msdos")]
+    [InlineData("linux", "/", DriveType.Fixed, "ext4")]
+    [InlineData("windows", "C:/", DriveType.Fixed, "NTFS")]
+    public void SdCard_ListLeavesOtherDrivesOut(string system, string path, DriveType type, string format) =>
+        Assert.Empty(FindDrives(system, path, type, format));
+
+    private static IReadOnlyList<SdCardDrive> FindDrives(string system, string path, DriveType type, string format)
+    {
+        var root = Substitute.For<IDirectoryInfo>();
+        root.FullName.Returns(path);
+        var drive = Substitute.For<IDriveInfo>();
+        drive.Name.Returns(path);
+        drive.RootDirectory.Returns(root);
+        drive.DriveType.Returns(type);
+        drive.DriveFormat.Returns(format);
+        drive.VolumeLabel.Returns(system == "windows" ? "WII" : path);
+        drive.IsReady.Returns(true);
+        var files = Substitute.For<IFileSystem>();
+        files.DriveInfo.GetDrives().Returns([drive]);
+        return new Fixture().SdCard(files, isMac: system == "macos").FindDrives();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SdCard_CopyFromAMacLeavesNoSecondFiles(bool isMac)
+    {
+        var fixture = new Fixture();
+        fixture.Publish(("luminous-beta-142", "Luminous Redux v2 Beta 142.zip", Zip(Full(142))));
+        Assert.True((await fixture.Distribution(Packs.Luminous).InstallAsync(new())).IsSuccess);
+        const string companion = "/card/Riivolution/._LuminousReduxBETA.xml";
+        const string playersOwn = "/card/Riivolution/._other.xml";
+        fixture.Write(companion, "attributes");
+        fixture.Write(playersOwn, "attributes");
+        var sd = fixture.SdCard(isMac: isMac);
+
+        Assert.True((await sd.CopyAsync(sd.Plan(Packs.Luminous, "/card", includeWads: false).Value, new())).IsSuccess);
+
+        Assert.Equal(!isMac, fixture.Fs.File.Exists(companion));
+        Assert.True(fixture.Fs.File.Exists(playersOwn));
+    }
+
+    [MacTheory]
+    [InlineData("MS-DOS FAT32", "FAT32")]
+    [InlineData("ExFAT", "exFAT")]
+    public async Task SdCard_RealCardIsFoundAndStaysClean(string format, string formatName)
+    {
+        var files = new RealFileSystem();
+        var root = files.Directory.CreateTempSubdirectory("lcl-card-").FullName;
+        var image = files.Path.Combine(root, "card.dmg");
+        var name = $"LCL{Random.Shared.Next(10000, 99999)}";
+        var card = $"/Volumes/{name}";
+        var tools = new UnixProcessService();
+        try
+        {
+            Assert.Equal(0, tools.Run("hdiutil", ["create", "-size", "64m", "-fs", format, "-volname", name, image], out _, out _).Value);
+            Assert.Equal(0, tools.Run("hdiutil", ["attach", "-nobrowse", image], out _, out _).Value);
+            var source = files.Path.Combine(root, "pack.xml");
+            files.File.WriteAllText(source, "<wiidisc/>");
+            var sd = new Fixture().SdCard(files, isMac: true);
+
+            var drive = Assert.Single(sd.FindDrives(), drive => drive.RootPath == card);
+            Assert.Equal(formatName, drive.FormatName);
+            Assert.True(drive.FreeBytes > 0);
+            var copy = new SdCopyFile("Riivolution/pack.xml", source, $"{card}/Riivolution/pack.xml", 10);
+            Assert.True((await sd.CopyAsync(new([copy], 10, 0), new())).IsSuccess);
+
+            Assert.Equal("<wiidisc/>", files.File.ReadAllText(copy.Destination));
+            Assert.Equal([copy.Destination], files.Directory.GetFiles($"{card}/Riivolution"));
+        }
+        finally
+        {
+            tools.Run("hdiutil", ["detach", card, "-force"], out _, out _);
+            files.Directory.Delete(root, recursive: true);
+        }
     }
 
     #endregion
@@ -526,6 +628,13 @@ public class PackTests
         }
 
         public PackDistribution Distribution(PackDefinition pack) => Distributions.Get(pack);
+
+        public SdCardInstaller SdCard(IFileSystem? files = null, bool isMac = false)
+        {
+            var environment = Substitute.For<IRuntimeEnvironment>();
+            environment.IsMacOS.Returns(isMac);
+            return new(files ?? Fs, Paths, Distributions, environment, NullLogger<SdCardInstaller>.Instance);
+        }
 
         /// <summary>What the releases repository holds from now on: (tag, asset name, zip bytes).</summary>
         public void Publish(params (string Tag, string Name, byte[] Zip)[] assets)

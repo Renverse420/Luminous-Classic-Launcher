@@ -270,7 +270,8 @@ public partial class OtherSettings : UserControl
         var options = new OptionsWindow().SetWindowTitle($"Copy {pack.Title} to");
         foreach (var drive in SdCard.FindDrives())
         {
-            var label = $"{drive.RootPath} {drive.Label} ({drive.Format}, {drive.FreeBytes / 1e9:0.#} GB free)";
+            var name = $"{drive.RootPath} {drive.Label}".TrimEnd();
+            var label = $"{name} ({drive.FormatName}, {drive.FreeBytes / 1e9:0.#} GB free)";
             var driveRoot = drive.RootPath;
             options.AddOption("FileImport", label, () => cardRoot = driveRoot);
         }
@@ -303,7 +304,7 @@ public partial class OtherSettings : UserControl
         }
 
         var card = SdCard.FindDrives().FirstOrDefault(d => root.StartsWith(d.RootPath, StringComparison.OrdinalIgnoreCase));
-        var notFat = card is { IsFat32: false } ? $"\n\nThis card is {card.Format}: a Wii only reads FAT32 cards." : string.Empty;
+        var notFat = card is { IsFat32: false } ? $"\n\nThis card is {card.FormatName}: a Wii only reads FAT32 cards." : string.Empty;
         var go = await new YesNoWindow()
             .SetMainText($"Copy {plan.Value.Files.Count} files ({plan.Value.BytesToCopy / 1e6:0.#} MB) to {root}?")
             .SetExtraText($"{plan.Value.Unchanged} files on the card are already the same.{notFat}")
