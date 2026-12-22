@@ -51,6 +51,8 @@ public class UpdateRegistrationTests
         Assert.IsType<LinuxUpdatePlatform>(platform);
 #elif WINDOWS
         Assert.IsType<WindowsUpdatePlatform>(platform);
+#elif MACOS
+        Assert.IsType<MacUpdatePlatform>(platform);
 #else
         Assert.IsType<FallbackUpdatePlatform>(platform);
 #endif
