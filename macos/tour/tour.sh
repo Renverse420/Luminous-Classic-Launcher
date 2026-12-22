@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+# Everything a player does with the launcher on a Mac, with screenshots: opening the downloaded disk image, macOS's question
+# about it, the first start with Dolphin's download, installing a (stand-in) pack, Play, copying to an SD card, every page.
+# A one-time look for a test run, not a check for every commit: it needs the internet and presses buttons by their texts.
+# A step that fails doesn't end it, so that one run shows as much as possible.
+#
+#   tour.sh <folder of the check scripts> <disk image> <folder for screenshots> [<disk image of an older version>]
+set -uo pipefail
+tour=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+here=$(cd "${1:?check scripts}" && pwd)
+image=$2
+results=$3
+older=${4:-}
+. "$here/check-tools.sh"
+work=$(mktemp -d)
+bad=0
+shot=0
+method=mouse
+
+look() { osascript -l JavaScript "$tour/tour.js" "$@"; }
+picture() {
+    shot=$((shot + 1))
+    shoot "$(printf %02d $shot)-$1"
+}
+wrong() {
+    bad=$((bad + 1))
+    echo "FAILED  $1"
+    picture "FAILED"
+    look tree "$(launcher_id)" >"$results/$(printf %02d $shot)-FAILED.txt" 2>&1
+    [ -z "${TOUR_STOP:-}" ] || exit 1
+}
+# go <seconds> <click this> <until this is on screen>: "-" clicks nothing. The mouse first; System Events' own click in turn with it.
+go() {
+    local end=$((SECONDS + $1)) click=$2 until=$3 said=""
+    while :; do
+        if look has "$(launcher_id)" "$until" >/dev/null 2>&1; then
+            echo "ok      $until  <- ${said:-$click}"
+            return 0
+        fi
+        [ "$SECONDS" -lt "$end" ] || break
+        if [ "$click" != - ]; then
+            if said=$(look click "$(launcher_id)" "$click" "$method" 2>&1); then sleep 2; fi
+            if [ "$method" = mouse ]; then method=events; else method=mouse; fi
+        fi
+        sleep 1
+    done
+    wrong "'$until' did not come after '$click': $said"
+    return 1
+}
+is() { # is <what> <command...>
+    local what=$1
+    shift
+    if "$@"; then echo "ok      $what"; else wrong "$what"; fi
+}
+section() { echo "== $* ($SECONDS s)"; }
+
+# What differs between a Mac and the rehearsal on Windows: get_app, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin, stop_dolphin, update_as_installed.
+. "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
+
+section "Getting the app"
+get_app
+serve_releases "[]"
+python3 "$tour/tour-files.py" "$server" "$address" "$disc"
+
+# TOUR_SETTINGS=1 goes straight to the settings of an install that an earlier tour made.
+first_half() {
+    section "The first start"
+    start_app
+    go 20 - "Where should the launcher keep its files?"
+    picture files
+    go 20 Continue "Which pack do you want to start with?"
+    picture pack
+    go 20 "Luminous Redux" "Download and manage Dolphin for me"
+    picture dolphin
+    install_dolphin
+    picture game
+    pick_file "$disc"
+    go 20 - "Mario Kart Wii*"
+    picture game-picked
+    go 20 Continue Install
+    picture home
+    go 60 Install Play
+    picture installed
+    is "the pack's files are there" test -f "$data/Packs/Luminous/Riivolution/LuminousReduxBETA.xml"
+
+    section "Play"
+    watch_dolphin
+    look click "$(launcher_id)" Play mouse
+    sleep 6
+    picture play
+    is "Dolphin set up its folder" test -f "$data/Dolphin/User/Config/Dolphin.ini"
+    sleep 6
+    picture play-later
+    stop_dolphin
+
+    section "Pages"
+    page=0
+    for name in home profiles miis rooms friends; do
+        page=$((page + 1))
+        look click "$(launcher_id)" "#$page" mouse
+        sleep 4
+        picture "page-$name"
+    done
+    quit_app
+}
+[ -n "${TOUR_SETTINGS:-}" ] || first_half
+
+section "Settings, without a game file (Home then leads there)"
+python3 -c 'import json, sys
+path = sys.argv[1]
+settings = json.load(open(path))
+settings["GameLocation"] = ""
+json.dump(settings, open(path, "w"))' "$data/config.json"
+insert_card
+start_app
+go 20 "Config Not Finished" Packs
+picture settings
+go 20 Packs "Copy to SD card"
+picture settings-packs
+open_folder
+go 20 "Copy to SD card" "Another folder…"
+picture card-choice
+choose_card
+go 20 Without Copy
+picture card-copy
+go 40 Copy "Luminous Redux is on the SD card"
+picture card-done
+is "the card holds the pack" test -f "$card/LumReduxBETA/Binaries/Version.txt"
+is "the card holds the Riivolution file" test -f "$card/Riivolution/LuminousReduxBETA.xml"
+is "no ._ files on the card" test -z "$(find "$card" -name '._*' -not -path '*/.Trashes*' -not -path '*/.fseventsd*' | head -n 3)"
+find "$card" -type f | head -n 20
+go 20 OK "Copy to SD card"
+for name in Dolphin Appearance About; do
+    look click "$(launcher_id)" "$name" mouse
+    sleep 2
+    picture "settings-$name"
+done
+eject_card
+quit_app
+check_log
+
+section "An older version, installed as a player installs it, updates itself"
+update_as_installed
+section "Done: $bad failed"
+[ "$bad" = 0 ]
