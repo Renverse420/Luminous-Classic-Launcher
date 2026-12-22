@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- build-app.sh fills in the version. -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>Luminous &amp; Classic Launcher</string>
+	<key>CFBundleDisplayName</key>
+	<string>Luminous &amp; Classic Launcher</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.renverse420.LuminousClassicLauncher</string>
+	<key>CFBundleExecutable</key>
+	<string>LuminousClassicLauncher</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.games</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+
+	<!-- What macOS shows when it asks for access. It asks in the launcher's name for Dolphin too, which the launcher starts. -->
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>The launcher copies the packs to your SD card.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Your Mario Kart Wii disc image may be on this drive.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Your Mario Kart Wii disc image may be in this folder.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Your Mario Kart Wii disc image may be in this folder.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Your Mario Kart Wii disc image may be in this folder.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Dolphin connects to Wii Remotes over Bluetooth.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Dolphin can play with others in your network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Dolphin can pass your microphone on to a game.</string>
+</dict>
+</plist>
