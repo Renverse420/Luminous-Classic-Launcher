@@ -17,7 +17,7 @@ public static class AutoUpdatingExtensions
 #elif LINUX
         implementationType = typeof(LinuxUpdatePlatform);
 #elif MACOS
-        // MacOS updater
+        implementationType = typeof(MacUpdatePlatform);
 #endif
 
         services.AddSingleton<IUpdatePlatform>(provider =>
