@@ -1,13 +1,27 @@
 // The tour's eyes and hands on a Mac: looks at every window of a program and clicks things with the mouse.
-//   osascript -l JavaScript tour.js tree  <process id>
-//   osascript -l JavaScript tour.js has   <process id> <text>                 fails when nothing with this text can be used
-//   osascript -l JavaScript tour.js click <process id> <text> mouse|events    <text> may end in * and may be #<n> for the n-th radio button
-//   osascript -l JavaScript tour.js frame <process id>                         the tallest window as x,y,width,height
+// <program> is a process id, or a process's name such as "System Settings".
+//   osascript -l JavaScript tour.js tree  <program>
+//   osascript -l JavaScript tour.js has   <program> <text>                 fails when nothing with this text can be used
+//   osascript -l JavaScript tour.js click <program> <text> mouse|events    <text> may end in * and may be #<n> for the n-th radio button
+//   osascript -l JavaScript tour.js click <program> <text> press           a button, through accessibility: it may be scrolled out of view
+//   osascript -l JavaScript tour.js frame <program>                        the tallest window as x,y,width,height
+//   osascript -l JavaScript tour.js programs                               every program that shows a window
 ObjC.import("CoreGraphics");
 const events = Application("System Events");
 
-function run([command, id, text, how]) {
-    const windows = events.processes.whose({ unixId: Number(id) })[0].windows();
+function run([command, program, text, how]) {
+    if (command === "programs") {
+        return events.processes().filter(process => {
+            try {
+                return process.windows.length > 0;
+            } catch {
+                return false; // it has just ended
+            }
+        }).map(process => process.name()).join(", ");
+    }
+
+    const wanted = /^\d+$/.test(program) ? { unixId: Number(program) } : { name: program };
+    const windows = events.processes.whose(wanted)[0].windows();
     if (command === "frame") {
         const [tallest] = windows.map(window => [...window.position(), ...window.size()]).sort((a, b) => b[3] - a[3]);
         return tallest.join(",");
@@ -17,7 +31,7 @@ function run([command, id, text, how]) {
         return elements.map(e => `${e.role} ${JSON.stringify(e.words)}${e.enabled ? "" : " off"} @${e.position}+${e.size}`).join("\n");
     }
 
-    const usable = elements.filter(e => e.enabled);
+    const usable = elements.filter(e => e.enabled && (how !== "press" || e.role === "AXButton"));
     const matches = text.endsWith("*") ? word => word.startsWith(text.slice(0, -1)) : word => word === text;
     const target = text.startsWith("#")
         ? usable.filter(e => e.role === "AXRadioButton")[Number(text.slice(1)) - 1]
@@ -26,7 +40,9 @@ function run([command, id, text, how]) {
     if (command === "has") return `On screen: ${text}`;
 
     const [x, y] = [target.position[0] + target.size[0] / 2, target.position[1] + target.size[1] / 2];
-    if (how === "events") {
+    if (how === "press") {
+        target.element.actions.byName("AXPress").perform();
+    } else if (how === "events") {
         events.click({ at: [x, y] });
     } else {
         for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
@@ -51,5 +67,5 @@ function describe(element) {
         }
     }
     const words = [all.title, all.description, all.value].filter(word => typeof word === "string" && word !== "");
-    return { role: all.role, words, enabled: all.enabled === true, position: all.position || [0, 0], size: all.size || [0, 0] };
+    return { element, role: all.role, words, enabled: all.enabled === true, position: all.position || [0, 0], size: all.size || [0, 0] };
 }
