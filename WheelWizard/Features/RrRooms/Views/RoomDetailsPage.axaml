@@ -5,7 +5,7 @@
              mc:Ignorable="d" d:DesignHeight="876" d:DesignWidth="456"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
-             x:Class="WheelWizard.RrRooms.Views.RoomDetailsPage"
+             x:Class="WheelWizard.RrRooms.Views.RoomDetailsPage" ClipToBounds="False"
              x:DataType="rooms:RoomDetailsPage"
         xmlns:rooms="clr-namespace:WheelWizard.RrRooms.Views">
     <Grid>

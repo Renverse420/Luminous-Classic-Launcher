@@ -5,7 +5,7 @@
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
              mc:Ignorable="d" d:DesignWidth="456" d:DesignHeight="776"
-             x:Class="WheelWizard.WiiManagement.MiiManagement.Views.MiiListPage"
+             x:Class="WheelWizard.WiiManagement.MiiManagement.Views.MiiListPage" ClipToBounds="False"
         xmlns:miis="clr-namespace:WheelWizard.WiiManagement.MiiManagement.Views">
     <Grid x:Name="CompleteGrid" x:CompileBindings="False">
         <Grid.RowDefinitions>

@@ -144,6 +144,22 @@ public class ApplicationCompositionTests
                 navigation.NavigateTo(page);
                 original.UpdateLayout();
                 Assert.IsType(page, navigation.CurrentPage);
+                Assert.Empty(PageReach.FindUnreachable(original));
+                Assert.Empty(PageReach.FindHiddenScrollBars(original));
+            }
+            Type[] settingsTabs =
+            [
+                typeof(WhWzSettings),
+                typeof(VideoSettings),
+                typeof(AppearanceSettings),
+                typeof(OtherSettings),
+                typeof(AppInfo),
+            ];
+            foreach (var tab in settingsTabs)
+            {
+                navigation.NavigateTo<SettingsPage>(tab);
+                Assert.Empty(PageReach.FindUnreachable(original));
+                Assert.Empty(PageReach.FindHiddenScrollBars(original));
             }
             navigation.NavigateTo<SettingsPage>(typeof(AppearanceSettings));
             original.UpdateLayout();

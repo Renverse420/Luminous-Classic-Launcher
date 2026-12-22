@@ -9,7 +9,7 @@
              xmlns:miiAnimations="using:WheelWizard.MiiAnimations"
              xmlns:miiImages="clr-namespace:WheelWizard.MiiImages.Views"
              xmlns:domain="clr-namespace:WheelWizard.WheelWizardData.Domain"
-             x:Class="WheelWizard.WheelWizardData.Views.UserProfilePage"
+             x:Class="WheelWizard.WheelWizardData.Views.UserProfilePage" ClipToBounds="False"
              x:DataType="community:UserProfilePage"
         xmlns:community="clr-namespace:WheelWizard.WheelWizardData.Views">
     <UserControl.Styles>

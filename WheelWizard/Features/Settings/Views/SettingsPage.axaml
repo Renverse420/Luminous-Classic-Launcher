@@ -46,7 +46,8 @@
             </Grid>
         </Border>
 
-        <ContentControl Grid.Column="1" x:Name="SettingsContent" Margin="10,0,0,0" />
+        <!-- Not clipped: the pages' scroll bar stands in the margin next to them -->
+        <ContentControl Grid.Column="1" x:Name="SettingsContent" Margin="10,0,0,0" ClipToBounds="False" />
         </Grid>
 
         <components:ActionButton Grid.Row="0" x:Name="DevButton" IsVisible="False"

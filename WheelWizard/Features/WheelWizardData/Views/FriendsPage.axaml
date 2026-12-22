@@ -10,7 +10,7 @@
              xmlns:miiVars="using:WheelWizard.MiiImages.Domain"
              xmlns:miiAnimations="using:WheelWizard.MiiAnimations"
              xmlns:miiImages="clr-namespace:WheelWizard.MiiImages.Views"
-             x:Class="WheelWizard.WheelWizardData.Views.FriendsPage"
+             x:Class="WheelWizard.WheelWizardData.Views.FriendsPage" ClipToBounds="False"
              x:DataType="community:FriendsPage"
              xmlns:community="clr-namespace:WheelWizard.WheelWizardData.Views">
     <!-- THE FRIEND WALL: a grid of portrait cards. Online friends are awake in a lit, teal-rimmed portrait; offline
