@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -441,6 +442,27 @@ public class InAppModalTests
         Assert.False(string.IsNullOrWhiteSpace(title.Text));
         Assert.Equal(modal.ModalTitle, title.Text);
         Assert.NotEqual("Wrong page title", title.Text);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Select executable file")]
+    [InlineData("WIIU SDCARD (E:)\nFAT32, 29.3 GB free")]
+    [InlineData("A memory stick with quite a long name (E:)\nNTFS, 119.2 GB free")]
+    public void Options_ShowTheirWholeText(string option)
+    {
+        using var owner = new ModalTestWindow();
+        owner.Show();
+        var icon = StreamGeometry.Parse("M0,0 L16,16");
+        var modal = new OptionsWindow().AddOption(icon, option, () => { }).AddOption(icon, "Another folder…", () => { });
+        modal.Show();
+        Layout(owner);
+
+        var button = modal.FindControl<WrapPanel>("OptionList")!.Children.OfType<ActionButton>().First();
+        var text = button.GetVisualDescendants().OfType<TextBlock>().Single();
+        Assert.Equal(option, text.Text);
+        var start = text.TranslatePoint(default, button)!.Value;
+        var end = text.TranslatePoint(new Point(text.Bounds.Width, text.Bounds.Height), button)!.Value;
+        Assert.True(start.X >= 0 && start.Y >= 0 && end.X <= button.Bounds.Width && end.Y <= button.Bounds.Height, $"{start} {end}");
     }
 
     [AvaloniaFact]
