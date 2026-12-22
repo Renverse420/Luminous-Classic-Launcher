@@ -105,6 +105,16 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          # Goes above the notes GitHub writes.
+          NOTES: |
+            | Your computer | File |
+            | --- | --- |
+            | Windows | `LuminousClassicLauncher.exe` |
+            | Mac with Apple silicon (M1 and newer) | `LuminousClassicLauncher_macOS_arm64.dmg` |
+            | Mac with Intel | `LuminousClassicLauncher_macOS_Intel.dmg` |
+            | Linux | `LuminousClassicLauncher_Linux`, on ARM `LuminousClassicLauncher_arm64_Linux` |
+
+            A Mac asks for one extra step at the first start: [Installing on a Mac](https://github.com/${{ github.repository }}#installing-on-a-mac).
         run: |
           mkdir release
           cp files/windows-linux/* release/
@@ -122,5 +132,6 @@ jobs:
             gh release create "${GITHUB_REF_NAME}" release/* \
               --repo "${{ github.repository }}" \
               --title "${GITHUB_REF_NAME}" \
+              --notes "$NOTES" \
               --generate-notes
           fi
