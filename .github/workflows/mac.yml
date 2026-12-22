@@ -1,7 +1,7 @@
 name: macOS app
 
-# Builds the app and its disk image for both kinds of Macs and tries them out there: the first start, a second one, and
-# an older version that updates itself. The CI and the releases use it.
+# Tests and builds the app and its disk image for both kinds of Macs and tries them out there: the first start, a second
+# one, and an older version that updates itself. The CI and the releases use it.
 on:
   workflow_call:
 
@@ -36,13 +36,11 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      # The CI's other jobs build without a target system; this is the code that gets released.
-      - name: Test what only the macOS build has
-        run: >
-          dotnet test WheelWizard.Test/WheelWizard.Test.csproj
-          --configuration Release
-          --runtime osx-${{ matrix.arch }}
-          --filter "FullyQualifiedName~AutoUpdating|FullyQualifiedName~CustomDistributions"
+      # With the target system, so that these tests see the code that gets released.
+      - name: Run tests
+        run: |
+          dotnet test WheelWizard.Test/WheelWizard.Test.csproj --configuration Release --runtime osx-${{ matrix.arch }}
+          dotnet test WheelWizard.UI.Test/WheelWizard.UI.Test.csproj --configuration Release --runtime osx-${{ matrix.arch }}
 
       - name: Build the app
         run: macos/build-app.sh ${{ matrix.arch }} artifacts
