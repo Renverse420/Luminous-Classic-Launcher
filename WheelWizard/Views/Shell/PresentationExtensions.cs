@@ -28,6 +28,7 @@ public static class PresentationExtensions
         services.AddSingleton<IPollingScheduler, AvaloniaPollingScheduler>();
         services.AddSingleton<DevelopmentRefreshService>();
         services.AddSingleton<IStorageProviderAccessor, DesktopStorageProviderAccessor>();
+        services.AddSingleton<IDesktopExplorer, DesktopExplorer>();
         services.AddSingleton<IFilePickerService, FilePickerService>();
         services.AddSingleton<IApplicationDataRelocation, ApplicationDataRelocation>();
         services.AddSingleton<IDistributionPrompts, DistributionPrompts>();

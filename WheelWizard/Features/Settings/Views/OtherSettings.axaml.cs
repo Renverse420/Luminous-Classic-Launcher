@@ -118,13 +118,13 @@ public partial class OtherSettings : UserControl
         var folderButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         var openPack = Button(t("action.open"), "Folder", ActionButtonTone.Secondary);
         openPack.IsEnabled = _fileSystem.Directory.Exists(Paths.GetRootFolderPath(pack));
-        openPack.Click += (_, _) => FilePicker.OpenFolderInFileManager(Paths.GetRootFolderPath(pack));
+        openPack.Click += (_, _) => FilePicker.OpenFolder(Paths.GetRootFolderPath(pack));
         var openMyStuff = Button("My Stuff", "Folder", ActionButtonTone.Secondary);
         openMyStuff.IsEnabled = installed is not null;
         openMyStuff.Click += (_, _) =>
         {
             _fileSystem.Directory.CreateDirectory(Paths.GetMyStuffFolderPath(pack));
-            FilePicker.OpenFolderInFileManager(Paths.GetMyStuffFolderPath(pack));
+            FilePicker.OpenFolder(Paths.GetMyStuffFolderPath(pack));
         };
         folderButtons.Children.Add(openPack);
         folderButtons.Children.Add(openMyStuff);
