@@ -17,8 +17,8 @@ Requirements: Windows 10/11, macOS 12 or newer, or Linux; Dolphin (the launcher 
 
 1. Download the disk image from the [latest release](https://github.com/Renverse420/Luminous-Classic-Launcher/releases/latest): `LuminousClassicLauncher_macOS_arm64.dmg` for Apple silicon (M1 and newer) or `LuminousClassicLauncher_macOS_Intel.dmg` for Intel. Apple menu > About This Mac tells you which chip your Mac has.
 2. Open it and drag the launcher to Applications.
-3. Open the launcher there. The app isn't registered with Apple, which takes a paid developer account, so macOS says it can't check it. Close that message, and don't move the app to the Trash.
-4. Open System Settings > Privacy & Security, scroll down, press **Open Anyway** and enter your password. (macOS 12: System Preferences > Security & Privacy > General.)
+3. Open the launcher there. The app isn't registered with Apple, which takes a paid developer account, so macOS blocks it. Press **Done**, not Move to Trash.
+4. Open System Settings > Privacy & Security, scroll down and press **Open Anyway**. macOS asks once more: press **Open Anyway** again (the highlighted button is Move to Trash), then enter your password. (macOS 12: System Preferences > Security & Privacy > General.)
 
 That is needed once. Later versions are installed by the launcher itself.
 
