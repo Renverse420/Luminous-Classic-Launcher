@@ -24,7 +24,7 @@ jobs:
             arch: x64
             image: LuminousClassicLauncher_macOS_Intel.dmg
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -53,13 +53,6 @@ jobs:
 
       - name: Let the older version update itself
         run: macos/check-update.sh older/${{ matrix.image }} artifacts/${{ matrix.image }} checks/update
-
-      # Only on this test branch: everything a player does, once, with pictures.
-      - name: Take the tour
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 20
-        run: bash macos/tour/tour.sh macos artifacts/${{ matrix.image }} checks/tour older/${{ matrix.image }}
 
       - name: Keep the disk image
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

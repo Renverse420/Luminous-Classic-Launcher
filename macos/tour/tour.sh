@@ -17,7 +17,6 @@ bad=0
 shot=0
 method=mouse
 
-look() { osascript -l JavaScript "$tour/tour.js" "$@"; }
 picture() {
     shot=$((shot + 1))
     shoot "$(printf %02d $shot)-$1"
@@ -29,19 +28,19 @@ wrong() {
     look tree "$(launcher_id)" >"$results/$(printf %02d $shot)-FAILED.txt" 2>&1
     [ -z "${TOUR_STOP:-}" ] || exit 1
 }
-# go <seconds> <click this> <until this is on screen>: "-" clicks nothing. The mouse first; System Events' own click in turn with it.
+# go <seconds> <click this> <until this is on screen>: "-" clicks nothing. The mouse first; a press through accessibility in turn with it.
 go() {
     local end=$((SECONDS + $1)) click=$2 until=$3 said=""
     while :; do
         if look has "$(launcher_id)" "$until" >/dev/null 2>&1; then
-            echo "ok      $until  <- ${said:-$click}"
+            echo "ok      $until  <- ${said:-$click} ($SECONDS s)"
             return 0
         fi
         [ "$SECONDS" -lt "$end" ] || break
         answer_macos
         if [ "$click" != - ]; then
             if said=$(look click "$(launcher_id)" "$click" "$method" 2>&1); then sleep 2; fi
-            if [ "$method" = mouse ]; then method=events; else method=mouse; fi
+            if [ "$method" = mouse ]; then method=press; else method=mouse; fi
         fi
         sleep 1
     done
@@ -55,7 +54,7 @@ is() { # is <what> <command...>
 }
 section() { echo "== $* ($SECONDS s)"; }
 
-# What differs between a Mac and the rehearsal on Windows: get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
+# What differs between a Mac and the rehearsal on Windows: look (tour-ui.swift, ui.ps1), get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
 # stop_dolphin, app_menu, update_as_installed.
 . "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
 
