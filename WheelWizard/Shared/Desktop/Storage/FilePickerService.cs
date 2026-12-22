@@ -93,6 +93,7 @@ public sealed class FilePickerService(IStorageProviderAccessor storage, IRuntime
         if (environment.IsWindows)
         {
             openExecutable = "explorer.exe";
+            folderPath = StoreAppFolders.GetVisiblePath(folderPath);
         }
         else if (environment.IsLinux)
         {
