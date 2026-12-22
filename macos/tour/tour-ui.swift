@@ -3,6 +3,8 @@
 //   tour-ui tree     <program>
 //   tour-ui has      <program> <text>                fails when nothing with this text can be used; <text> may end in *
 //   tour-ui click    <program> <text> mouse|press    with the mouse, or a button through accessibility; #<n> = the n-th radio button
+//   tour-ui fill     <program> <n> <text>            writes into the n-th text field
+//   tour-ui type     <program> <n> <text>            the same with the keyboard
 //   tour-ui programs                                 every program that shows a window
 import AppKit
 
@@ -64,6 +66,15 @@ func find(_ text: String, in things: [Thing], buttonsOnly: Bool) -> Thing {
     return thing
 }
 
+func textField(_ number: String, in things: [Thing]) -> AXUIElement {
+    let fields = things.filter { $0.role == kAXTextFieldRole }
+    guard let place = Int(number), place >= 1, place <= fields.count else { fail("No text field \(number)") }
+    let field = fields[place - 1].element
+    AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    usleep(300_000)
+    return field
+}
+
 let arguments = Array(CommandLine.arguments.dropFirst())
 if !AXIsProcessTrusted() { fail("macOS doesn't let this program look at other programs") }
 let running = NSWorkspace.shared.runningApplications
@@ -72,7 +83,7 @@ if arguments.first == "programs" {
     print(running.filter { !windows(of: $0.processIdentifier).isEmpty }.compactMap { $0.localizedName }.joined(separator: ", "))
     exit(0)
 }
-if arguments.count < 2 { fail("tour-ui tree|has|click <program> ...") }
+if arguments.count < 2 { fail("tour-ui tree|has|click|fill|type <program> ...") }
 let program = arguments[1]
 guard let id = pid_t(program) ?? running.first(where: { $0.localizedName == program })?.processIdentifier else {
     fail("Not running: \(program)")
@@ -94,7 +105,8 @@ case "click":
     let middle = CGPoint(x: thing.frame.midX, y: thing.frame.midY)
     if press {
         let result = AXUIElementPerformAction(thing.element, kAXPressAction as CFString)
-        if result != .success { fail("\(arguments[2]) can't be pressed: \(result.rawValue)") }
+        // "Cannot complete" also comes when the program is too busy with the press to answer in time.
+        if result != .success && result != .cannotComplete { fail("\(arguments[2]) can't be pressed: \(result.rawValue)") }
     } else {
         for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
             CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left)?.post(tap: .cghidEventTap)
@@ -102,6 +114,21 @@ case "click":
         }
     }
     print("Clicked \(arguments[2]) (\(thing.role)) at \(Int(middle.x)),\(Int(middle.y)) with \(arguments[3])")
+case "fill":
+    let result = AXUIElementSetAttributeValue(textField(arguments[2], in: things), kAXValueAttribute as CFString, arguments[3] as CFString)
+    if result != .success { fail("Text field \(arguments[2]) can't be filled: \(result.rawValue)") }
+    print("Filled text field \(arguments[2])")
+case "type":
+    _ = textField(arguments[2], in: things)
+    for var letter in arguments[3].utf16 {
+        for down in [true, false] {
+            let key = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down)
+            key?.keyboardSetUnicodeString(stringLength: 1, unicodeString: &letter)
+            key?.post(tap: .cghidEventTap)
+            usleep(20_000)
+        }
+    }
+    print("Typed into text field \(arguments[2])")
 default:
     fail("Unknown: \(arguments[0])")
 }

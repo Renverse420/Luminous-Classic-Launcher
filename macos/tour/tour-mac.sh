@@ -1,10 +1,11 @@
-# The tour on a real Mac (one of GitHub's: it replaces the installed launcher).
+# The tour on a real Mac (one of GitHub's: it adds an administrator and replaces the installed launcher).
 # shellcheck shell=bash disable=SC2154
 card=/Volumes/LCLSD
 disc="$HOME/Downloads/Mario Kart Wii.rvz" # where a player has it; macOS asks before a program reads that folder
 
-swiftc -O "$tour/tour-ui.swift" -o "$work/tour-ui" || fail "The tour's eyes and hands did not compile"
-look() { "$work/tour-ui" "$@"; }
+admin=tour password=tour-2026 # an administrator of our own; this Mac is thrown away after the run
+[ -x "$RUNNER_TEMP/tour-ui" ] || swiftc -O "$tour/tour-ui.swift" -o "$RUNNER_TEMP/tour-ui" || fail "The tour's eyes and hands did not compile"
+look() { "$RUNNER_TEMP/tour-ui" "$@"; }
 
 # permissions [<only lines with this>]: what macOS lets which program do
 permissions() {
@@ -22,10 +23,23 @@ answer_macos() {
     sleep 2
 }
 
-# press_when_there <seconds> <program> <button>
-press_when_there() {
+# wait_to_see <seconds> <program> <text>
+wait_to_see() {
     local end=$((SECONDS + $1))
-    until look click "$2" "$3" press 2>/dev/null; do
+    until look has "$2" "$3" >/dev/null 2>&1; do
+        if [ "$SECONDS" -ge "$end" ]; then
+            echo "Not seen: $3 in $2"
+            return 1
+        fi
+        sleep 1
+    done
+    sleep 1
+}
+
+# window_within <seconds>: a process alone says little, because macOS holds an app it asks about
+window_within() {
+    local end=$((SECONDS + $1))
+    until has_window; do
         [ "$SECONDS" -lt "$end" ] || return 1
         sleep 1
     done
@@ -33,21 +47,10 @@ press_when_there() {
 
 is_running() { [ -n "$(launcher_id)" ]; }
 
-# is_allowed: opens the app (in the background, because "open" waits as long as macOS asks something)
-is_allowed() {
-    local end=$((SECONDS + 25))
-    open "$app" &
-    until is_running; do
-        [ "$SECONDS" -lt "$end" ] || return 1
-        sleep 1
-    done
-}
-
 # install_like_a_player <disk image>: opens the download (a browser has marked it), drags the app to Applications, opens
-# it there and presses Open Anyway in System Settings. That asks for the player's password, which nobody knows here, so
-# the app gets the mark of an allowed one instead.
+# it there and allows it in System Settings. "open" waits as long as macOS asks something, so it runs in the background.
 install_like_a_player() {
-    local marked end mark
+    local marked end
     rm -rf "$app" "$data" "$work/download"
     mkdir "$work/download"
     marked=$work/download/$(basename "$1")
@@ -67,47 +70,56 @@ end run
 SCRIPT
     is "Finder copied the app" test -d "$app"
     hdiutil detach "/Volumes/$name" >/dev/null || hdiutil detach -force "/Volumes/$name"
-    mark=$(xattr -p com.apple.quarantine "$app")
-    echo "The app's mark: $mark"
+    echo "The app's mark: $(xattr -p com.apple.quarantine "$app")"
     codesign --verify --deep --strict --verbose=2 "$app"
     spctl --assess --type execute -vv "$app"
     osascript -e 'tell application "Finder" to close every window'
 
-    if is_allowed; then echo "macOS asked nothing"; fi
+    open "$app" &
+    wait_to_see 60 CoreServicesUIAgent Done
     picture blocked
     look tree CoreServicesUIAgent
-    press_when_there 10 CoreServicesUIAgent Done || echo "No message with Done"
-    sleep 2
+    look click CoreServicesUIAgent Done press
+    sleep 3
 
     open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"
-    sleep 6
-    picture open-anyway
-    look tree "System Settings" | grep -B 3 -A 3 "Open Anyway"
-    press_when_there 40 "System Settings" "Open Anyway" || echo "No Open Anyway in the settings"
-    sleep 4
-    picture open-anyway-2
-    echo "Windows of: $(look programs)"
-    look tree CoreServicesUIAgent
-    if press_when_there 10 CoreServicesUIAgent "Open Anyway"; then sleep 4; fi
-    picture open-anyway-3
-    echo "Windows of: $(look programs)"
-    osascript -e 'tell application "System Events" to key code 53'
-    sleep 1
-    pkill -x "System Settings"
-    pkill -x SecurityAgent
+    wait_to_see 60 "System Settings" "Open Anyway"
     sleep 2
-
-    xattr -w com.apple.quarantine "00c3${mark#0083}" "$app"
-    if is_allowed; then
-        echo "ok      it opens with the mark of an allowed app: $(xattr -p com.apple.quarantine "$app" 2>&1)"
-    else
-        picture still-blocked
-        press_when_there 5 CoreServicesUIAgent Done
-        echo "Still blocked with the mark of an allowed app; without a mark now"
-        xattr -dr com.apple.quarantine "$app"
-        is "It opens" is_allowed
+    picture open-anyway
+    look click "System Settings" "Open Anyway" press
+    wait_to_see 30 CoreServicesUIAgent "Open Anyway"
+    picture open-anyway-question
+    look click CoreServicesUIAgent "Open Anyway" press
+    wait_to_see 30 coreautha OK
+    look tree coreautha
+    look fill coreautha 1 "$admin"
+    look fill coreautha 2 "$password"
+    picture open-anyway-password
+    look click coreautha OK press
+    sleep 4
+    if look has coreautha OK >/dev/null 2>&1; then
+        echo "The password window is still there: now with the keyboard"
+        look type coreautha 1 "$admin"
+        look type coreautha 2 "$password"
+        picture open-anyway-typed
+        look click coreautha OK mouse
     fi
-    sleep 5
+    if window_within 60; then
+        echo "ok      it opened after Open Anyway ($SECONDS s); its mark now: $(xattr -p com.apple.quarantine "$app" 2>&1)"
+        sleep 5
+        picture allowed
+    else
+        wrong "It did not open after Open Anyway"
+        echo "Windows of: $(look programs)"
+        look tree coreautha
+        look click coreautha Cancel press
+        sleep 3
+        pkill -9 -f "Contents/MacOS/LuminousClassicLauncher"
+        xattr -dr com.apple.quarantine "$app"
+        open "$app" &
+        is "It opens without the mark" window_within 60
+    fi
+    pkill -x "System Settings"
     quit_app
     rm -rf "$data"
 }
@@ -118,6 +130,7 @@ get_app() {
     permissions >"$results/permissions.txt"
     sudo spctl --global-enable 2>&1 || true
     echo "Gatekeeper: $(spctl --status 2>&1)"
+    sudo sysadminctl -addUser "$admin" -fullName Tour -password "$password" -admin 2>&1
     install_like_a_player "$image"
 }
 
