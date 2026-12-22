@@ -5,8 +5,12 @@ using WheelWizard.Shared.Processes;
 
 namespace WheelWizard.Shared.Desktop.Storage;
 
-public sealed class FilePickerService(IStorageProviderAccessor storage, IRuntimeEnvironment environment, IProcessLauncher processes)
-    : IFilePickerService
+public sealed class FilePickerService(
+    IStorageProviderAccessor storage,
+    IRuntimeEnvironment environment,
+    IProcessLauncher processes,
+    IDesktopExplorer explorer
+) : IFilePickerService
 {
     /// <summary>
     /// Opens a file picker with the specified options.
@@ -87,13 +91,17 @@ public sealed class FilePickerService(IStorageProviderAccessor storage, IRuntime
         return folders;
     }
 
-    public void OpenFolderInFileManager(string folderPath)
+    public bool OpenFolderInFileManager(string folderPath)
     {
         string? openExecutable;
         if (environment.IsWindows)
         {
             openExecutable = "explorer.exe";
-            folderPath = StoreAppFolders.GetVisiblePath(folderPath);
+            // Explorer's own answer counts; when it cannot be asked, the likeliest path is tried.
+            var visiblePath = RedirectedFolders.GetPaths(folderPath).FirstOrDefault(path => explorer.CanSee(path) != false);
+            if (visiblePath is null)
+                return false;
+            folderPath = visiblePath;
         }
         else if (environment.IsLinux)
         {
@@ -115,6 +123,7 @@ public sealed class FilePickerService(IStorageProviderAccessor storage, IRuntime
         };
 
         processes.Start(info);
+        return true;
     }
 
     public async Task<string?> SaveFileAsync(

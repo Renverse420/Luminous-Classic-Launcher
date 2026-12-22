@@ -349,7 +349,7 @@ public partial class WhWzSettings : UserControl
     private void DolphinUserFolderOpen_OnClick(object sender, RoutedEventArgs e)
     {
         if (!string.IsNullOrWhiteSpace(DolphinPaths.UserFolderPath) && fileSystem.Directory.Exists(DolphinPaths.UserFolderPath))
-            FilePicker.OpenFolderInFileManager(DolphinPaths.UserFolderPath);
+            FilePicker.OpenFolder(DolphinPaths.UserFolderPath);
     }
 
     private void OpenContainingFolder(string filePath)
@@ -359,7 +359,7 @@ public partial class WhWzSettings : UserControl
             var unquotedPath = filePath.Trim().Trim('\'', '"');
             var folderPath = fileSystem.Path.GetDirectoryName(fileSystem.Path.GetFullPath(unquotedPath));
             if (!string.IsNullOrWhiteSpace(folderPath) && fileSystem.Directory.Exists(folderPath))
-                FilePicker.OpenFolderInFileManager(folderPath);
+                FilePicker.OpenFolder(folderPath);
         }
         catch
         {
@@ -372,7 +372,7 @@ public partial class WhWzSettings : UserControl
         if (!fileSystem.Directory.Exists(ApplicationData.DirectoryPath))
             fileSystem.Directory.CreateDirectory(ApplicationData.DirectoryPath);
 
-        FilePicker.OpenFolderInFileManager(ApplicationData.DirectoryPath);
+        FilePicker.OpenFolder(ApplicationData.DirectoryPath);
     }
 
     private void UpdateLocationRows()
