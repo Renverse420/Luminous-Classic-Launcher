@@ -10,7 +10,11 @@ app="/Applications/$name.app"
 data="$HOME/Library/Application Support/LuminousClassicLauncher"
 address=http://127.0.0.1:8765
 server=$(mktemp -d)
+helper=${RUNNER_TEMP:?}/check-ui
 mkdir -p "$results"
+
+# Compiled once for both checks
+[ -x "$helper" ] || swiftc "$here/check-ui.swift" -o "$helper"
 
 shoot() {
     screencapture -x "$results/$1.png" || echo "No screenshot: $1"
@@ -18,7 +22,7 @@ shoot() {
 
 # window <process id> | tree <process id> | press <process id> <button> <another button next to it>
 ui() {
-    osascript -l JavaScript "$here/check-ui.js" "$@"
+    "$helper" "$@"
 }
 
 launcher_id() {
