@@ -503,7 +503,7 @@ public partial class Layout : BaseWindow, IPollingListener
             link switch
             {
                 "github" => BrandingService.Branding.RepositoryUrl.ToString(),
-                "discord" or "support" => ActiveDiscordUrl ?? BrandingService.Branding.RepositoryUrl.ToString(),
+                "discord" => ActiveDiscordUrl ?? BrandingService.Branding.RepositoryUrl.ToString(),
                 _ => throw new ArgumentOutOfRangeException(nameof(link)),
             }
         );

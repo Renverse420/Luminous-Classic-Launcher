@@ -19,7 +19,7 @@ public class MacApplicationMenuTests
         var menu = NativeMenu.GetMenu(app);
         Assert.NotNull(menu);
         Assert.Equal(
-            new[] { "About Luminous & Classic Launcher…", "Settings…", "GitHub", "Discord", "Support Luminous & Classic Launcher" },
+            new[] { "About Luminous & Classic Launcher…", "Settings…", "GitHub", "Discord" },
             menu.Items.OfType<NativeMenuItem>().Where(item => item is not NativeMenuItemSeparator).Select(item => item.Header)
         );
     }
