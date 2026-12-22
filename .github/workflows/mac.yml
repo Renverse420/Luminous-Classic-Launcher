@@ -62,6 +62,7 @@ jobs:
           name: macos-${{ matrix.arch }}
           path: artifacts/${{ matrix.image }}
           if-no-files-found: error
+          overwrite: true # by a re-run
 
       - name: Keep the screenshots
         if: always()
@@ -70,3 +71,4 @@ jobs:
           name: checks-macos-${{ matrix.arch }}
           path: checks
           if-no-files-found: ignore
+          overwrite: true
