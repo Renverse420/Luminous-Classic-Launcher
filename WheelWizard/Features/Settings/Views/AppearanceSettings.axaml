@@ -6,7 +6,7 @@
              xmlns:settings="clr-namespace:WheelWizard.Settings.Views"
              xmlns:components1="clr-namespace:WheelWizard.Views.Components"
              mc:Ignorable="d" d:DesignWidth="444" d:DesignHeight="716"
-             x:Class="WheelWizard.Settings.Views.AppearanceSettings">
+             x:Class="WheelWizard.Settings.Views.AppearanceSettings" ClipToBounds="False">
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel>
