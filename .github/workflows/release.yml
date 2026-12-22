@@ -89,7 +89,8 @@ jobs:
     name: Publish the release
     needs: [windows-linux, macos]
     # A Mac that fails doesn't hold up the others: the release then goes out without that disk image, and those players
-    # stay on their version, because the self-update takes the newest release that has a file for them.
+    # stay on their version, because the self-update takes the newest release that has a file for them. "Re-run failed
+    # jobs" adds it later (GitHub sometimes has no Mac free).
     if: ${{ !cancelled() && needs.windows-linux.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
@@ -115,7 +116,11 @@ jobs:
             fi
           done
           ls -l release
-          gh release create "${GITHUB_REF_NAME}" release/* \
-            --repo "${{ github.repository }}" \
-            --title "${GITHUB_REF_NAME}" \
-            --generate-notes
+          if gh release view "${GITHUB_REF_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" release/*_macOS_* --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" release/* \
+              --repo "${{ github.repository }}" \
+              --title "${GITHUB_REF_NAME}" \
+              --generate-notes
+          fi

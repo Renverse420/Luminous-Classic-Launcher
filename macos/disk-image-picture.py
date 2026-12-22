@@ -31,7 +31,7 @@ def draw(scale):
 
     # The Finder writes the icons' names here, in black or in white, so the ground is halfway between.
     for x in (165, 495):
-        box(x - 85, 168, x + 85, 206, 8, PLATE)
+        box(x - 100, 168, x + 100, 198, 8, PLATE)
 
     box(268, 104, 378, 112, 4, TEXT)
     pen.polygon([(x * scale, y * scale) for x, y in ((370, 88), (396, 108), (370, 128))], fill=TEXT)

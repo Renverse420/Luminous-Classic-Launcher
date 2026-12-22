@@ -87,14 +87,22 @@ serve_releases() {
     echo "$1" >"$releases/releases"
     echo "[]" >"$server/packs"
     python3 - "$server" 2>/dev/null <<'PYTHON' &
-import functools, http.server, sys
+import functools, http.server, socketserver, sys
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {"": "application/json", ".dmg": "application/x-apple-diskimage"}
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", 8765), functools.partial(Handler, directory=sys.argv[1])).serve_forever()
+class Server(http.server.ThreadingHTTPServer):
+    # Without the look-up of this computer's name, which can take half a minute on a Mac and makes macOS ask whether
+    # Python may use the local network.
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+Server(("127.0.0.1", 8765), functools.partial(Handler, directory=sys.argv[1])).serve_forever()
 PYTHON
     server_id=$!
     wait_for 20 "The local server did not start" curl --silent --fail --output /dev/null "$address/packs"
@@ -106,6 +114,7 @@ start_app() {
 }
 
 quit_app() {
+    # It answers "User canceled" and then ends by itself: that is how Avalonia quits.
     osascript -e 'tell application id "io.github.renverse420.LuminousClassicLauncher" to quit' || true
     wait_for 20 "The launcher did not quit" is_gone
 }
