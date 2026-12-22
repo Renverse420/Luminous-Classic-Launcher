@@ -1,0 +1,107 @@
+// The tour's eyes and hands on a Mac, through macOS's accessibility. (System Events can do the same, but on an Intel Mac it
+// took a minute for one look at the launcher's window.) <program> is a process id, or a name such as "System Settings".
+//   tour-ui tree     <program>
+//   tour-ui has      <program> <text>                fails when nothing with this text can be used; <text> may end in *
+//   tour-ui click    <program> <text> mouse|press    with the mouse, or a button through accessibility; #<n> = the n-th radio button
+//   tour-ui programs                                 every program that shows a window
+import AppKit
+
+func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
+    var value: CFTypeRef?
+    return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+}
+
+struct Thing {
+    let element: AXUIElement
+    let role: String
+    let words: [String]
+    let enabled: Bool
+    let frame: CGRect
+
+    init(_ element: AXUIElement) {
+        self.element = element
+        role = attribute(kAXRoleAttribute, of: element) as? String ?? ""
+        words = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute]
+            .compactMap { attribute($0, of: element) as? String }
+            .filter { !$0.isEmpty }
+        enabled = attribute(kAXEnabledAttribute, of: element) as? Bool ?? true
+        var place = CGPoint.zero
+        var size = CGSize.zero
+        if let value = attribute(kAXPositionAttribute, of: element) { AXValueGetValue(value as! AXValue, .cgPoint, &place) }
+        if let value = attribute(kAXSizeAttribute, of: element) { AXValueGetValue(value as! AXValue, .cgSize, &size) }
+        frame = CGRect(origin: place, size: size)
+    }
+}
+
+func windows(of id: pid_t) -> [AXUIElement] {
+    let program = AXUIElementCreateApplication(id)
+    AXUIElementSetMessagingTimeout(program, 5)
+    return attribute(kAXWindowsAttribute, of: program) as? [AXUIElement] ?? []
+}
+
+func contents(of element: AXUIElement) -> [Thing] {
+    let children = attribute(kAXChildrenAttribute, of: element) as? [AXUIElement] ?? []
+    return children.flatMap { [Thing($0)] + contents(of: $0) }
+}
+
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data((message + "\n").utf8))
+    exit(1)
+}
+
+func find(_ text: String, in things: [Thing], buttonsOnly: Bool) -> Thing {
+    let usable = things.filter { $0.enabled && (!buttonsOnly || $0.role == kAXButtonRole) }
+    var found: Thing?
+    if text.hasPrefix("#"), let number = Int(text.dropFirst()) {
+        found = usable.filter { $0.role == kAXRadioButtonRole }.dropFirst(number - 1).first
+    } else if text.hasSuffix("*") {
+        let start = String(text.dropLast())
+        found = usable.first { thing in thing.words.contains { $0.hasPrefix(start) } }
+    } else {
+        found = usable.first { $0.words.contains(text) }
+    }
+    guard let thing = found else { fail("Not on screen: \(text)") }
+    return thing
+}
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+if !AXIsProcessTrusted() { fail("macOS doesn't let this program look at other programs") }
+let running = NSWorkspace.shared.runningApplications
+
+if arguments.first == "programs" {
+    print(running.filter { !windows(of: $0.processIdentifier).isEmpty }.compactMap { $0.localizedName }.joined(separator: ", "))
+    exit(0)
+}
+if arguments.count < 2 { fail("tour-ui tree|has|click <program> ...") }
+let program = arguments[1]
+guard let id = pid_t(program) ?? running.first(where: { $0.localizedName == program })?.processIdentifier else {
+    fail("Not running: \(program)")
+}
+let things = windows(of: id).flatMap { contents(of: $0) }
+
+switch arguments[0] {
+case "tree":
+    for thing in things {
+        let (place, size) = (thing.frame.origin, thing.frame.size)
+        print("\(thing.role) \(thing.words)\(thing.enabled ? "" : " off") @\(Int(place.x)),\(Int(place.y))+\(Int(size.width))x\(Int(size.height))")
+    }
+case "has":
+    _ = find(arguments[2], in: things, buttonsOnly: false)
+    print("On screen: \(arguments[2])")
+case "click":
+    let press = arguments[3] == "press"
+    let thing = find(arguments[2], in: things, buttonsOnly: press)
+    let middle = CGPoint(x: thing.frame.midX, y: thing.frame.midY)
+    if press {
+        let result = AXUIElementPerformAction(thing.element, kAXPressAction as CFString)
+        if result != .success { fail("\(arguments[2]) can't be pressed: \(result.rawValue)") }
+    } else {
+        for kind in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: kind, mouseCursorPosition: middle, mouseButton: .left)?.post(tap: .cghidEventTap)
+            usleep(100_000)
+        }
+    }
+    print("Clicked \(arguments[2]) (\(thing.role)) at \(Int(middle.x)),\(Int(middle.y)) with \(arguments[3])")
+default:
+    fail("Unknown: \(arguments[0])")
+}
