@@ -96,11 +96,11 @@ first_half() {
 
     section "Pages"
     page=0
-    for name in home profiles miis rooms friends; do
+    for tab in home profiles miis rooms friends; do
         page=$((page + 1))
         look click "$(launcher_id)" "#$page" mouse
         sleep 4
-        picture "page-$name"
+        picture "page-$tab"
     done
     app_menu
     quit_app
@@ -132,10 +132,10 @@ is "the card holds the Riivolution file" test -f "$card/Riivolution/LuminousRedu
 is "no ._ files on the card" test -z "$(find "$card" -name '._*' -not -path '*/.Trashes*' -not -path '*/.fseventsd*' | head -n 3)"
 find "$card" -type f | head -n 20
 go 20 OK "Copy to SD card"
-for name in Dolphin Appearance About; do
-    look click "$(launcher_id)" "$name" mouse
+for tab in Dolphin Appearance About; do
+    look click "$(launcher_id)" "$tab" mouse
     sleep 2
-    picture "settings-$name"
+    picture "settings-$tab"
 done
 eject_card
 quit_app
