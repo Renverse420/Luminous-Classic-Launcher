@@ -13,9 +13,9 @@ SIZE = (660, 480)
 BACKGROUND, PANEL, PLATE, TEXT = "#24252D", "#363944", "#6C7389", "#D7D9E0"
 STEPS = [
     "Drag the launcher to Applications and open it there.",
-    "macOS says it can't check the app. Close that message, and don't move the app to the Trash.",
+    "macOS blocks it, because it can't check the app. Press Done, not Move to Trash.",
     "Open System Settings > Privacy & Security, scroll down and press Open Anyway.",
-    "Enter your Mac's password. From then on the launcher opens like any other app.",
+    "Press Open Anyway in the next question too, not Move to Trash. Then enter your password.",
 ]
 
 
@@ -37,7 +37,7 @@ def draw(scale):
     pen.polygon([(x * scale, y * scale) for x, y in ((370, 88), (396, 108), (370, 128))], fill=TEXT)
 
     box(24, 230, 636, 420, 12, PANEL)
-    text(44, 262, "The first start", 18, "#FFFFFF")
+    text(44, 262, "The first start (only once)", 18, "#FFFFFF")
     for number, step in enumerate(STEPS):
         y = 294 + number * 32
         pen.ellipse([44 * scale, (y - 15) * scale, 64 * scale, (y + 5) * scale], fill=PLATE)
