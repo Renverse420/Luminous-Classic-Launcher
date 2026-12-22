@@ -1,12 +1,22 @@
 using System.IO.Abstractions;
 using Microsoft.Extensions.Logging;
+using WheelWizard.Shared.Platform;
 
 namespace WheelWizard.CustomDistributions;
 
 /// <summary>A drive a pack can be copied to, as the app lists it.</summary>
 public sealed record SdCardDrive(string RootPath, string Label, string Format, long FreeBytes, long TotalBytes)
 {
-    public bool IsFat32 => Format.Equals("FAT32", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The file system by the name players know. macOS says "msdos" and Linux "vfat" for FAT32.</summary>
+    public string FormatName =>
+        Format.ToLowerInvariant() switch
+        {
+            "msdos" or "vfat" => "FAT32",
+            "exfat" => "exFAT",
+            _ => Format,
+        };
+
+    public bool IsFat32 => FormatName.Equals("FAT32", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record SdCopyPlan(IReadOnlyList<SdCopyFile> Files, long BytesToCopy, int Unchanged);
@@ -37,6 +47,7 @@ public sealed class SdCardInstaller(
     IFileSystem fileSystem,
     ICustomDistributionPaths paths,
     ICustomDistributionSingletonService distributions,
+    IRuntimeEnvironment environment,
     ILogger<SdCardInstaller> logger
 ) : ISdCardInstaller
 {
@@ -47,11 +58,11 @@ public sealed class SdCardInstaller(
         {
             try
             {
-                if (drive.DriveType != DriveType.Removable || !drive.IsReady)
+                if (!IsCard(drive) || !drive.IsReady)
                     continue;
-                drives.Add(
-                    new(drive.RootDirectory.FullName, drive.VolumeLabel, drive.DriveFormat, drive.AvailableFreeSpace, drive.TotalSize)
-                );
+                // Only Windows gives drives a label; elsewhere it repeats the path.
+                var label = drive.VolumeLabel == drive.Name ? string.Empty : drive.VolumeLabel;
+                drives.Add(new(drive.RootDirectory.FullName, label, drive.DriveFormat, drive.AvailableFreeSpace, drive.TotalSize));
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -61,6 +72,12 @@ public sealed class SdCardInstaller(
 
         return drives;
     }
+
+    /// <summary>On macOS a card is a fixed drive like any other; what tells it apart is its place and its file system.</summary>
+    private bool IsCard(IDriveInfo drive) =>
+        environment.IsMacOS
+            ? drive.Name.StartsWith("/Volumes/", StringComparison.Ordinal) && drive.DriveFormat is "msdos" or "exfat"
+            : drive.DriveType == DriveType.Removable;
 
     public OperationResult<SdCopyPlan> Plan(PackDefinition pack, string cardRoot, bool includeWads)
     {
@@ -127,6 +144,7 @@ public sealed class SdCardInstaller(
                     await input.CopyToAsync(output, operation.CancellationToken);
                 fileSystem.File.Move(temporary, file.Destination, overwrite: true);
                 fileSystem.File.SetLastWriteTimeUtc(file.Destination, fileSystem.File.GetLastWriteTimeUtc(file.Source));
+                DeleteMacCompanion(file.Destination);
                 copied += file.Size;
                 var percent = plan.BytesToCopy > 0 ? (int)(copied * 100 / plan.BytesToCopy) : (i + 1) * 100 / plan.Files.Count;
                 operation.Report(new(Message: file.Relative, Percent: percent));
@@ -147,6 +165,19 @@ public sealed class SdCardInstaller(
         {
             operation.Report(new(CanCancel: false));
         }
+    }
+
+    /// <summary>
+    /// macOS may keep a file's attributes in a second file, "._name", on a FAT32 card. A Wii takes that for a file of
+    /// its own, such as a Riivolution XML that can't be read.
+    /// </summary>
+    private void DeleteMacCompanion(string path)
+    {
+        if (!environment.IsMacOS)
+            return;
+        var companion = fileSystem.Path.Combine(fileSystem.Path.GetDirectoryName(path)!, "._" + fileSystem.Path.GetFileName(path));
+        if (fileSystem.File.Exists(companion))
+            fileSystem.File.Delete(companion);
     }
 
     /// <summary>The update a console downloaded in the game lives in the pack's mod folder on the card, never in the zip.</summary>
