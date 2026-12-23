@@ -121,7 +121,38 @@
                            Foreground="{DynamicResource MutedTextColor}" />
 
                 <Panel Margin="0,20,0,0">
-                    <!-- Where the launcher keeps its files, before anything is downloaded -->
+                    <!-- Installed or portable -->
+                    <StackPanel x:Name="PlacementPanel" Spacing="10">
+                        <shellControls:InfoCard x:Name="InstallTile" IconData="{StaticResource Download}"
+                                                Title="{loc:T onboarding.place_install}" Click="Install_OnClick" />
+                        <shellControls:InfoCard x:Name="PortableTile" IconData="{StaticResource Folder}"
+                                                Title="{loc:T onboarding.place_portable}" Detail="{loc:T onboarding.place_portable_description}"
+                                                Click="Portable_OnClick" />
+                    </StackPanel>
+
+                    <!-- The folder for it -->
+                    <StackPanel x:Name="PlacementFolderPanel" Spacing="12">
+                        <Border Classes="Card InfoBox">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <Border Classes="InfoIcon"><PathIcon Data="{StaticResource Folder}" /></Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="PlacementFolderText" Classes="BodyText" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="PlacementFreeSpaceText" Classes="TinyText" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <components:ToggleCheckBox x:Name="DesktopShortcutToggle" IsChecked="True" Margin="2,0,0,0"
+                                                   Content="{loc:T onboarding.place_desktop_shortcut}" />
+                        <TextBlock x:Name="PlacementErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
+                        <components:ActionButton x:Name="PlaceButton" Tone="Brand" HorizontalAlignment="Stretch" Click="Place_OnClick" />
+                        <components:ActionButton x:Name="PlacementChangeButton" Variant="Link" Tone="Secondary"
+                                                 HorizontalAlignment="Center"
+                                                 Text="{loc:T onboarding.data_change}" Click="PlacementChange_OnClick" />
+                        <TextBlock x:Name="PlacementHintText" Classes="TinyText" TextWrapping="Wrap"
+                                   Text="{loc:T onboarding.place_hint}" />
+                    </StackPanel>
+
+                    <!-- Where the launcher keeps its files, when the program itself has its place already -->
                     <StackPanel x:Name="DataLocationPanel" Spacing="12">
                         <Border Classes="Card InfoBox">
                             <Grid ColumnDefinitions="Auto,*">

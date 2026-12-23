@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.Shared.IO;
 using WheelWizard.Shared.Platform;
 
@@ -9,6 +10,12 @@ public static class ApplicationDataComposition
     public static IServiceCollection AddApplicationData(this IServiceCollection services, IApplicationDataLocation? applicationData = null)
     {
         services.AddSingleton<ApplicationDataOperationGate>();
+        services.AddSingleton<ILauncherPlacement, LauncherPlacement>();
+        services.AddSingleton<IPortablePaths, PortablePaths>();
+        if (OperatingSystem.IsWindows())
+            services.AddSingleton<ILauncherShortcuts, WindowsLauncherShortcuts>();
+        else
+            services.AddSingleton<ILauncherShortcuts, LinuxLauncherShortcuts>();
         if (applicationData != null)
             services.AddSingleton(applicationData);
         else
@@ -25,9 +32,11 @@ public static class ApplicationDataComposition
     public static IApplicationDataLocation CreateLocation(IFileSystem fileSystem, IRuntimeEnvironment environment)
     {
         var directories = new ApplicationDataDirectories(fileSystem, environment);
-        IApplicationDataLocationStore store = environment.IsWindows
-            ? new WindowsApplicationDataLocationStore()
-            : new FileApplicationDataLocationStore(fileSystem, directories);
+        // The registry belongs to the user of this PC, so a portable copy keeps a changed data folder to itself.
+        IApplicationDataLocationStore store =
+            environment.IsWindows && directories.PortableFolderPath is null
+                ? new WindowsApplicationDataLocationStore()
+                : new FileApplicationDataLocationStore(fileSystem, directories);
         return new ApplicationDataLocation(fileSystem, directories, store, new DirectoryTransferService(fileSystem));
     }
 }

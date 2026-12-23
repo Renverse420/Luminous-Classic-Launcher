@@ -190,6 +190,9 @@ public sealed partial class NativeBuildService(
         CopyMiis(dolphinPaths.WiiFolderPath, NandDir);
         try
         {
+            // The folders may have moved since the build.
+            if (ReadDiscInfo() is { } disc)
+                WriteConfig(pack, disc);
             using var process = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = ProductDir(pack), UseShellExecute = false });
             return Ok();
         }
@@ -385,9 +388,10 @@ public sealed partial class NativeBuildService(
 
     private sealed record DiscInfo(string GamePath, long Size, DateTime LastWriteUtc, string DataPath, string DolSha256)
     {
+        // By its name and not its folder: the game file of a portable launcher moves with it, and drive letters change.
         public bool Matches(string? gamePath) =>
             !string.IsNullOrWhiteSpace(gamePath)
-            && string.Equals(Path.GetFullPath(gamePath), GamePath, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Path.GetFileName(gamePath), Path.GetFileName(GamePath), StringComparison.OrdinalIgnoreCase)
             && File.Exists(gamePath)
             && new FileInfo(gamePath).Length == Size
             && new FileInfo(gamePath).LastWriteTimeUtc == LastWriteUtc;
@@ -398,12 +402,33 @@ public sealed partial class NativeBuildService(
         var file = Path.Combine(DiscDir, "disc.json");
         try
         {
-            return File.Exists(file) ? JsonSerializer.Deserialize<DiscInfo>(File.ReadAllText(file), JsonOptions) : null;
+            var disc = File.Exists(file) ? JsonSerializer.Deserialize<DiscInfo>(File.ReadAllText(file), JsonOptions) : null;
+            return disc is null ? null : disc with { DataPath = MovedDataPath(disc.DataPath, DiscDir) };
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The disc's files after the launcher's data folder was moved: they are always in <paramref name="discFolder"/>, at the
+    /// same place inside it as before.
+    /// </summary>
+    public static string MovedDataPath(string dataPath, string discFolder)
+    {
+        var folderName = Path.DirectorySeparatorChar + Path.GetFileName(discFolder) + Path.DirectorySeparatorChar;
+        var inside = dataPath.LastIndexOf(folderName, StringComparison.OrdinalIgnoreCase);
+        return inside < 0 ? dataPath : Path.Combine(discFolder, dataPath[(inside + folderName.Length)..]);
+    }
+
+    private void WriteConfig(PackDefinition pack, DiscInfo disc)
+    {
+        var config = Path.Combine(ProductDir(pack), "UserData", "Config.toml");
+        var existing = File.Exists(config) ? File.ReadAllText(config) : null;
+        var text = ConfigToml(existing, disc.DataPath, NandDir, paths.GetPackFolderPath(pack));
+        if (text != existing)
+            File.WriteAllText(config, text);
     }
 
     private async Task<OperationResult<DiscInfo>> EnsureDiscAsync(string game, DistributionOperation operation)
@@ -708,11 +733,7 @@ public sealed partial class NativeBuildService(
         File.WriteAllText(Path.Combine(target, "portable.txt"), "portable\n");
         Directory.CreateDirectory(Path.Combine(target, "UserData"));
         Directory.CreateDirectory(NandDir);
-        var config = Path.Combine(target, "UserData", "Config.toml");
-        File.WriteAllText(
-            config,
-            ConfigToml(File.Exists(config) ? File.ReadAllText(config) : null, disc.DataPath, NandDir, paths.GetPackFolderPath(pack))
-        );
+        WriteConfig(pack, disc);
 
         var info = new NativeBuildInfo(
             NativeToolkitRelease.Tag,

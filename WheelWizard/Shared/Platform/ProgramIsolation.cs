@@ -18,6 +18,8 @@ public sealed record ProgramIsolation(string? Name, bool IsStoreApp, IReadOnlyLi
         ["SbieDll.dll"] = "Sandboxie",
     };
 
+    public static bool IsInStoreApp => OperatingSystem.IsWindows() && GetStoreApp() is not null;
+
     public static ProgramIsolation Inspect()
     {
         if (!OperatingSystem.IsWindows())

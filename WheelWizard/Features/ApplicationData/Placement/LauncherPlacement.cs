@@ -1,0 +1,434 @@
+using System.Diagnostics;
+using System.IO.Abstractions;
+using Microsoft.Extensions.Logging;
+using WheelWizard.ApplicationLifecycle.Logging;
+using WheelWizard.Settings;
+using WheelWizard.Shared.IO;
+using WheelWizard.Shared.Platform;
+using WheelWizard.Shared.Processes;
+
+namespace WheelWizard.ApplicationData.Placement;
+
+public sealed class LauncherPlacement(
+    IFileSystem fileSystem,
+    IRuntimeEnvironment environment,
+    IApplicationProcess application,
+    IProcessLauncher processes,
+    IApplicationDataLocation applicationData,
+    IDirectoryTransferService transfer,
+    ApplicationDataOperationGate operationGate,
+    ISettingsManager settings,
+    IApplicationLogFiles logFiles,
+    ILauncherShortcuts shortcuts,
+    ILogger<LauncherPlacement> logger
+) : ILauncherPlacement
+{
+    private const string FolderName = ApplicationDataDirectories.FolderName;
+    private const string ConfigFileName = "config.json";
+    private const string ReplacedProgramVariable = "LCL_REPLACED_PROGRAM";
+
+    // Dolphin and the packs' native programs. On Linux "dolphin" is KDE's file manager.
+    private string[] GameProcesses => environment.IsLinux ? ["dolphin-emu"] : ["Dolphin", "dolphin-emu", "LuminousRedux", "CTGPClassic"];
+
+    private const string PortableNote = """
+        This file makes the Luminous & Classic Launcher portable: everything it needs is in this folder.
+        You can move the folder or put it on a USB stick. Keep this file next to the program.
+        """;
+
+    private string ProgramName => environment.IsWindows ? FolderName + ".exe" : FolderName;
+
+    private string? OwnFolderPath =>
+        application.ExecutablePath is { } program ? fileSystem.Path.GetDirectoryName(fileSystem.Path.NormalizePath(program)) : null;
+
+    public bool CanMakeDesktopShortcut => environment.IsWindows;
+
+    // On a Mac the app is installed by dragging it to Applications, and a Flatpak has its place already. A program that a
+    // Store app started has a registry and an AppData of its own: what it installs is not there for the next start.
+    private bool CanBePlaced =>
+        (environment.IsWindows || environment.IsLinux)
+        && !environment.IsFlatpakSandboxed(fileSystem)
+        && application is { IsSingleFile: true, IsStoreAppChild: false }
+        && OwnFolderPath is not null;
+
+    public bool CanChoose => CanBePlaced && !IsPlaced;
+
+    public bool CanMakePortable => CanBePlaced && applicationData.PortableFolderPath is null;
+
+    public bool IsPlaced =>
+        applicationData.PortableFolderPath is not null
+        || applicationData.IsCustom
+            && OwnFolderPath is { } folder
+            && fileSystem.Path.PathsEqual(applicationData.DirectoryPath, ApplicationDataDirectories.DataFolderNextTo(fileSystem, folder));
+
+    public string SuggestFolder(LauncherPlacementMode mode)
+    {
+        if (mode == LauncherPlacementMode.Portable)
+            return FolderFor(OwnFolderPath ?? application.WorkingDirectory);
+
+        var programs = environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return environment.IsWindows
+            ? fileSystem.Path.Combine(programs, "Programs", FolderName)
+            : fileSystem.Path.Combine(programs, FolderName);
+    }
+
+    public string FolderFor(string picked)
+    {
+        var folder = fileSystem.Path.NormalizePath(picked);
+        return !fileSystem.Path.IsRootDirectory(folder) && IsFree(folder) ? folder : fileSystem.Path.Combine(folder, FolderName);
+    }
+
+    public bool CopiesProgramTo(string folder) => OwnFolderPath is not { } own || !fileSystem.Path.PathsEqual(own, folder);
+
+    public bool MovesDataTo(string folder)
+    {
+        var data = ApplicationDataDirectories.DataFolderNextTo(fileSystem, folder);
+        return !IsCurrentData(data) && !HasLauncherData(data);
+    }
+
+    public OperationResult Check(string folder)
+    {
+        try
+        {
+            var normalized = fileSystem.Path.NormalizePath(folder);
+            if (IsProtected(normalized))
+                return Fail(t("onboarding.place_error.protected"));
+            if (
+                fileSystem.Path.PathsEqual(normalized, applicationData.DirectoryPath)
+                || fileSystem.Path.IsDescendantPath(normalized, applicationData.DirectoryPath)
+            )
+                return Fail(t("onboarding.place_error.own_data"));
+            return IsFree(normalized) ? Ok() : Fail(t("onboarding.place_error.not_empty"));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Fail(t("onboarding.place_error.no_access"));
+        }
+    }
+
+    public async Task<OperationResult<PlacedLauncher>> PlaceAsync(
+        LauncherPlacementMode mode,
+        string folder,
+        bool desktopShortcut,
+        IProgress<double>? progress = null
+    )
+    {
+        var check = Check(folder);
+        if (check.IsFailure)
+            return check.Error;
+        // A game that runs has the packs' files open.
+        if (IsInUse && GameProcesses.Any(name => processes.GetProcessIds(name).Count > 0))
+            return Fail(t("portable.close_game"));
+        using var operation = operationGate.TryEnter();
+        if (operation is null)
+            return Fail(t("message_error.data_folder_move.busy"));
+        return await Task.Run(() => Place(mode, fileSystem.Path.NormalizePath(folder), desktopShortcut, progress));
+    }
+
+    public OperationResult Restart(PlacedLauncher placed)
+    {
+        var start = new ProcessStartInfo(placed.ProgramPath)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = fileSystem.Path.GetDirectoryName(placed.ProgramPath)!,
+        };
+        // Would send the new program back to this one's folder.
+        start.Environment.Remove("LCL_BASEDIR");
+        if (placed.ReplacedProgramPath is { } replaced)
+            start.Environment[ReplacedProgramVariable] = replaced;
+        return TryCatch(
+            () =>
+            {
+                processes.Start(start);
+                application.Exit(0);
+            },
+            errorMessage: t("onboarding.place_error.not_started", new { path = placed.ProgramPath })
+        );
+    }
+
+    public void RemoveReplacedProgram()
+    {
+        var program = Environment.GetEnvironmentVariable(ReplacedProgramVariable);
+        // Not for the programs this one starts.
+        Environment.SetEnvironmentVariable(ReplacedProgramVariable, null);
+        if (
+            string.IsNullOrEmpty(program)
+            || applicationData.PortableFolderPath is null
+            || fileSystem.Path.GetFileName(program) != ProgramName
+        )
+            return;
+        var folder = fileSystem.Path.GetDirectoryName(program)!;
+        if (OwnFolderPath is not { } own || fileSystem.Path.PathsEqual(own, folder))
+            return;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                fileSystem.File.Delete(program);
+                if (fileSystem.Directory.Exists(folder) && fileSystem.IsDirectoryEmpty(folder))
+                    fileSystem.Directory.Delete(folder, recursive: false);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Windows needs a moment after a program has ended.
+                if (attempt < 10)
+                {
+                    Thread.Sleep(200);
+                    continue;
+                }
+                logger.LogWarning(exception, "The installed program stays in {Folder}", folder);
+                return;
+            }
+        }
+    }
+
+    private OperationResult<PlacedLauncher> Place(
+        LauncherPlacementMode mode,
+        string folder,
+        bool desktopShortcut,
+        IProgress<double>? progress
+    )
+    {
+        var undo = new Stack<Action>();
+        IDisposable? pausedLogs = null;
+        var replaced = mode == LauncherPlacementMode.Portable && IsPlaced ? application.ExecutablePath : null;
+        try
+        {
+            if (!fileSystem.Directory.Exists(folder))
+            {
+                fileSystem.Directory.CreateDirectory(folder);
+                undo.Push(() => fileSystem.Directory.Delete(folder, recursive: false));
+            }
+
+            var program = CopiesProgramTo(folder) ? CopyProgram(folder, undo) : application.ExecutablePath!;
+            var data = ApplicationDataDirectories.DataFolderNextTo(fileSystem, folder);
+            var marker = fileSystem.Path.Combine(folder, ApplicationDataDirectories.PortableMarkerName);
+            var unfinishedMarker = marker + "_new";
+            if (mode == LauncherPlacementMode.Portable)
+            {
+                // It only counts once the data is there: moving that can take minutes, and may be cut off.
+                fileSystem.File.WriteAllText(unfinishedMarker, PortableNote);
+                undo.Push(() => fileSystem.File.Delete(unfinishedMarker));
+            }
+            else if (mode == LauncherPlacementMode.Installed)
+            {
+                // Left by a portable copy that was in this folder before; the program would stay portable.
+                fileSystem.File.Delete(marker);
+            }
+
+            if (!fileSystem.Directory.Exists(data))
+                undo.Push(() => DeleteUnfinishedCopy(data));
+
+            logger.LogInformation("The launcher gets its place: {Mode} in {Folder}", mode, folder);
+            // The log files are moved too. They stay closed after that: this program ends now, and must not make its old folder again.
+            pausedLogs = logFiles.Pause();
+            string? leftBehind = null;
+            var moved =
+                mode == LauncherPlacementMode.Portable
+                    ? MovePortableData(data, progress, out leftBehind)
+                    : MoveInstalledData(data, progress);
+            if (moved.IsFailure)
+            {
+                Undo(undo);
+                pausedLogs.Dispose();
+                logger.LogError("The launcher's data could not be put into {Folder}: {Message}", data, moved.Error.Message);
+                return moved.Error;
+            }
+            undo.Clear();
+
+            if (mode == LauncherPlacementMode.Portable)
+            {
+                fileSystem.File.Move(unfinishedMarker, marker, overwrite: true);
+                ForgetDataFolder(data);
+                if (replaced is not null && shortcuts.Remove() is { IsFailure: true } kept)
+                    logger.LogWarning("The shortcuts of the installed launcher stay: {Message}", kept.Error.Message);
+                return new PlacedLauncher(program, null)
+                {
+                    LeftBehind = leftBehind,
+                    ReplacedProgramPath = CopiesProgramTo(folder) ? replaced : null,
+                };
+            }
+
+            var made = shortcuts.Create(program, desktopShortcut);
+            return new PlacedLauncher(program, made.IsFailure ? made.Error.Message : null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Undo(undo);
+            pausedLogs?.Dispose();
+            logger.LogError(exception, "The launcher could not be put into {Folder}", folder);
+            return new OperationError
+            {
+                Message =
+                    exception is IOException full && DriveExtensions.IsDiskFull(full)
+                        ? DriveExtensions.DiskFull().Message
+                        : t("onboarding.place_error.no_access"),
+                Exception = exception,
+            };
+        }
+    }
+
+    /// <summary>Copies only the contents: Windows' "downloaded from the internet" note would ask about the program a second time.</summary>
+    private string CopyProgram(string folder, Stack<Action> undo)
+    {
+        var program = fileSystem.Path.Combine(folder, ProgramName);
+        var unfinished = program + "_new";
+        var isNew = !fileSystem.File.Exists(program);
+        try
+        {
+            using (var source = fileSystem.FileStream.New(application.ExecutablePath!, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (var target = fileSystem.File.Create(unfinished))
+                source.CopyTo(target);
+            if (!environment.IsWindows)
+                MakeExecutable(unfinished);
+            fileSystem.File.Move(unfinished, program, overwrite: true);
+        }
+        catch
+        {
+            fileSystem.File.Delete(unfinished);
+            throw;
+        }
+
+        if (isNew)
+            undo.Push(() => fileSystem.File.Delete(program));
+        return program;
+    }
+
+    private void MakeExecutable(string program)
+    {
+        if (!OperatingSystem.IsWindows())
+            fileSystem.File.SetUnixFileMode(
+                program,
+                UnixFileMode.UserRead
+                    | UnixFileMode.UserWrite
+                    | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead
+                    | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead
+                    | UnixFileMode.OtherExecute
+            );
+    }
+
+    private OperationResult MoveInstalledData(string data, IProgress<double>? progress)
+    {
+        string error;
+        if (HasLauncherData(data) || IsCurrentData(data))
+            return applicationData.TryUseExisting(data, out error) ? Ok() : Fail(error);
+        if (!applicationData.TryMove(data, out error, out _, progress))
+            return Fail(error);
+        if (!string.IsNullOrEmpty(error))
+            logger.LogWarning("Moving the launcher's data: {Message}", error);
+        return Ok();
+    }
+
+    private OperationResult MovePortableData(string data, IProgress<double>? progress, out string? leftBehind)
+    {
+        leftBehind = null;
+        var source = applicationData.DirectoryPath;
+        if (HasLauncherData(data) || IsCurrentData(data) || !fileSystem.Directory.Exists(source) || TryRename(source, data))
+            return Ok();
+
+        var size = fileSystem
+            .Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
+            .Sum(file => fileSystem.FileInfo.New(file).Length);
+        if (fileSystem.LacksSpace(fileSystem.Path.GetDirectoryName(data)!, size))
+            return DriveExtensions.DiskFull();
+        var result = transfer.MoveContents(source, data, progress: progress);
+        if (result.Outcome is DirectoryMoveOutcome.CopyFailed or DirectoryMoveOutcome.VerificationFailed)
+            return Fail(result.ErrorMessage ?? t("onboarding.place_error.no_access"));
+        if (result.Outcome == DirectoryMoveOutcome.SourceDeletionFailed)
+        {
+            leftBehind = source;
+            logger.LogWarning("The earlier data folder could not be deleted: {Message}", result.ErrorMessage);
+        }
+        return Ok();
+    }
+
+    /// <summary>On the same drive everything moves at once, however much it is.</summary>
+    private bool TryRename(string source, string data)
+    {
+        try
+        {
+            if (fileSystem.Path.GetPathRoot(source) != fileSystem.Path.GetPathRoot(data) || fileSystem.Directory.Exists(data))
+                return false;
+            // A link would only be moved itself.
+            if (fileSystem.DirectoryInfo.New(source).LinkTarget is not null)
+                return false;
+            fileSystem.Directory.Move(source, data);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogInformation("The data has to be copied: {Message}", exception.Message);
+            return false;
+        }
+    }
+
+    // A portable copy leaves nothing in the registry. What this program still writes goes to the new folder.
+    private void ForgetDataFolder(string data)
+    {
+        if (!applicationData.TryUseExisting(data, out var error, remember: false))
+            logger.LogWarning("The earlier data folder stays saved: {Message}", error);
+    }
+
+    // Only until the data has moved: the files are still complete in the old folder then.
+    private void DeleteUnfinishedCopy(string data)
+    {
+        if (fileSystem.Directory.Exists(data))
+            fileSystem.Directory.Delete(data, recursive: true);
+    }
+
+    private void Undo(Stack<Action> undo)
+    {
+        while (undo.TryPop(out var step))
+        {
+            try
+            {
+                step();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(exception, "Something stays behind after the launcher could not be placed");
+            }
+        }
+    }
+
+    // Before the setup is finished there is nothing in the data folder that someone would miss.
+    private bool IsInUse => settings.Get(settings.ONBOARDING_COMPLETED);
+
+    private bool IsCurrentData(string data) => fileSystem.Path.PathsEqual(data, applicationData.DirectoryPath);
+
+    private bool HasLauncherData(string data) => fileSystem.File.Exists(fileSystem.Path.Combine(data, ConfigFileName));
+
+    /// <summary>Not there yet, empty, only this program, or an earlier place of the launcher.</summary>
+    private bool IsFree(string folder)
+    {
+        if (fileSystem.File.Exists(folder))
+            return false;
+        var data = ApplicationDataDirectories.DataFolderNextTo(fileSystem, folder);
+        // Another launcher's packs and settings may not take the place of the ones in use here.
+        if (!fileSystem.Directory.Exists(folder) || IsCurrentData(data) || HasLauncherData(data) && !IsInUse)
+            return true;
+        var own = application.ExecutablePath;
+        return fileSystem
+            .Directory.EnumerateFileSystemEntries(folder)
+            .All(entry => own is not null && fileSystem.Path.PathsEqual(entry, own));
+    }
+
+    /// <summary>Folders where only an administrator may write: Dolphin and the launcher's own updates would fail there.</summary>
+    private bool IsProtected(string folder)
+    {
+        if (!environment.IsWindows)
+            return false;
+        Environment.SpecialFolder[] ownedByWindows =
+        [
+            Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.Windows,
+        ];
+        return ownedByWindows
+            .Select(environment.GetFolderPath)
+            .Where(path => !string.IsNullOrEmpty(path))
+            .Any(path => fileSystem.Path.PathsEqual(folder, path) || fileSystem.Path.IsDescendantPath(folder, path));
+    }
+}
