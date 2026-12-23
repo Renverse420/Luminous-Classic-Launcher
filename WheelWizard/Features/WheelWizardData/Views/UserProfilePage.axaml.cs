@@ -188,11 +188,6 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
 
     #endregion
 
-    /// <summary>
-    /// The card face is only this wide with the sidebar collapsed; the BR fills the room that leaves on its right.
-    /// </summary>
-    private const double BrStatMinWidth = 280;
-
     public UserProfilePage(
         ICustomCharactersService customCharacters,
         INavigationService navigation,
@@ -213,7 +208,6 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
         GreetWithMii();
         UpdatePage();
         DataContext = this;
-        CardFace.SizeChanged += (_, e) => BrStat.IsVisible = e.NewSize.Width >= BrStatMinWidth;
     }
 
     internal void RefreshSelectedProfile()

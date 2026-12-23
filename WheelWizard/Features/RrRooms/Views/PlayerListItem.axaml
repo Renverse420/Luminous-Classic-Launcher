@@ -8,7 +8,7 @@
         xmlns:communityControls="clr-namespace:WheelWizard.WheelWizardData.Views">
     <Design.PreviewWith>
         <StackPanel Background="{StaticResource Neutral950}">
-            <rooms:PlayerListItem Width="428" Height="124"
+            <rooms:PlayerListItem Width="408"
                                        FriendCode="1234-5678-9012"
                                        UserName="Lum Patch"
                                        Vr="5000"
@@ -17,13 +17,13 @@
                                        IsTopPlayer="True"
                                        TopLabel="TOP 3" />
 
-            <rooms:PlayerListItem Width="428" Height="124"
+            <rooms:PlayerListItem Width="408"
                                        FriendCode="1234-5678-9012"
                                        UserName="Someone Else"
                                        Vr="5000"
                                        HasBadges="True" />
 
-            <rooms:PlayerListItem Width="428" Height="124"
+            <rooms:PlayerListItem Width="408"
                                        FriendCode="1234-5678-9012"
                                        UserName="WantToBeeMe"
                                        Vr="5000"
@@ -31,13 +31,13 @@
                                        IsTopPlayer="True"
                                        TopLabel="TOP 12" />
 
-            <rooms:PlayerListItem Width="428" Height="124"
+            <rooms:PlayerListItem Width="408"
                                        FriendCode="1234-5678-9012"
                                        UserName="Random Guy"
                                        Vr="5000"
                                        HasBadges="False" />
 
-            <rooms:PlayerListItem Width="428" Height="124"
+            <rooms:PlayerListItem Width="408"
                                        FriendCode="1234-5678-9012"
                                        UserName="Someone Else"
                                        Vr="5000"
@@ -48,61 +48,53 @@
     <Style Selector="rooms|PlayerListItem">
         <Setter Property="Template">
             <ControlTemplate>
-                <Border Classes="BoxItemBackground">
-                    <Grid ColumnDefinitions="Auto,130,80,*">
-                        <Border Grid.Column="0" CornerRadius="999999" ClipToBounds="True"
-                                Background="{StaticResource Neutral950}" Width="50" Height="50" Margin="0,3">
+                <Border Classes="Card Opens" Padding="12,9,16,9">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+                        <Border Grid.Column="0" CornerRadius="999" ClipToBounds="True"
+                                Background="{DynamicResource PortraitFill}" Width="46" Height="46">
                             <miiImages:MiiImageLoader HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                              LoadingColor="{StaticResource Neutral600}"
+                                                              LoadingColor="{DynamicResource Neutral600}"
                                                               Mii="{TemplateBinding Mii}"
-                                                              FallBackColor="{StaticResource Neutral600}"
+                                                              FallBackColor="{DynamicResource Neutral600}"
                                                               ImageVariant="{x:Static miiVars:MiiImageVariants.PlayerListAvatar}" />
                         </Border>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <components:FormFieldLabel Text="{TemplateBinding UserName}" Margin="10,0,0,0" />
-                            <TextBlock Text="{TemplateBinding FriendCode}" FontSize="14"
-                                       Classes="TinyText" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                       Margin="10,0,0,0" />
+                        <StackPanel Grid.Column="1" Margin="14,0,10,0" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Text="{TemplateBinding UserName}" FontSize="14.5" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Neutral50}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{TemplateBinding FriendCode}" Classes="TinyText" />
                         </StackPanel>
 
+                        <components:ActionButton x:Name="PART_JoinRoomButton"
+                                           Grid.Column="2"
+                                           IsVisible="False"
+                                           Tone="Brand"
+                                           Text=""
+                                           IconData="{StaticResource Road}"
+                                           FontSize="12"
+                                           Padding="8,5"
+                                           Margin="0,0,10,0"
+                                           VerticalAlignment="Center"
+                                           ToolTip.Tip="{loc:T action.view_room}"
+                                           ToolTip.Placement="Pointer"
+                                           ToolTip.HorizontalOffset="12"
+                                           ToolTip.VerticalOffset="0"
+                                           ToolTip.ShowDelay="20" />
 
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <components:FormFieldLabel Text="{loc:T attribute.vr_abbreviation}"
-                                                       Margin="10,0,0,0" />
-                            <TextBlock Text="{TemplateBinding Vr}" FontSize="14"
-                                       Classes="TinyText" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                       Margin="10,0,0,0" />
+                        <components:StatusBadge x:Name="PART_TopLabelBadge" Grid.Column="3" VerticalAlignment="Center"
+                                IsVisible="{TemplateBinding IsTopPlayer}" Margin="0,0,10,0"
+                                Text="{TemplateBinding TopLabel}" Variant="{TemplateBinding TopLabelVariant}" />
+
+                        <components:StatusBadge Grid.Column="4" VerticalAlignment="Center"
+                            IsVisible="{TemplateBinding IsOpenHost}" IconData="{StaticResource LockOpen}"
+                            Variant="Brand" Text="" Margin="0,0,12,0" ToolTip.Tip="Open Host" ToolTip.Placement="Top" ToolTip.ShowDelay="20" />
+
+                        <StackPanel Grid.Column="5" VerticalAlignment="Center" Spacing="2" Background="Transparent"
+                                    ToolTip.Tip="{loc:T attribute.vr_full}">
+                            <TextBlock Text="{TemplateBinding Vr}" FontSize="14.5" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                       Foreground="{DynamicResource Neutral50}" />
+                            <TextBlock Text="{loc:T attribute.vr_abbreviation}" Classes="TinyText" HorizontalAlignment="Right" />
                         </StackPanel>
-
-                        <Grid Grid.Column="3" ColumnDefinitions="*,Auto,Auto,Auto" VerticalAlignment="Center">
-
-                            <components:ActionButton x:Name="PART_JoinRoomButton"
-                                               Grid.Column="1"
-                                               IsVisible="False"
-                                               Tone="Brand"
-                                               Text=""
-                                               IconData="{StaticResource Road}"
-                                               FontSize="12"
-                                               Padding="8,5"
-                                               Margin="0,0,8,0"
-                                               VerticalAlignment="Center"
-                                               HorizontalAlignment="Right"
-                                               ToolTip.Tip="{loc:T action.view_room}"
-                                               ToolTip.Placement="Pointer"
-                                               ToolTip.HorizontalOffset="12"
-                                               ToolTip.VerticalOffset="0"
-                                               ToolTip.ShowDelay="20" />
-
-                            <components:StatusBadge x:Name="PART_TopLabelBadge" Grid.Column="2"
-                                    VerticalAlignment="Center" HorizontalAlignment="Right"
-                                    IsVisible="{TemplateBinding IsTopPlayer}" Margin="0,0,10,0"
-                                    Text="{TemplateBinding TopLabel}" Variant="{TemplateBinding TopLabelVariant}" />
-
-                            <components:StatusBadge Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right"
-                                IsVisible="{TemplateBinding IsOpenHost}" IconData="{StaticResource LockOpen}"
-                                Variant="Brand" Text="" Margin="0,0,10,0" ToolTip.Tip="Open Host" ToolTip.Placement="Top" ToolTip.ShowDelay="20" />
-                        </Grid>
                     </Grid>
                 </Border>
             </ControlTemplate>

@@ -10,8 +10,8 @@
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel>
             <!-- File location settings -->
-            <StackPanel Margin="0,10,0,0">
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+            <StackPanel Margin="0,16,0,0">
+                <StackPanel Orientation="Horizontal" Margin="2,0,0,8">
                     <components1:FormFieldLabel Text="{loc:T section.location_paths}" />
                     <Border x:Name="LocationWarningIcon"
                             ToolTip.Tip="{loc:T helper_text.must_set_paths}"
@@ -22,7 +22,7 @@
                     </Border>
                 </StackPanel>
     
-                <StackPanel Spacing="4" Margin="0,0,0,7">
+                <StackPanel Spacing="3" Margin="0,0,0,8">
                     <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowTop"
                             x:Name="DolphinExecutableField"
                             ClipToBounds="True">
@@ -30,7 +30,7 @@
                             <PathIcon Grid.Column="0"
                                       x:Name="DolphinExecutableCompleteIcon"
                                       Data="{StaticResource SuccessTip}"
-                                      Foreground="{StaticResource Brand300}"
+                                      Foreground="{StaticResource Success400}"
                                       Width="18" Height="18"
                                       Margin="0,0,10,0"
                                       VerticalAlignment="Center"
@@ -79,7 +79,7 @@
                             <PathIcon Grid.Column="0"
                                       x:Name="GameLocationCompleteIcon"
                                       Data="{StaticResource SuccessTip}"
-                                      Foreground="{StaticResource Brand300}"
+                                      Foreground="{StaticResource Success400}"
                                       Width="18" Height="18"
                                       Margin="0,0,10,0"
                                       VerticalAlignment="Center"
@@ -128,7 +128,7 @@
                             <PathIcon Grid.Column="0"
                                       x:Name="DolphinUserFolderCompleteIcon"
                                       Data="{StaticResource SuccessTip}"
-                                      Foreground="{StaticResource Brand300}"
+                                      Foreground="{StaticResource Success400}"
                                       Width="18" Height="18"
                                       Margin="0,0,10,0"
                                       VerticalAlignment="Center"

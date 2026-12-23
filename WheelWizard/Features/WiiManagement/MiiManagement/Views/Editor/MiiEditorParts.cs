@@ -182,22 +182,23 @@ public static class MiiEditorParts
 
     private static IEnumerable<MiiPartDefinition> Build()
     {
-        var skin = new SolidColorBrush(ViewUtils.Colors.Neutral50);
-        var skinBorder = new SolidColorBrush(ViewUtils.Colors.Neutral300);
+        // Read each time an icon is drawn: they differ between the packs' looks.
+        static SolidColorBrush Skin() => new(ViewUtils.Colors.Neutral50);
+        static SolidColorBrush SkinBorder() => new(ViewUtils.Colors.Neutral300);
         var black = new SolidColorBrush(ViewUtils.Colors.Black);
         var none = new SolidColorBrush(ViewUtils.Colors.Danger400);
 
         void FaceIcon(MultiColoredIcon b)
         {
-            b.Color1 = skin;
-            b.Color2 = skinBorder;
+            b.Color1 = Skin();
+            b.Color2 = SkinBorder();
             b.Color3 = Brushes.Transparent;
         }
 
         void HairIcon(MultiColoredIcon b)
         {
             b.Color1 = new SolidColorBrush(ViewUtils.Colors.Neutral100);
-            b.Color2 = skinBorder;
+            b.Color2 = SkinBorder();
             b.Color3 = Brushes.Black;
             b.Color4 = new SolidColorBrush(ViewUtils.Colors.Brand800);
             b.Color5 = new SolidColorBrush(ViewUtils.Colors.Brand900);
@@ -218,8 +219,8 @@ public static class MiiEditorParts
 
         void SkinPartIcon(MultiColoredIcon b, IBrush partColor)
         {
-            b.Color1 = skin;
-            b.Color2 = skinBorder;
+            b.Color1 = Skin();
+            b.Color2 = SkinBorder();
             b.Color3 = partColor;
             b.Color4 = none;
         }
@@ -477,7 +478,6 @@ public static class MiiEditorParts
             );
         }
 
-        var glassesColor = new SolidColorBrush(ViewUtils.Colors.Neutral600);
         yield return new MiiPartDefinition
         {
             Part = MiiEditPart.Glasses,
@@ -485,7 +485,7 @@ public static class MiiEditorParts
             RenderPart = HeadPart.Glasses,
             TitleKey = "attribute.mii_section.glasses",
             Icon = "MiiGlasses01",
-            StyleIcon = b => SkinPartIcon(b, glassesColor),
+            StyleIcon = b => SkinPartIcon(b, new SolidColorBrush(ViewUtils.Colors.Neutral600)),
             Variants = new MiiVariants(1, 9, m => (int)m.MiiGlasses.Type, (m, v) => SetGlasses(m, type: (MiiGlassesType)v))
             {
                 IconPrefix = "MiiGlasses",

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -43,7 +44,7 @@ public sealed class ModalHost : Grid
                 e.Handled = true;
             }
         };
-        var body = new Border { Padding = (Thickness)_owner.FindResource("EdgeGap")!, Child = content };
+        var body = new Border { Padding = (Thickness)_owner.FindResource("ModalPadding")!, Child = content };
         var panel = new Border
         {
             Name = "ModalPanel",
@@ -51,10 +52,11 @@ public sealed class ModalHost : Grid
             Margin = new Thickness(24),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Background = _owner.FindResource("BackgroundColor") as IBrush,
-            BorderBrush = _owner.FindResource("BackgroundLineColor") as IBrush,
+            [!Border.BackgroundProperty] = new DynamicResourceExtension("PopupSurface"),
+            [!Border.BorderBrushProperty] = new DynamicResourceExtension("PopupEdge"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(8),
+            CornerRadius = new CornerRadius(16),
+            BoxShadow = BoxShadows.Parse("0 18 60 0 #A6000000"),
             ClipToBounds = true,
             Focusable = true,
         };

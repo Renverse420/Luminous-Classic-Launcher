@@ -1,19 +1,25 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:converters="clr-namespace:WheelWizard.Views.Converters"
+             xmlns:themes="clr-namespace:WheelWizard.Views.Themes"
              x:Class="WheelWizard.Views.App"
              Name="Luminous &amp; Classic Launcher"
-             RequestedThemeVariant="Default">
-    <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+             RequestedThemeVariant="{x:Static themes:PackThemes.Luminous}">
+    <!-- The look follows the pack that is selected: PackAppearance sets it at startup and on every switch. -->
 
     <Application.Resources>
         <ResourceDictionary>
-            <FontFamily x:Key="DefaultFont">avares://WheelWizard/Resources/Fonts/Roboto-Regular.ttf#Roboto, avares://WheelWizard/Resources/Fonts/ctmkf.ttf#CTMKF</FontFamily>
+            <FontFamily x:Key="DefaultFont">avares://Avalonia.Fonts.Inter/Assets#Inter, avares://WheelWizard/Resources/Fonts/ctmkf.ttf#CTMKF</FontFamily>
 
             <!-- CONSTANTS -->
             <x:TimeSpan x:Key="ControlAnimationDuration">0:0:0.12</x:TimeSpan>
             <x:TimeSpan x:Key="SegmentAnimationDuration">0:0:0.24</x:TimeSpan>
             <x:Boolean x:Key="ControlAnimationsEnabled">True</x:Boolean>
+            <!-- Luminous is also the fallback, for the previewer and for look-ups that name no theme. -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceInclude x:Key="Default" Source="Themes/LuminousTheme.axaml" />
+                <ResourceInclude x:Key="{x:Static themes:PackThemes.Classic}" Source="Themes/ClassicTheme.axaml" />
+            </ResourceDictionary.ThemeDictionaries>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceInclude Source="Styles/Resources/Constants.axaml" />
                 <ResourceInclude Source="Styles/Resources/Icons.axaml" />
@@ -41,11 +47,11 @@
                                 <Panel x:Name="PART_UnderlayWrapper">
                                     <Border x:Name="PART_WindowBorder" Background="Transparent"
                                             BorderThickness="{TemplateBinding FrameThickness}"
-                                            BorderBrush="{StaticResource Neutral600}" IsHitTestVisible="False" />
+                                            BorderBrush="{DynamicResource Neutral600}" IsHitTestVisible="False" />
                                     <Panel x:Name="PART_TitleBar" VerticalAlignment="Top"
                                            Height="{TemplateBinding TitleBarHeight}"
                                            IsVisible="{TemplateBinding HasTitleBar}"
-                                           Background="{StaticResource FrameColor}"
+                                           Background="{DynamicResource FrameColor}"
                                            WindowDecorationProperties.ElementRole="TitleBar" />
                                 </Panel>
                             </WindowDrawnDecorationsContent.Underlay>
@@ -82,18 +88,18 @@
                 </Setter>
                 <Style Selector="^ /template/ Button">
                     <Setter Property="Width" Value="30" />
-                    <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Neutral400}" />
                 </Style>
                 <Style Selector="^ /template/ Button:pointerover">
-                    <Setter Property="Foreground" Value="{StaticResource Neutral50}" />
+                    <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
                 </Style>
+                <!-- The window has one size: no button that never works -->
                 <Style Selector="^ /template/ Button:disabled">
-                    <Setter Property="Foreground" Value="{StaticResource Neutral950}" />
-                    <Setter Property="Opacity" Value="1" />
+                    <Setter Property="IsVisible" Value="False" />
                 </Style>
                 <Style Selector="^ /template/ Button#PART_MinimizeButton">
-                    <Setter Property="Background" Value="{StaticResource Neutral600}" />
-                    <Setter Property="BorderBrush" Value="{StaticResource Neutral500}" />
+                    <Setter Property="Background" Value="{DynamicResource Neutral600}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Neutral500}" />
                 </Style>
             </ControlTheme>
             <ControlTheme x:Key="LinuxWindowDecorations" TargetType="WindowDrawnDecorations"
@@ -143,12 +149,13 @@
         <StyleInclude Source="Components/ValueSlider.axaml" />
         <StyleInclude Source="Components/SegmentedControl.axaml" />
         <StyleInclude Source="avares://WheelWizard/Views/Shell/Controls/SidebarRadioButton.axaml" />
+        <StyleInclude Source="avares://WheelWizard/Views/Shell/Controls/PackSwitch.axaml" />
+        <StyleInclude Source="avares://WheelWizard/Views/Shell/Controls/InfoCard.axaml" />
         <StyleInclude Source="avares://WheelWizard/Features/WheelWizardData/Views/CommunityCountBadge.axaml" />
 
         <!-- PAGE/WHWZ SPECIFIC COMPONENTS -->
         <StyleInclude Source="avares://WheelWizard/Features/RrRooms/Views/PlayerListItem.axaml" />
         <StyleInclude Source="avares://WheelWizard/Features/WiiManagement/MiiManagement/Views/MiiBlock.axaml" />
-        <StyleInclude Source="avares://WheelWizard/Views/Shell/Controls/WheelTrail.axaml" />
         <StyleInclude Source="avares://WheelWizard/Features/MiiImages/Views/MiiPeeker.axaml" />
     </Application.Styles>
 </Application>

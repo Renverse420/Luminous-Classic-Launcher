@@ -59,7 +59,6 @@ public class MiiBlock : ToggleRadioButton
         }
 
         Tag = MiiName ?? String.Empty;
-        ClipToBounds = string.IsNullOrWhiteSpace(MiiName);
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

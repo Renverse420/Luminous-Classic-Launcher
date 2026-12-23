@@ -13,31 +13,28 @@
         xmlns:communityDialogs="clr-namespace:WheelWizard.WheelWizardData.Views.Dialogs">
     <Grid Width="400" RowDefinitions="Auto,*,Auto">
         <components:ModalHeading>
-            <TextBlock Grid.Row="0" Classes="TitleText" FontSize="20"
-                       Foreground="{StaticResource FormFieldLabelColor}"
+            <TextBlock Classes="TitleText" FontSize="18" VerticalAlignment="Center"
                        Text="Is this who you want to add?"
                        TextWrapping="Wrap" />
         </components:ModalHeading>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid RowDefinitions="Auto,Auto,Auto">
-
-
-                <Grid Grid.Row="1" Margin="0,16,0,10" ColumnDefinitions="Auto,*">
+            <Panel>
+                <Grid Margin="0,16,0,18" ColumnDefinitions="Auto,*">
                     <Border Grid.Column="0" Width="96" Height="96" CornerRadius="999999"
-                            ClipToBounds="True" Background="{StaticResource Neutral950}" Margin="0,0,16,0">
+                            ClipToBounds="True" Background="{DynamicResource ThumbSurface}" Margin="0,0,18,0">
                         <miiImages:MiiImageLoader HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
                                                  Mii="{Binding FriendMii}"
-                                                 LoadingColor="{StaticResource Neutral600}"
-                                                 FallBackColor="{StaticResource Neutral600}"
+                                                 LoadingColor="{DynamicResource Neutral600}"
+                                                 FallBackColor="{DynamicResource Neutral600}"
                                                  ImageVariant="{x:Static miiVars:MiiImageVariants.FriendsSideProfile}" />
                     </Border>
 
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
                         <TextBlock Classes="BodyText" FontSize="18"
-                                   Foreground="{StaticResource FormFieldLabelColor}"
+                                   Foreground="{DynamicResource FormFieldLabelColor}"
                                    Text="{Binding FriendName}" />
                         <TextBlock Classes="BodyText" FontSize="14"
-                                   Foreground="{StaticResource Neutral300}"
+                                   Foreground="{DynamicResource Neutral300}"
                                    Text="{Binding FriendCode}" />
                         <components:StatusBadge Text="{Binding FriendVr, StringFormat='VR {0}'}"
                                              Variant="Success"
@@ -45,9 +42,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="2" Background="{StaticResource BackgroundLineColor}" Height="1" />
-
-            </Grid>
+            </Panel>
         </ScrollViewer>
         <UniformGrid Grid.Row="2" Columns="2" HorizontalAlignment="Right" Margin="0,10,0,0">
             <components:ActionButton Text="{loc:T action.cancel}"

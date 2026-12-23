@@ -10,23 +10,16 @@
     <Grid Width="400" MinHeight="150" RowDefinitions="Auto,*,Auto">
         <components:ModalHeading>
             <SelectableTextBlock Classes="TitleText" x:Name="MainTextBlock"
-                                 HorizontalAlignment="Left" TextWrapping="Wrap"
-                                 Foreground="{StaticResource FormFieldLabelColor}"
+                                 HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"
                                  FontSize="18"/>
         </components:ModalHeading>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid RowDefinitions="*">
-                <StackPanel HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="0,10">
-
-
-                    <SelectableTextBlock Classes="BodyText" x:Name="ExtraTextBlock"
-                                         FontSize="14" TextWrapping="Wrap"
-                                         HorizontalAlignment="Left" Margin="0,10,0,0" />
-                    <components:ActionButton x:Name="LinkButton" IsVisible="False" FontSize="14" Margin="0,10,0,0"
-                                             HorizontalAlignment="Left" Click="LinkButton_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
-                </StackPanel>
-
-            </Grid>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,8,0,20">
+            <StackPanel HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                <SelectableTextBlock Classes="BodyText" x:Name="ExtraTextBlock"
+                                     FontSize="14" TextWrapping="Wrap" HorizontalAlignment="Left" />
+                <components:ActionButton x:Name="LinkButton" IsVisible="False" FontSize="14" Margin="0,10,0,0"
+                                         HorizontalAlignment="Left" Click="LinkButton_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
+            </StackPanel>
         </ScrollViewer>
         <UniformGrid Grid.Row="2" Columns="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                      x:Name="ButtonContainer">

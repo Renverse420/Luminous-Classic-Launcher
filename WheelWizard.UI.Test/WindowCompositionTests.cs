@@ -161,8 +161,10 @@ public class WindowCompositionTests
         }
     }
 
-    [AvaloniaFact]
-    public void SettingsContent_StaysStationaryWhileNavigationIsRevealed()
+    [AvaloniaTheory]
+    [InlineData(826)]
+    [InlineData(994)]
+    public void SettingsContent_ReachesFromTheTabsToThePagesRightEdge(double pageWidth)
     {
         var pages = Substitute.For<WheelWizard.Views.Shell.Navigation.IPageFactory>();
         pages.Create(Arg.Any<Type>(), Arg.Any<object[]>()).Returns(_ => new UserControl());
@@ -172,31 +174,20 @@ public class WindowCompositionTests
             new SettingsSignalBus(NullLogger<SettingsSignalBus>.Instance),
             pages
         );
-        page.UpdateLayoutWidth(572);
-        var host = new Border
-        {
-            Child = page,
-            Width = 415,
-            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
-        };
         using var window = new UiTestWindow
         {
-            Content = host,
-            Width = 572,
-            Height = 700,
+            Content = page,
+            Width = pageWidth,
+            Height = 658,
         };
         window.Show();
         window.UpdateLayout();
+        // The page is this wide with the sidebar open and folded: neither leaves a gap next to what the page shows.
         var content = page.FindControl<ContentControl>("SettingsContent")!;
-        var position = content.TranslatePoint(default, window);
-        var size = content.Bounds.Size;
-        foreach (var width in new[] { 415.0, 430.0, 480.0, 540.0, 572.0 })
-        {
-            host.Width = width;
-            window.UpdateLayout();
-            Assert.Equal(position, content.TranslatePoint(default, window));
-            Assert.Equal(size, content.Bounds.Size);
-        }
+        var tabs = page.FindControl<Grid>("SettingsNavigation")!;
+        var start = content.TranslatePoint(default, window)!.Value.X;
+        Assert.Equal(pageWidth, start + content.Bounds.Width);
+        Assert.InRange(start - tabs.TranslatePoint(new Point(tabs.Bounds.Width, 0), window)!.Value.X, 16, 40);
     }
 
     [AvaloniaFact]

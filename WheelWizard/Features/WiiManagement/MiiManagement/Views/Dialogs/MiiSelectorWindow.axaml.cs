@@ -51,9 +51,9 @@ public partial class MiiSelectorWindow : ModalContent
             {
                 Mii = mii,
                 IsGlobal = mii.IsGlobal(localMacAddress),
-                Width = 90,
-                Height = 90,
-                Margin = new(8, 10),
+                Width = 94,
+                Height = 118,
+                Margin = new(5),
                 IsChecked = mii.IsTheSameAs(selected),
             };
             miiBlock.PropertyChanged += (_, change) =>

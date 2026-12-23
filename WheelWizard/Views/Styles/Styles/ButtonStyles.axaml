@@ -9,7 +9,7 @@
     
     <Style Selector="Button.TopButton">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+        <Setter Property="Foreground" Value="{DynamicResource Neutral400}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Template">
             <ControlTemplate TargetType="Button">
@@ -25,7 +25,7 @@
     </Style>
     
     <Style Selector="Button.TopButton:pointerover">
-        <Setter Property="Foreground" Value="{StaticResource Neutral50}" />
+        <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
     </Style>
     
     <Style Selector="Button:pointerover">
