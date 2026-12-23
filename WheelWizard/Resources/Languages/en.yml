@@ -265,6 +265,7 @@ en:
     option: "Portable launcher"
     description: "Keep the launcher, both packs and your settings in one folder that you can move or take along on a USB stick."
     active: "Everything is in %{path}. You can move this folder while the launcher is closed."
+    data_elsewhere: "The launcher is in %{path}, but its files are in the folder above. Reset that to keep everything together again."
     action: "Make it portable"
     title: "Make the launcher portable"
     body: "The launcher, both packs and your settings go into this folder. You can then move it or take it along on a USB stick."

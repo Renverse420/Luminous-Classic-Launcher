@@ -171,6 +171,30 @@ public class PackLookTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(null, false, true)]
+    [InlineData("/stick/launcher", false, false)]
+    [InlineData("/stick/launcher", true, true)]
+    public async Task Settings_OfferAnotherDataFolder_OnlyWhereItDoesNotBreakAPortableLauncher(
+        string? portableFolder,
+        bool customData,
+        bool offered
+    )
+    {
+        using var shell = await TestShell.OpenAsync(_ => { }, portableFolder, customData);
+        shell.Navigation.NavigateTo<SettingsPage>(typeof(WhWzSettings));
+        shell.Window.UpdateLayout();
+        var page = Assert.Single(shell.Window.GetVisualDescendants().OfType<WhWzSettings>());
+
+        Assert.Equal(offered, page.FindControl<Control>("AppDataLocationRow")!.IsVisible);
+        Assert.Equal(portableFolder is not null, page.FindControl<Control>("PortableOpenButton")!.IsVisible);
+        Assert.Equal(
+            portableFolder is not null && !customData,
+            page.FindControl<SelectableTextBlock>("PortableStatusText")!.Text!.StartsWith("Everything is in /stick/launcher.")
+        );
+        Assert.Empty(PageReach.FindUnreachable(shell.Window));
+    }
+
     private static ResourceDictionary LoadTheme(string name) =>
         Assert.IsType<ResourceDictionary>(AvaloniaXamlLoader.Load(new Uri($"avares://WheelWizard/Views/Themes/{name}.axaml")));
 
@@ -183,13 +207,15 @@ public class PackLookTests
         public ISettingsManager Settings { get; }
         public INavigationService Navigation { get; }
 
-        private TestShell(Action<ISettingsManager> prepare)
+        private TestShell(Action<ISettingsManager> prepare, string? portableFolder, bool customData)
         {
             var fileSystem = new MockFileSystem();
             var directory = fileSystem.Path.Combine(fileSystem.Path.GetTempPath(), "launcher-ui-look");
             fileSystem.Directory.CreateDirectory(directory);
             var location = Substitute.For<IApplicationDataLocation>();
             location.DirectoryPath.Returns(directory);
+            location.PortableFolderPath.Returns(portableFolder);
+            location.IsCustom.Returns(customData);
             var registrations = new ServiceCollection();
             registrations.AddWheelWizardServices(location);
             registrations.AddSingleton<IFileSystem>(fileSystem);
@@ -208,9 +234,13 @@ public class PackLookTests
             Window = _services.GetRequiredService<Layout>();
         }
 
-        public static async Task<TestShell> OpenAsync(Action<ISettingsManager> prepare)
+        public static async Task<TestShell> OpenAsync(
+            Action<ISettingsManager> prepare,
+            string? portableFolder = null,
+            bool customData = false
+        )
         {
-            var shell = new TestShell(prepare);
+            var shell = new TestShell(prepare, portableFolder, customData);
             shell.Window.Show();
             shell.Window.UpdateLayout();
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
