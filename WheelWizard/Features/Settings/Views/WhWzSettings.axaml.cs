@@ -583,17 +583,20 @@ public partial class WhWzSettings : UserControl
     private bool IsConfiguredExecutableFile(string value) =>
         !string.IsNullOrWhiteSpace(value.Trim().Trim('\'', '"')) && fileSystem.File.Exists(value.Trim().Trim('\'', '"'));
 
+    /// <summary>An installed launcher's data belongs next to it, so that folder is nothing to reset although it had to be saved.</summary>
+    private bool CanResetAppData => ApplicationData.IsCustom && (ApplicationData.PortableFolderPath is not null || !Placement.IsPlaced);
+
     private void UpdateAppDataLocationUi()
     {
         var statusText =
             _isMovingAppData ? t("status.data_folder.moving")
-            : ApplicationData.IsCustom ? t("status.data_folder.custom")
+            : CanResetAppData ? t("status.data_folder.custom")
             : string.Empty;
 
         AppDataLocationStatus.Text = statusText;
         AppDataLocationStatus.IsVisible = !string.IsNullOrEmpty(statusText);
         AppDataLocationChangeButton.IsEnabled = !_isMovingAppData;
-        AppDataLocationResetButton.IsEnabled = !_isMovingAppData && ApplicationData.IsCustom;
+        AppDataLocationResetButton.IsEnabled = !_isMovingAppData && CanResetAppData;
         AppDataLocationOpenButton.IsEnabled = !_isMovingAppData;
         UpdatePortableRow();
         ToolTip.SetTip(AppDataLocationResetButton, ApplicationData.DefaultDirectoryPath);
@@ -633,7 +636,7 @@ public partial class WhWzSettings : UserControl
         MakePortableButton.IsEnabled = !isBusy;
         _isMovingAppData = isBusy;
         AppDataLocationChangeButton.IsEnabled = !isBusy;
-        AppDataLocationResetButton.IsEnabled = !isBusy && ApplicationData.IsCustom;
+        AppDataLocationResetButton.IsEnabled = !isBusy && CanResetAppData;
         AppDataLocationOpenButton.IsEnabled = !isBusy;
         if (isBusy)
         {
@@ -654,7 +657,7 @@ public partial class WhWzSettings : UserControl
 
     private async void AppDataLocationReset_OnClick(object sender, RoutedEventArgs e)
     {
-        if (_isMovingAppData || !ApplicationData.IsCustom)
+        if (_isMovingAppData || !CanResetAppData)
             return;
 
         if (await DataRelocation.MoveAsync(ApplicationData.DefaultDirectoryPath, SetAppDataLocationBusyState))
