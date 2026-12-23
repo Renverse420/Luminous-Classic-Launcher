@@ -32,6 +32,7 @@ public static class PresentationExtensions
         services.AddSingleton<IDesktopExplorer, DesktopExplorer>();
         services.AddSingleton<IFilePickerService, FilePickerService>();
         services.AddSingleton<IApplicationDataRelocation, ApplicationDataRelocation>();
+        services.AddSingleton<IPortableConversion, PortableConversion>();
         services.AddSingleton<IDistributionPrompts, DistributionPrompts>();
         services.AddSingleton<IDolphinLaunchPresentation, DolphinLaunchPresentation>();
         services.AddSingleton<IUpdatePresentation, UpdatePresentation>();

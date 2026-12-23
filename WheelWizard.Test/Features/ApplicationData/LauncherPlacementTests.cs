@@ -1,0 +1,451 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
+using Testably.Abstractions.Testing;
+using WheelWizard.ApplicationData;
+using WheelWizard.ApplicationData.Placement;
+using WheelWizard.ApplicationLifecycle.Logging;
+using WheelWizard.Settings;
+using WheelWizard.Shared.IO;
+using WheelWizard.Shared.Platform;
+using WheelWizard.Shared.Processes;
+using WheelWizard.Test.Shared;
+
+namespace WheelWizard.Test.Features.ApplicationData;
+
+public class LauncherPlacementTests
+{
+    private const string Downloaded = @"C:\Users\Player\Downloads\LuminousClassicLauncher (1).exe";
+    private const string AppData = @"C:\Users\Player\AppData\Roaming\LuminousClassicLauncher";
+    private const string Installed = @"C:\Users\Player\AppData\Local\Programs\LuminousClassicLauncher";
+
+    [Fact]
+    public async Task Install_PutsProgramAndDataIntoTheFolder_AndMakesShortcuts()
+    {
+        var fixture = new Fixture();
+        Assert.True(fixture.Placement.CanChoose);
+        Assert.False(fixture.Placement.IsPlaced);
+        Assert.Equal(Installed, fixture.Placement.SuggestFolder(LauncherPlacementMode.Installed));
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Installed, Installed, desktopShortcut: true);
+
+        var program = Installed + @"\LuminousClassicLauncher.exe";
+        Assert.True(placed.IsSuccess, placed.IsFailure ? placed.Error.Message : null);
+        Assert.Equal(new PlacedLauncher(program, null), placed.Value);
+        Assert.Equal("the program", fixture.Files.File.ReadAllText(program));
+        Assert.Equal("settings", fixture.Files.File.ReadAllText(Installed + @"\Data\config.json"));
+        Assert.Equal(Installed + @"\Data", fixture.Saved);
+        Assert.False(fixture.Files.Directory.Exists(AppData));
+        Assert.True(fixture.Files.File.Exists(Downloaded));
+        Assert.False(fixture.Files.File.Exists(Installed + @"\portable-lcl.txt"));
+        fixture.Shortcuts.Received(1).Create(program, true);
+        // The log files stay closed: opening them again could make the old folder again.
+        fixture.PausedLogs.DidNotReceive().Dispose();
+
+        // The installed program knows that it is in its place, and asks nothing.
+        fixture.Application.ExecutablePath.Returns(program);
+        Assert.True(fixture.Placement.IsPlaced);
+        Assert.False(fixture.Placement.CanChoose);
+    }
+
+    [Fact]
+    public async Task Portable_KeepsEverythingInTheFolder_AndNothingElsewhere()
+    {
+        var fixture = new Fixture();
+        fixture.Files.File.WriteAllText(@"C:\Users\Player\Downloads\holiday.jpg", "");
+        var folder = fixture.Placement.SuggestFolder(LauncherPlacementMode.Portable);
+        Assert.Equal(@"C:\Users\Player\Downloads\LuminousClassicLauncher", folder);
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Portable, folder, desktopShortcut: true);
+
+        Assert.True(placed.IsSuccess);
+        Assert.Equal(folder + @"\LuminousClassicLauncher.exe", placed.Value.ProgramPath);
+        Assert.Equal("settings", fixture.Files.File.ReadAllText(folder + @"\Data\config.json"));
+        Assert.False(fixture.Files.Directory.Exists(AppData));
+        Assert.Null(fixture.Saved);
+        fixture.Shortcuts.DidNotReceiveWithAnyArgs().Create(null!, false);
+
+        fixture.Files.Directory.SetCurrentDirectory(folder);
+        var directories = new ApplicationDataDirectories(fixture.Files, fixture.Environment);
+        Assert.Equal(folder, directories.PortableFolderPath);
+        Assert.Equal(folder + @"\Data", directories.DefaultDirectoryPath);
+    }
+
+    [Fact]
+    public async Task Portable_InAFolderOfItsOwn_StaysThere()
+    {
+        // Someone already gave the downloaded file its own folder, on a USB stick for example.
+        var fixture = new Fixture();
+        const string folder = @"C:\Users\Player\Downloads";
+        Assert.Equal(folder, fixture.Placement.SuggestFolder(LauncherPlacementMode.Portable));
+        Assert.False(fixture.Placement.CopiesProgramTo(folder));
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Portable, folder, desktopShortcut: false);
+
+        Assert.True(placed.IsSuccess);
+        Assert.Equal(Downloaded, placed.Value.ProgramPath);
+        Assert.False(fixture.Files.File.Exists(folder + @"\LuminousClassicLauncher.exe"));
+    }
+
+    [Fact]
+    public void PickedFolder_GetsAFolderOfItsOwn_UnlessItIsEmptyOrTheLaunchers()
+    {
+        var fixture = new Fixture();
+        fixture.Files.Directory.CreateDirectory(@"C:\Empty");
+        fixture.Files.Directory.CreateDirectory(@"C:\Games\Other");
+        fixture.Files.Directory.CreateDirectory(@"C:\Launcher\Data");
+        fixture.Files.File.WriteAllText(@"C:\Launcher\Data\config.json", "");
+
+        Assert.Equal(@"C:\LuminousClassicLauncher", fixture.Placement.FolderFor(@"C:\"));
+        Assert.Equal(@"C:\Empty", fixture.Placement.FolderFor(@"C:\Empty\"));
+        Assert.Equal(@"C:\Games\LuminousClassicLauncher", fixture.Placement.FolderFor(@"C:\Games"));
+        Assert.Equal(@"C:\Launcher", fixture.Placement.FolderFor(@"C:\Launcher"));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\LuminousClassicLauncher")]
+    [InlineData(@"C:\Windows")]
+    [InlineData(@"C:\Users\Player\AppData\Roaming\LuminousClassicLauncher")]
+    [InlineData(@"C:\Users\Player\AppData\Roaming\LuminousClassicLauncher\Inside")]
+    [InlineData(@"C:\Games")]
+    public async Task UnusableFolders_AreRefused_AndLeftAlone(string folder)
+    {
+        var fixture = new Fixture();
+        fixture.Files.Directory.CreateDirectory(@"C:\Games\Other");
+
+        Assert.True(fixture.Placement.Check(folder).IsFailure);
+        Assert.True((await fixture.Placement.PlaceAsync(LauncherPlacementMode.Installed, folder, true)).IsFailure);
+
+        Assert.True(fixture.Files.File.Exists(AppData + @"\config.json"));
+        Assert.False(fixture.Files.File.Exists(folder + @"\LuminousClassicLauncher.exe"));
+        fixture.Shortcuts.DidNotReceiveWithAnyArgs().Create(null!, false);
+    }
+
+    [Fact]
+    public async Task InstallingAgain_KeepsThePacksAndSettingsThatAreThere()
+    {
+        var fixture = new Fixture();
+        fixture.Files.Directory.CreateDirectory(Installed + @"\Data\Packs");
+        fixture.Files.File.WriteAllText(Installed + @"\Data\config.json", "my old settings");
+        fixture.Files.File.WriteAllText(Installed + @"\LuminousClassicLauncher.exe", "an old program");
+        // It was portable then.
+        fixture.Files.File.WriteAllText(Installed + @"\portable-lcl.txt", "");
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Installed, Installed, false);
+
+        Assert.True(placed.IsSuccess);
+        Assert.Equal("my old settings", fixture.Files.File.ReadAllText(Installed + @"\Data\config.json"));
+        Assert.Equal("the program", fixture.Files.File.ReadAllText(Installed + @"\LuminousClassicLauncher.exe"));
+        Assert.False(fixture.Files.File.Exists(Installed + @"\portable-lcl.txt"));
+        Assert.Equal(Installed + @"\Data", fixture.Saved);
+    }
+
+    [Theory]
+    [InlineData(LauncherPlacementMode.Installed, Installed)]
+    [InlineData(LauncherPlacementMode.Installed, @"D:\Games\Launcher")]
+    [InlineData(LauncherPlacementMode.Portable, @"D:\Games\Launcher")]
+    public async Task InstallThatWasDeletedByHand_IsAskedAboutAgain(LauncherPlacementMode mode, string folder)
+    {
+        // The registry still names its data folder, and looking for it made that folder again.
+        const string data = Installed + @"\Data";
+        var fixture = new Fixture(savedLocation: data);
+        fixture.Files.Directory.CreateDirectory(data + @"\logs");
+        Assert.True(fixture.Placement.CanChoose);
+        Assert.False(fixture.Placement.IsPlaced);
+        Assert.Equal(Installed, fixture.Placement.SuggestFolder(LauncherPlacementMode.Installed));
+
+        var placed = await fixture.Placement.PlaceAsync(mode, folder, false);
+
+        Assert.True(placed.IsSuccess, placed.IsFailure ? placed.Error.Message : null);
+        Assert.True(fixture.Files.Directory.Exists(folder + @"\Data\logs"));
+        Assert.Equal(mode == LauncherPlacementMode.Portable ? null : folder + @"\Data", fixture.Saved);
+        Assert.Equal(folder == Installed, fixture.Files.Directory.Exists(data));
+    }
+
+    [Theory]
+    [InlineData(LauncherPlacementMode.Installed)]
+    [InlineData(LauncherPlacementMode.Portable)]
+    public async Task DataThatCannotBeMoved_LeavesEverythingAsItWas(LauncherPlacementMode mode)
+    {
+        // Another drive, so the data has to be copied.
+        const string folder = @"D:\New";
+        var transfer = Substitute.For<IDirectoryTransferService>();
+        var fixture = new Fixture(transfer);
+        transfer
+            .MoveContents(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<IProgress<double>?>())
+            .Returns(call =>
+            {
+                fixture.Files.Directory.CreateDirectory(call.ArgAt<string>(1));
+                fixture.Files.File.WriteAllText(call.ArgAt<string>(1) + @"\half", "");
+                return new(DirectoryMoveOutcome.CopyFailed, AppData, call.ArgAt<string>(1), true, false, true, false, "The drive is gone.");
+            });
+
+        var placed = await fixture.Placement.PlaceAsync(mode, folder, true);
+
+        Assert.Equal("The drive is gone.", placed.Error.Message);
+        Assert.False(fixture.Files.Directory.Exists(folder));
+        Assert.True(fixture.Files.File.Exists(AppData + @"\config.json"));
+        Assert.Null(fixture.Saved);
+        fixture.PausedLogs.Received(1).Dispose();
+    }
+
+    [Fact]
+    public async Task InstalledLauncher_BecomesPortableWhereItIs()
+    {
+        var fixture = Fixture.InstalledIn(Installed).InUse();
+        Assert.True(fixture.Placement.CanMakePortable);
+        Assert.Equal(Installed, fixture.Placement.SuggestFolder(LauncherPlacementMode.Portable));
+        Assert.False(fixture.Placement.MovesDataTo(Installed));
+        Assert.False(fixture.Placement.CopiesProgramTo(Installed));
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Portable, Installed, false);
+
+        Assert.True(placed.IsSuccess, placed.IsFailure ? placed.Error.Message : null);
+        Assert.Equal(new PlacedLauncher(Installed + @"\LuminousClassicLauncher.exe", null), placed.Value);
+        Assert.True(fixture.Files.File.Exists(Installed + @"\portable-lcl.txt"));
+        Assert.Equal("settings", fixture.Files.File.ReadAllText(Installed + @"\Data\config.json"));
+        Assert.Null(fixture.Saved);
+        fixture.Shortcuts.Received(1).Remove();
+    }
+
+    [Fact]
+    public async Task InstalledLauncher_MovesToAnotherDrive_AndTheNewProgramDeletesTheInstalledOne()
+    {
+        var fixture = Fixture.InstalledIn(Installed).InUse();
+        const string stick = @"D:\Launcher";
+        Assert.True(fixture.Placement.MovesDataTo(stick));
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Portable, stick, false);
+
+        Assert.True(placed.IsSuccess, placed.IsFailure ? placed.Error.Message : null);
+        Assert.Equal(stick + @"\LuminousClassicLauncher.exe", placed.Value.ProgramPath);
+        Assert.Equal(Installed + @"\LuminousClassicLauncher.exe", placed.Value.ReplacedProgramPath);
+        Assert.Null(placed.Value.LeftBehind);
+        Assert.Equal("settings", fixture.Files.File.ReadAllText(stick + @"\Data\config.json"));
+        Assert.Equal(["portable-lcl.txt"], fixture.Files.Directory.GetFiles(stick, "portable*").Select(fixture.Files.Path.GetFileName));
+        Assert.False(fixture.Files.Directory.Exists(Installed + @"\Data"));
+        Assert.Null(fixture.Saved);
+        // What the old program still writes belongs to the new folder.
+        Assert.Equal(stick + @"\Data", fixture.Location.DirectoryPath);
+
+        // The new program's first start
+        fixture.Placement.Restart(placed.Value);
+        fixture
+            .Processes.Received(1)
+            .Start(Arg.Is<ProcessStartInfo>(start => start.Environment["LCL_REPLACED_PROGRAM"] == placed.Value.ReplacedProgramPath));
+        fixture.Files.Directory.SetCurrentDirectory(stick);
+        var portable = new Fixture(files: fixture.Files);
+        portable.Application.ExecutablePath.Returns(placed.Value.ProgramPath);
+        System.Environment.SetEnvironmentVariable("LCL_REPLACED_PROGRAM", placed.Value.ReplacedProgramPath);
+        portable.Placement.RemoveReplacedProgram();
+        Assert.False(fixture.Files.Directory.Exists(Installed));
+        Assert.Null(System.Environment.GetEnvironmentVariable("LCL_REPLACED_PROGRAM"));
+        Assert.True(portable.Placement is { CanMakePortable: false, CanChoose: false, IsPlaced: true });
+    }
+
+    [Fact]
+    public async Task UsedLauncher_MovesFromAppDataAtOnce_AndTheDownloadedFileStays()
+    {
+        var transfer = Substitute.For<IDirectoryTransferService>();
+        var fixture = new Fixture(transfer).InUse();
+        fixture.Files.File.WriteAllText(@"C:\Users\Player\Downloads\holiday.jpg", "");
+        var folder = fixture.Placement.SuggestFolder(LauncherPlacementMode.Portable);
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Portable, folder, false);
+
+        Assert.Null(placed.Value.ReplacedProgramPath);
+        Assert.True(fixture.Files.File.Exists(Downloaded));
+        Assert.Equal("settings", fixture.Files.File.ReadAllText(folder + @"\Data\config.json"));
+        Assert.False(fixture.Files.Directory.Exists(AppData));
+        fixture.Shortcuts.DidNotReceive().Remove();
+        // Nothing had to be copied: it is the same drive.
+        transfer.DidNotReceiveWithAnyArgs().MoveContents(null!, null!);
+    }
+
+    [Fact]
+    public async Task UsedLauncher_DoesNotTakeOverAnotherLaunchersData_NorMovesWhileAGameRuns()
+    {
+        var fixture = new Fixture().InUse();
+        const string other = @"C:\Games\Launcher";
+        fixture.Files.Directory.CreateDirectory(other + @"\Data");
+        fixture.Files.File.WriteAllText(other + @"\Data\config.json", "someone else's");
+        Assert.True(fixture.Placement.Check(other).IsFailure);
+        Assert.Equal(other + @"\LuminousClassicLauncher", fixture.Placement.FolderFor(other));
+
+        fixture.Processes.GetProcessIds("Dolphin").Returns([42]);
+        Assert.True((await fixture.Placement.PlaceAsync(LauncherPlacementMode.Portable, @"C:\New", false)).IsFailure);
+        Assert.False(fixture.Files.Directory.Exists(@"C:\New"));
+        Assert.True(fixture.Files.File.Exists(AppData + @"\config.json"));
+    }
+
+    [Fact]
+    public void ReplacedProgram_IsOnlyDeletedByAPortableOneElsewhere()
+    {
+        var fixture = Fixture.InstalledIn(Installed);
+        System.Environment.SetEnvironmentVariable("LCL_REPLACED_PROGRAM", Installed + @"\LuminousClassicLauncher.exe");
+        fixture.Placement.RemoveReplacedProgram();
+        Assert.True(fixture.Files.File.Exists(Installed + @"\LuminousClassicLauncher.exe"));
+        Assert.Null(System.Environment.GetEnvironmentVariable("LCL_REPLACED_PROGRAM"));
+    }
+
+    [Fact]
+    public async Task MissingShortcuts_DoNotUndoTheInstall()
+    {
+        var fixture = new Fixture();
+        fixture.Shortcuts.Create(Arg.Any<string>(), Arg.Any<bool>()).Returns(Fail("No Start menu"));
+
+        var placed = await fixture.Placement.PlaceAsync(LauncherPlacementMode.Installed, Installed, true);
+
+        Assert.Equal("No Start menu", placed.Value.ShortcutError);
+        Assert.True(fixture.Files.File.Exists(Installed + @"\LuminousClassicLauncher.exe"));
+    }
+
+    [Fact]
+    public void Restart_StartsTheNewProgram_ThenEndsThisOne()
+    {
+        var fixture = new Fixture();
+        var processes = fixture.Processes;
+
+        Assert.True(fixture.Placement.Restart(new(Installed + @"\LuminousClassicLauncher.exe", null)).IsSuccess);
+
+        Received.InOrder(() =>
+        {
+            processes.Start(
+                Arg.Is<ProcessStartInfo>(start =>
+                    start.FileName == Installed + @"\LuminousClassicLauncher.exe" && !start.Environment.ContainsKey("LCL_BASEDIR")
+                )
+            );
+            fixture.Application.Exit(0);
+        });
+
+        processes.When(value => value.Start(Arg.Any<ProcessStartInfo>())).Do(_ => throw new IOException("blocked"));
+        fixture.Application.ClearReceivedCalls();
+        Assert.True(fixture.Placement.Restart(new(Installed + @"\LuminousClassicLauncher.exe", null)).IsFailure);
+        fixture.Application.DidNotReceive().Exit(Arg.Any<int>());
+    }
+
+    [Fact]
+    public void Question_IsOnlyForADownloadedProgram()
+    {
+        var fixture = new Fixture();
+        fixture.Application.IsSingleFile.Returns(false);
+        Assert.False(fixture.Placement.CanChoose);
+
+        fixture = new Fixture();
+        fixture.Application.IsStoreAppChild.Returns(true);
+        Assert.False(fixture.Placement.CanChoose);
+
+        fixture = new Fixture();
+        fixture.Environment.IsWindows.Returns(false);
+        fixture.Environment.IsMacOS.Returns(true);
+        Assert.False(fixture.Placement.CanChoose);
+    }
+
+    [Fact]
+    public void LinuxEntry_QuotesTheProgramsPath()
+    {
+        var entry = LinuxLauncherShortcuts.DescribeEntry("/home/player/My $ 100%/LuminousClassicLauncher");
+
+        Assert.Contains("\nExec=\"/home/player/My \\\\$ 100%%/LuminousClassicLauncher\"\n", entry);
+        Assert.StartsWith("[Desktop Entry]\n", entry);
+        Assert.DoesNotContain('\r', entry);
+    }
+
+    [WindowsFact]
+    public void WindowsShortcut_LeadsToTheProgram()
+    {
+        var folder = Directory.CreateTempSubdirectory("lcl-shortcut-ä&").FullName;
+        try
+        {
+            var program = Path.Combine(folder, "LuminousClassicLauncher.exe");
+            File.WriteAllText(program, "");
+            var shortcut = Path.Combine(folder, "Luminous & Classic Launcher.lnk");
+
+            WindowsShortcut.Create(shortcut, program);
+
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            var read = shell.CreateShortcut(shortcut);
+            Assert.Equal(program, (string)read.TargetPath, ignoreCase: true);
+            Assert.Equal(folder, (string)read.WorkingDirectory, ignoreCase: true);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private sealed class Fixture
+    {
+        public MockFileSystem Files { get; }
+        public IRuntimeEnvironment Environment { get; } = Substitute.For<IRuntimeEnvironment>();
+        public IApplicationProcess Application { get; } = Substitute.For<IApplicationProcess>();
+        public IProcessLauncher Processes { get; } = Substitute.For<IProcessLauncher>();
+        public ILauncherShortcuts Shortcuts { get; } = Substitute.For<ILauncherShortcuts>();
+        public IDisposable PausedLogs { get; } = Substitute.For<IDisposable>();
+        public ISettingsManager Settings { get; } = Substitute.For<ISettingsManager>();
+        public LauncherPlacement Placement { get; }
+
+        /// <summary>The launcher was set up, so its data counts.</summary>
+        public Fixture InUse()
+        {
+            Settings.Get(Settings.ONBOARDING_COMPLETED).Returns(true);
+            return this;
+        }
+
+        /// <summary>The data folder the registry holds.</summary>
+        public string? Saved { get; private set; }
+
+        public IApplicationDataLocation Location { get; }
+
+        /// <summary>A launcher that was installed before: the program, its data and the registry value.</summary>
+        public static Fixture InstalledIn(string folder)
+        {
+            var fixture = new Fixture(savedLocation: folder + @"\Data");
+            fixture.Files.Directory.Delete(AppData, recursive: true);
+            fixture.Files.File.WriteAllText(folder + @"\LuminousClassicLauncher.exe", "the program");
+            fixture.Files.File.WriteAllText(folder + @"\Data\config.json", "settings");
+            fixture.Application.ExecutablePath.Returns(folder + @"\LuminousClassicLauncher.exe");
+            return fixture;
+        }
+
+        public Fixture(IDirectoryTransferService? transfer = null, string? savedLocation = null, MockFileSystem? files = null)
+        {
+            Files = files ?? new(options => options.SimulatingOperatingSystem(SimulationMode.Windows));
+            Files.WithDrive("D:");
+            Saved = savedLocation;
+            Environment.IsWindows.Returns(true);
+            Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData).Returns(@"C:\Users\Player\AppData\Roaming");
+            Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData).Returns(@"C:\Users\Player\AppData\Local");
+            Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFiles).Returns(@"C:\Program Files");
+            Environment.GetFolderPath(System.Environment.SpecialFolder.Windows).Returns(@"C:\Windows");
+            Files.Directory.CreateDirectory(@"C:\Users\Player\Downloads");
+            Files.File.WriteAllText(Downloaded, "the program");
+            Files.Directory.CreateDirectory(AppData + @"\logs");
+            Files.File.WriteAllText(AppData + @"\config.json", "settings");
+            Files.File.WriteAllText(AppData + @"\logs\log.txt", "");
+            Application.ExecutablePath.Returns(Downloaded);
+            Application.IsSingleFile.Returns(true);
+            Shortcuts.Create(Arg.Any<string>(), Arg.Any<bool>()).Returns(Ok());
+            Shortcuts.Remove().Returns(Ok());
+            var logFiles = Substitute.For<IApplicationLogFiles>();
+            logFiles.Pause().Returns(PausedLogs);
+            var store = Substitute.For<IApplicationDataLocationStore>();
+            store.Load().Returns(savedLocation);
+            store.When(value => value.Save(Arg.Any<string?>())).Do(call => Saved = call.Arg<string?>());
+            transfer ??= new DirectoryTransferService(Files);
+            Location = new ApplicationDataLocation(Files, new ApplicationDataDirectories(Files, Environment), store, transfer);
+            Placement = new(
+                Files,
+                Environment,
+                Application,
+                Processes,
+                Location,
+                transfer,
+                new ApplicationDataOperationGate(),
+                Settings,
+                logFiles,
+                Shortcuts,
+                NullLogger<LauncherPlacement>.Instance
+            );
+        }
+    }
+}

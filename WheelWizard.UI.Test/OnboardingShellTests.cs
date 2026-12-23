@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.DiscImages;
 using WheelWizard.DolphinInstaller;
 using WheelWizard.MiiImages.Views;
@@ -16,12 +17,15 @@ using WheelWizard.Onboarding;
 using WheelWizard.Onboarding.Views;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
+using WheelWizard.Shared;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.Services;
 using WheelWizard.Views.Components;
 using WheelWizard.Views.Shell;
 using WheelWizard.Views.Shell.Navigation;
 using WheelWizard.Views.Shell.Views;
+using static WheelWizard.Shared.OperationError;
+using static WheelWizard.Shared.OperationResult;
 
 namespace WheelWizard.UI.Test;
 
@@ -50,6 +54,7 @@ public class OnboardingShellTests
             settings,
             location,
             relocation,
+            Substitute.For<ILauncherPlacement>(),
             NullLogger<OnboardingPage>.Instance
         );
 
@@ -80,6 +85,92 @@ public class OnboardingShellTests
             Assert.Equal(number, bars.Count(bar => bar.Classes.Contains("Reached")));
         }
     }
+
+    [AvaloniaFact]
+    public void DownloadedProgram_AsksForInstallOrPortable_ThenForTheFolder()
+    {
+        var placement = Substitute.For<ILauncherPlacement>();
+        placement.CanChoose.Returns(true);
+        placement.CanMakeDesktopShortcut.Returns(true);
+        placement.CopiesProgramTo(Arg.Any<string>()).Returns(true);
+        placement.Check(Arg.Any<string>()).Returns(Ok());
+        placement.SuggestFolder(LauncherPlacementMode.Installed).Returns("/programs/launcher");
+        placement.SuggestFolder(LauncherPlacementMode.Portable).Returns("/downloads/launcher");
+        var placed = new PlacedLauncher("/programs/launcher/program", null);
+        placement.PlaceAsync(default, null!, false).ReturnsForAnyArgs(Task.FromResult(Ok(placed)));
+        placement.Restart(placed).Returns(Ok());
+        var page = CreatePage(placement);
+        using var window = new UiTestWindow { Content = page };
+        window.Show();
+        Assert.True(page.FindControl<StackPanel>("PlacementPanel")!.IsVisible);
+
+        Press("PortableTile");
+        Assert.Equal("/downloads/launcher", page.FindControl<TextBlock>("PlacementFolderText")!.Text);
+        Assert.False(page.FindControl<ToggleCheckBox>("DesktopShortcutToggle")!.IsVisible);
+        Press("BackButton");
+        Assert.True(page.FindControl<StackPanel>("PlacementPanel")!.IsVisible);
+
+        Press("InstallTile");
+        Assert.False(page.FindControl<StackPanel>("PlacementPanel")!.IsVisible);
+        Assert.Equal("/programs/launcher", page.FindControl<TextBlock>("PlacementFolderText")!.Text);
+        var shortcut = page.FindControl<ToggleCheckBox>("DesktopShortcutToggle")!;
+        Assert.True(shortcut is { IsVisible: true, IsChecked: true });
+        shortcut.IsChecked = false;
+        Press("PlaceButton");
+
+        placement.Received(1).PlaceAsync(LauncherPlacementMode.Installed, "/programs/launcher", false);
+        placement.Received(1).Restart(placed);
+
+        void Press(string name) => page.FindControl<Button>(name)!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    [AvaloniaFact]
+    public void UnusableFolder_SaysWhy_AndCannotBeChosen()
+    {
+        var placement = Substitute.For<ILauncherPlacement>();
+        placement.CanChoose.Returns(true);
+        placement.SuggestFolder(default).ReturnsForAnyArgs("/protected");
+        placement.Check("/protected").Returns(Fail("Not here"));
+        var page = CreatePage(placement);
+        using var window = new UiTestWindow { Content = page };
+        window.Show();
+
+        page.FindControl<Button>("InstallTile")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+        Assert.Equal("Not here", page.FindControl<TextBlock>("PlacementErrorText")!.Text);
+        Assert.True(page.FindControl<TextBlock>("PlacementErrorText")!.IsVisible);
+        Assert.False(page.FindControl<ActionButton>("PlaceButton")!.IsEnabled);
+    }
+
+    [AvaloniaFact]
+    public void PlacedProgram_GoesOnWithThePacks()
+    {
+        var placement = Substitute.For<ILauncherPlacement>();
+        placement.IsPlaced.Returns(true);
+        var page = CreatePage(placement);
+        using var window = new UiTestWindow { Content = page };
+        window.Show();
+
+        Assert.True(page.FindControl<StackPanel>("ChoicePanel")!.IsVisible);
+        Assert.False(page.FindControl<StackPanel>("PlacementPanel")!.IsVisible);
+        Assert.False(page.FindControl<StackPanel>("DataLocationPanel")!.IsVisible);
+        Assert.False(page.FindControl<ActionButton>("BackButton")!.IsVisible);
+    }
+
+    private static OnboardingPage CreatePage(ILauncherPlacement placement) =>
+        new(
+            Substitute.For<IOnboardingService>(),
+            Substitute.For<IManagedDolphinService>(),
+            Substitute.For<IFilePickerService>(),
+            new MockFileSystem(),
+            Substitute.For<IDiscImageService>(),
+            Substitute.For<INavigationService>(),
+            Substitute.For<ISettingsManager>(),
+            Substitute.For<IApplicationDataLocation>(),
+            Substitute.For<IApplicationDataRelocation>(),
+            placement,
+            NullLogger<OnboardingPage>.Instance
+        );
 
     [AvaloniaFact]
     public async Task FreshInstall_OpensOnboarding_WithTheRestOfTheAppOutOfReach()

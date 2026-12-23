@@ -33,6 +33,7 @@ public interface ISettingsProperties
     Setting<bool> ONBOARDING_COMPLETED { get; }
 
     Setting<bool> ONBOARDING_STARTED { get; }
+    Setting<string> PORTABLE_FOLDER { get; }
     Setting<bool> FORCE_WIIMOTE { get; }
     Setting<bool> LAUNCH_WITH_DOLPHIN { get; }
     Setting<bool> LAUNCH_ON_STARTUP { get; }
