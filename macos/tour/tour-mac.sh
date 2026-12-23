@@ -103,7 +103,7 @@ SCRIPT
         why="macOS takes no presses, clicks or keys of a program there"
         window_within 40 || true
     else
-        # Codemagic's Macs: their list of permissions is from 2022 and doesn't know this question ("Error -60005").
+        # Codemagic's Macs: "Error -60005 creating authorization", probably because their list of rights is from 2022.
         why="it did not come up, because this Mac refuses by itself"
     fi
     if has_window; then

@@ -22,6 +22,19 @@ limit 20 screencapture -x "$results/screen.png" && sips -g pixelWidth -g pixelHe
 echo "== May our helper look at other programs?"
 swiftc "$here/check-ui.swift" -o "$RUNNER_TEMP/check-ui"
 "$RUNNER_TEMP/check-ui" window "$(pgrep -x Finder | head -n 1)"
+echo "== Does macOS ask about pictures of the screen?"
+# It does so once, after the first picture, and its window would cover the launcher on the next ones.
+asker=""
+end=$((SECONDS + 15))
+until [ -n "$asker" ] || [ "$SECONDS" -ge "$end" ]; do
+    sleep 1
+    for id in $(pgrep -u "$(id -u)"); do
+        limit 3 "$RUNNER_TEMP/check-ui" press "$id" Allow "Open System Settings" 2>/dev/null || continue
+        asker=$(ps -o comm= -p "$id")
+        break
+    done
+done
+echo "${asker:-No, nobody asked}"
 echo "== May a script talk to the Finder?"
 limit 20 osascript -e 'tell application "Finder" to count windows'
 exit 0
