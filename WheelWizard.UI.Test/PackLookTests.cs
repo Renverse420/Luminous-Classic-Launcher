@@ -44,6 +44,18 @@ public class PackLookTests
         Assert.All(luminous.Keys, key => Assert.Equal(luminous[key]!.GetType(), classic[key]!.GetType()));
     }
 
+    [Theory]
+    [InlineData(1498, 938, 130)] // comes out a hair above 1498 when it is calculated back
+    [InlineData(1120, 700, 96)]
+    [InlineData(1400, 875, 120)]
+    [InlineData(1680, 1050, 144)]
+    public void PictureOfTheOldLook_HasExactlyTheWindowsPixels(int width, int height, int dpi)
+    {
+        var scaling = dpi / 96d;
+
+        Assert.Equal(new PixelSize(width, height), LookReveal.PictureSize(new(width / scaling, height / scaling), scaling));
+    }
+
     [AvaloniaTheory]
     [InlineData("LuminousTheme")]
     [InlineData("ClassicTheme")]

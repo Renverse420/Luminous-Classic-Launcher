@@ -93,18 +93,24 @@ public partial class RoomsPage : UserControl, INotifyPropertyChanged, IPollingLi
         DirectSearching.Clear();
         foreach (var entry in direct.Current.Searching)
             DirectSearching.Add(entry);
-        DirectRoomsCount.Text = direct.Current.Rooms.Count.ToString();
-        DirectSearchingCount.Text = direct.Current.Searching.Sum(entry => entry.Count).ToString();
-        DirectStatusText.Text = direct.IsReachable
-            ? "Worldwide rooms on Direct Connection, from the packs' room server. Friend rooms are private and not listed."
-            : "The room server's list can't be reached right now.";
+        DirectRoomsCount.Text = DirectRooms.Count.ToString();
+        DirectRoomsHeading.IsVisible = DirectRooms.Count > 0;
+        DirectSearchingCount.Text = DirectSearching.Sum(entry => entry.Count).ToString();
+        DirectSearchingHeading.IsVisible = DirectSearching.Count > 0;
+        EmptyDirectRoomsView.Title = t(
+            direct.IsReachable ? "empty_content.no_direct_rooms_title" : "empty_content.direct_rooms_unreachable_title"
+        );
+        EmptyDirectRoomsView.BodyText = t(direct.IsReachable ? "empty_content.no_direct_rooms" : "empty_content.direct_rooms_unreachable");
+        UpdateVisibility();
     }
 
     private void UpdateVisibility()
     {
         if (_source == "direct")
         {
-            DirectRoomsContainer.IsVisible = true;
+            var isEmpty = DirectRooms.Count + DirectSearching.Count == 0;
+            DirectRoomsContainer.IsVisible = !isEmpty;
+            EmptyDirectRoomsView.IsVisible = isEmpty;
             EmptyRoomsView.IsVisible = false;
             RoomsListViewContainer.IsVisible = false;
             PlayerListViewContainer.IsVisible = false;
@@ -113,6 +119,7 @@ public partial class RoomsPage : UserControl, INotifyPropertyChanged, IPollingLi
         }
 
         DirectRoomsContainer.IsVisible = false;
+        EmptyDirectRoomsView.IsVisible = false;
         PlayerSearchField.IsVisible = true;
         var count = Rooms.Count;
         EmptyRoomsView.IsVisible = count == 0;
@@ -131,7 +138,6 @@ public partial class RoomsPage : UserControl, INotifyPropertyChanged, IPollingLi
         OnUpdate(LiveRooms);
         if (_source == "direct")
             ShowDirectRooms(DirectRoomsService);
-        UpdateVisibility();
     }
 
     private void PerformSearch(string? query)

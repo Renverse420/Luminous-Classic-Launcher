@@ -149,12 +149,16 @@
             </ListBox>
         </Grid>
 
+        <components:EmptyPageInfo Grid.Row="2" x:Name="EmptyDirectRoomsView" IsVisible="False"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+
         <!-- Direct Connection worldwide rooms (friend rooms are private and never listed) -->
         <ScrollViewer Grid.Row="2" x:Name="DirectRoomsContainer" IsVisible="False"
                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,8,0,20">
-                <TextBlock x:Name="DirectStatusText" Classes="TinyText" TextWrapping="Wrap" />
-                <StackPanel Classes="ListHeading" Margin="0,14,0,10">
+                <TextBlock Classes="TinyText" TextWrapping="Wrap"
+                           Text="Worldwide rooms on Direct Connection, from the packs' room server. Friend rooms are private and not listed." />
+                <StackPanel x:Name="DirectRoomsHeading" Classes="ListHeading" Margin="0,14,0,10">
                     <components:FormFieldLabel Text="Worldwide rooms" />
                     <communityControls:CommunityCountBadge Text="0" x:Name="DirectRoomsCount" />
                 </StackPanel>
@@ -203,7 +207,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <StackPanel Classes="ListHeading" Margin="0,18,0,10">
+                <StackPanel x:Name="DirectSearchingHeading" Classes="ListHeading" Margin="0,18,0,10">
                     <components:FormFieldLabel Text="Looking for a room" />
                     <communityControls:CommunityCountBadge Text="0" x:Name="DirectSearchingCount" />
                 </StackPanel>
