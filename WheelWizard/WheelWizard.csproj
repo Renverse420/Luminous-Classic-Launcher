@@ -13,7 +13,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
         <!-- Program details -->
-        <Version>1.0.8</Version>
+        <Version>1.1.0</Version>
         <Description>Installs, updates and starts Luminous Redux and CTGP Classic in Dolphin, and copies them to a Wii or Wii U SD card.</Description>
         <Copyright>GNU v3.0</Copyright>
         <RepositoryUrl>https://github.com/Renverse420/Luminous-Classic-Launcher</RepositoryUrl>
