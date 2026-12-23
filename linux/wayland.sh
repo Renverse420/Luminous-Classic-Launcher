@@ -52,7 +52,7 @@ for start in first second; do
     "$program" >>"$results/launcher-says.txt" 2>&1 &
     id=$!
     end=$((SECONDS + 60))
-    until windows "$id" | grep -qE '^[4-9][0-9]{2}x[4-9][0-9]{2} '; do
+    until windows "$id" | grep -qE '^(1[0-9]{3}|[4-9][0-9]{2})x[4-9][0-9]{2} '; do
         kill -0 "$id" 2>/dev/null || fail "The launcher closed by itself"
         [ "$SECONDS" -lt "$end" ] || fail "The launcher did not show its window"
         sleep 0.5

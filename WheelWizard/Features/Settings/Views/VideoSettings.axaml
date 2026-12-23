@@ -8,34 +8,27 @@
              x:Class="WheelWizard.Settings.Views.VideoSettings">
     
     <Grid x:Name="VideoBorder">
-        <StackPanel Margin="0,10,0,0">
+        <StackPanel Margin="0,16,0,0">
 
-            <Grid Margin="0,-10,0,10" MinHeight="40" x:Name="DisabledWarningText">
-                <Border Background="{StaticResource Warning600}"
-                        CornerRadius="9999"
-                        Effect="blur(150)"
-                        Opacity="0.1" />
-                <Border Background="{StaticResource Neutral700}"
-                        BorderBrush="{StaticResource Warning500}"
-                        BorderThickness="1"
-                        CornerRadius="{StaticResource GlobalCornerRadius}">
-                    <Grid ColumnDefinitions="40,*">
+            <Grid Margin="0,0,0,14" x:Name="DisabledWarningText">
+                <Border Classes="WarningBanner">
+                    <Grid ColumnDefinitions="44,*">
                         <PathIcon Data="{StaticResource WarningTip}"
                                   Foreground="{StaticResource Warning500}"
-                                  Width="20" />
+                                  Width="18" />
                         <SelectableTextBlock Grid.Column="1"
-                                             Margin="0,6,10,6"
+                                             Margin="0,9,12,9"
                                              Classes="BodyText"
                                              VerticalAlignment="Center"
                                              Text="{loc:T helper_text.topbar.location_warning}"
-                                             Foreground="{StaticResource Neutral200}" />
+                                             Foreground="{DynamicResource Neutral200}" />
                     </Grid>
                 </Border>
             </Grid>
 
             <!-- Graphics Section -->
-            <components1:FormFieldLabel Text="{loc:T section.graphics}" Margin="0,0,0,4" />
-            <StackPanel Spacing="4" Margin="0,0,0,7">
+            <components1:FormFieldLabel Text="{loc:T section.graphics}" Margin="2,0,0,8" />
+            <StackPanel Spacing="3" Margin="0,0,0,8">
                 <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowTop">
                     <Grid ColumnDefinitions="*,Auto" MinHeight="40">
                         <StackPanel Grid.Column="0"
@@ -116,8 +109,8 @@
             </StackPanel>
 
             <!-- General Section -->
-            <components1:FormFieldLabel Text="{loc:T section.general}" Margin="0,10,0,4" />
-            <StackPanel Spacing="4" Margin="0,0,0,7">
+            <components1:FormFieldLabel Text="{loc:T section.general}" Margin="2,14,0,8" />
+            <StackPanel Spacing="3" Margin="0,0,0,8">
                 <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowTop">
                     <Grid ColumnDefinitions="*,Auto" MinHeight="40">
                         <StackPanel Grid.Column="0"

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -198,7 +199,7 @@ public class InAppModalTests
             var closed = modal.ShowDialog();
             Layout(owner);
             var close = owner.Modals.GetVisualDescendants().OfType<ActionButton>().Single();
-            Assert.Equal(ActionButtonVariant.Ghost, close.Variant);
+            Assert.Equal("Close", AutomationProperties.GetName(close));
             Assert.NotNull(close.FindAncestorOfType<ModalHeading>());
             modal.Close();
             Assert.False(closed.IsCompleted);

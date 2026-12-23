@@ -11,17 +11,17 @@
         </Style>
     </UserControl.Styles>
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="0,5,0,0">
+        <StackPanel Margin="0,16,0,0" Spacing="8">
 
             <!-- THE PACKS -->
-            <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
+            <Border Classes="AboutBlockStyle" Margin="0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource Play}" Stretch="Uniform"
                           HorizontalAlignment="Left" VerticalAlignment="Center"
-                          Fill="{StaticResource Neutral500}" Width="34"/>
+                          Fill="{DynamicResource AccentColor}" Width="26" Margin="3,0,0,0"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
-                    <StackPanel Grid.Column="1">
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
                         <components:FormFieldLabel Text="Luminous Redux and CTGP Classic" Margin="0,0,0,2"/>
                         <SelectableTextBlock Classes="TinyText" Text="This launcher installs, updates and starts the two packs in Dolphin, and copies them to a Wii or Wii U SD card." />
                         <components:ActionButton Text="Source code" FontSize="12" Tag="https://github.com/Renverse420/Luminous-Classic-Launcher"
@@ -31,14 +31,14 @@
             </Border>
 
             <!-- BASED ON WHEEL WIZARD (GPL-3.0) -->
-            <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
+            <Border Classes="AboutBlockStyle" Margin="0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
                           HorizontalAlignment="Left" VerticalAlignment="Center"
-                          Fill="{StaticResource Neutral500}" Width="40"/>
+                          Fill="{DynamicResource AccentColor}" Width="32"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
-                    <StackPanel Grid.Column="1">
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
                         <components:FormFieldLabel Text="Based on Wheel Wizard" Margin="0,0,0,2"/>
                         <SelectableTextBlock Classes="TinyText" Text="This launcher is a modified version of Wheel Wizard by Patchzy and WantToBeeMe, with contributions from Ruben, Lasagna, Matellush and Jamie, licensed under the GNU GPL v3. It is not made or endorsed by Team Wheel Wizard." />
                         <components:ActionButton Text="Wheel Wizard on GitHub" FontSize="12" Tag="https://github.com/TeamWheelWizard/WheelWizard"
@@ -49,14 +49,14 @@
             </Border>
 
             <!-- WIICOMPILED (GPL-3.0), downloaded for the native PC builds -->
-            <Border x:Name="NativeBuildsBlock" Classes="AboutBlockStyle" Margin="0,10,0,0">
+            <Border x:Name="NativeBuildsBlock" Classes="AboutBlockStyle" Margin="0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
                           HorizontalAlignment="Left" VerticalAlignment="Center"
-                          Fill="{StaticResource Neutral500}" Width="40"/>
+                          Fill="{DynamicResource AccentColor}" Width="32"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
-                    <StackPanel Grid.Column="1">
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
                         <components:FormFieldLabel Text="Native PC builds: WiiCompiled" Margin="0,0,0,2"/>
                         <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this PC with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own Windows setup from its GitHub release and builds on this PC from your disc and the installed pack; nothing of it is part of the launcher. It is not made or endorsed by WiiCompiled's authors." />
                         <components:ActionButton Text="WiiCompiled on GitHub" FontSize="12" Tag="https://github.com/patchzyy/Wiicompiled"
@@ -65,17 +65,17 @@
                 </Grid>
             </Border>
 
-            <!-- ROBOTO FONTS-->
-            <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
+            <!-- INTER FONT -->
+            <Border Classes="AboutBlockStyle" Margin="0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource Scroll}" Stretch="Uniform"
                           HorizontalAlignment="Left" VerticalAlignment="Center"
-                          Fill="{StaticResource Neutral500}" Width="40"/>
+                          Fill="{DynamicResource AccentColor}" Width="32"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
-                    <StackPanel Grid.Column="1">
-                        <components:FormFieldLabel Text="Roboto Classic Font" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" Text="The launcher uses the Roboto font, licensed under"/>
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
+                        <components:FormFieldLabel Text="Inter Font" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" Text="The launcher uses the Inter font, licensed under"/>
                         <WrapPanel Orientation="Horizontal">
                             <components:ActionButton Text="SIL Open Font License, Version 1.1" FontSize="12"  Tag="https://openfontlicense.org/open-font-license-official-text/"
                                                         Click="OpenLick_OnClick"
@@ -83,8 +83,8 @@
                             <SelectableTextBlock Classes="TinyText" Text="."/>
                         </WrapPanel>
                         <WrapPanel Orientation="Horizontal">
-                            <SelectableTextBlock Classes="TinyText" Text="© 2011 The Roboto Project Authors ("/>
-                            <components:ActionButton Text="source code" FontSize="12" Tag="https://github.com/googlefonts/roboto-classic"
+                            <SelectableTextBlock Classes="TinyText" Text="© 2016 The Inter Project Authors ("/>
+                            <components:ActionButton Text="source code" FontSize="12" Tag="https://github.com/rsms/inter"
                                                         Click="OpenLick_OnClick"
                              Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                             <SelectableTextBlock Classes="TinyText" Text=")"/>
@@ -95,14 +95,14 @@
             </Border>
 
             <!-- WHEEL WIZARD ICONS -->
-            <Border Classes="AboutBlockStyle" Margin="0,10,0,0">
+            <Border Classes="AboutBlockStyle" Margin="0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
                           HorizontalAlignment="Left" VerticalAlignment="Center"
-                          Fill="{StaticResource Neutral500}" Width="40"/>
+                          Fill="{DynamicResource AccentColor}" Width="32"/>
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
-                    <StackPanel Grid.Column="1">
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
                         <components:FormFieldLabel Text="Icons" Margin="0,0,0,2"/>
 
                         <WrapPanel Orientation="Horizontal">

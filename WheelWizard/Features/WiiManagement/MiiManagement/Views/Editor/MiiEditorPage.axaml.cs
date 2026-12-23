@@ -38,7 +38,7 @@ public sealed record MiiEditorRequest(Mii? Mii);
 /// can be clicked to select it, and dragged to move it. The selected part cycles with the floating arrows (or the
 /// strip of all its variants at the bottom) and has its colour behind the button in the corner.
 /// </summary>
-public partial class MiiEditorPage : UserControl, INavigationGuard, ILockedSidebarPage
+public partial class MiiEditorPage : UserControl, INavigationGuard
 {
     /// <summary>Leave anyway if the save animation never reaches its "saved" marker.</summary>
     private static readonly TimeSpan SaveAnimationTimeout = TimeSpan.FromSeconds(4);
@@ -159,6 +159,12 @@ public partial class MiiEditorPage : UserControl, INavigationGuard, ILockedSideb
         foreach (var child in Overlay.Children)
             Hide(child);
 
+        // The icons take colors from the look, which changes with the pack.
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _variantsBuiltFor = null;
+            Refresh();
+        };
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerPressedEvent, OnAnyPointerPressed, RoutingStrategies.Tunnel);
 

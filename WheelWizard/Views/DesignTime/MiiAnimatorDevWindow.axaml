@@ -12,7 +12,7 @@
         </components:ModalHeading>
         <!-- Preview: drag to orbit -->
         <Border Grid.Row="1" Grid.Column="0" CornerRadius="8" ClipToBounds="True"
-                Background="{StaticResource BackgroundLineColor}">
+                Background="{DynamicResource BackgroundLineColor}">
             <Grid x:Name="PreviewArea" Background="Transparent" Cursor="SizeAll"
                   PointerPressed="Preview_OnPointerPressed"
                   PointerMoved="Preview_OnPointerMoved"

@@ -12,42 +12,48 @@
         xmlns:miiVars="using:WheelWizard.MiiImages.Domain">
     <Grid Width="400" MinHeight="150" MaxHeight="500">
         <Grid.RowDefinitions>
-            <RowDefinition Height="40"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
         <!-- Goal Description -->
-        <Border Grid.Row="0" Background="{StaticResource Brand500}" Margin="{StaticResource NegativeEdgeGap}" x:Name="GoalBorder">
-            <components:ModalHeading Margin="{StaticResource EdgeGap}">
-                <SelectableTextBlock x:Name="GoalTextBlock"
-                                     Classes="TitleText" FontSize="18" TextTrimming="CharacterEllipsis"
-                                     HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                     Foreground="{StaticResource Brand50}" />
-            </components:ModalHeading>
+        <Border Grid.Row="0" Margin="{StaticResource ModalHeaderBleed}" x:Name="GoalBorder">
+            <Panel>
+                <Border Background="{DynamicResource ModalAccentTint}" Opacity="0.2" IsHitTestVisible="False" />
+                <components:ModalHeading Margin="{StaticResource ModalHeaderPadding}">
+                    <SelectableTextBlock x:Name="GoalTextBlock"
+                                         Classes="TitleText" FontSize="18" TextTrimming="CharacterEllipsis"
+                                         HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                </components:ModalHeading>
+            </Panel>
         </Border>
 
-        <Grid Grid.Row="1" Margin="0,10" RowDefinitions="*,Auto">
+        <Grid Grid.Row="1" Margin="0,2,0,4" RowDefinitions="*,Auto">
             <!-- Extra Information -->
             <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel HorizontalAlignment="Stretch" VerticalAlignment="Top">
                     <SelectableTextBlock Classes="BodyText" x:Name="ExtraTextBlock"
-                                         FontSize="14" TextWrapping="Wrap" HorizontalAlignment="Left" Margin="0,10,0,0" />
-                    <SelectableTextBlock Classes="BodyText" x:Name="LiveTextBlock"
-                                         FontSize="14" TextWrapping="Wrap" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                         FontSize="14" TextWrapping="Wrap" HorizontalAlignment="Left" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,8,0,0">
+                        <SelectableTextBlock Classes="BodyText" x:Name="LiveTextBlock" Foreground="{DynamicResource MutedTextColor}"
+                                             FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Left" />
+                        <TextBlock Grid.Column="1" Classes="BodyText" x:Name="PercentTextBlock" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentColor}" VerticalAlignment="Top" />
+                    </Grid>
                 </StackPanel>
             </ScrollViewer>
 
             <!-- Progress Bar, and the Mii that plays with it (see LoadingScene in the code behind). -->
             <Grid Grid.Row="1" x:Name="BarHost" VerticalAlignment="Bottom" Margin="0,10,0,0" ClipToBounds="False">
-                <ProgressBar x:Name="ProgressBar" Height="20"
+                <ProgressBar x:Name="ProgressBar" Height="20" CornerRadius="10"
                              Minimum="0" Maximum="100" Value="0"
                              IsIndeterminate="False"
                              BorderThickness="0"
-                             Foreground="{StaticResource Brand500}"
-                             Background="{StaticResource BackgroundLineColor}" />
+                             Foreground="{DynamicResource ProgressFill}"
+                             Background="{DynamicResource FieldSurface}" />
                 <Canvas x:Name="RopeLayer" IsHitTestVisible="False" IsVisible="False" ClipToBounds="False">
-                    <Line x:Name="Rope" Stroke="{StaticResource Neutral300}" StrokeThickness="2" StrokeLineCap="Round" />
+                    <Line x:Name="Rope" Stroke="{DynamicResource Neutral300}" StrokeThickness="2" StrokeLineCap="Round" />
                 </Canvas>
                 <!-- 420 wide: the popup's whole width, padding included. Clips the Mii only for the peek scene. -->
                 <Panel x:Name="MiiFrame" IsVisible="False" IsHitTestVisible="False"
@@ -69,7 +75,7 @@
                            Text="{loc:T action.cancel}"
                            IsVisible="False"
                            HorizontalAlignment="Right"
-                           Margin="0,10,0,0"
-                           Click="CancelButton_OnClick"  Tone="Danger"/>
+                           Margin="0,14,0,0"
+                           Click="CancelButton_OnClick" Tone="Secondary"/>
     </Grid>
 </dialogBase:ModalContent>

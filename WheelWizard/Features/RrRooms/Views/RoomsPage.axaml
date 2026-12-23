@@ -2,14 +2,42 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             mc:Ignorable="d" d:DesignWidth="656" d:DesignHeight="876"
+             mc:Ignorable="d" d:DesignWidth="826" d:DesignHeight="656"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
+             xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls"
              x:Class="WheelWizard.RrRooms.Views.RoomsPage" ClipToBounds="False"
              x:DataType="rooms:RoomsPage"
-        xmlns:rooms="clr-namespace:WheelWizard.RrRooms.Views"
-        xmlns:direct="clr-namespace:WheelWizard.RrRooms"
-        xmlns:communityControls="clr-namespace:WheelWizard.WheelWizardData.Views">
+             xmlns:rooms="clr-namespace:WheelWizard.RrRooms.Views"
+             xmlns:info="clr-namespace:WheelWizard.Models.RRInfo"
+             xmlns:direct="clr-namespace:WheelWizard.RrRooms"
+             xmlns:communityControls="clr-namespace:WheelWizard.WheelWizardData.Views">
+    <UserControl.Styles>
+        <!-- What a room is for, at a glance: the pack's own picture, or a road for any other room -->
+        <Style Selector="Border.RoomPicture">
+            <Setter Property="Width" Value="64" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Background" Value="{DynamicResource NeutralSoftSurface}" />
+            <Style Selector="^ PathIcon">
+                <Setter Property="Width" Value="22" />
+                <Setter Property="Height" Value="22" />
+                <Setter Property="Foreground" Value="{DynamicResource Neutral400}" />
+            </Style>
+        </Style>
+        <Style Selector="TextBlock.RoomName">
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="StackPanel.ListHeading">
+            <Setter Property="Orientation" Value="Horizontal" />
+            <Setter Property="Spacing" Value="6" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="{StaticResource TopRowSize}" />
@@ -17,37 +45,26 @@
             <RowDefinition />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                VerticalAlignment="Bottom" />
+        <Border Grid.Row="0" Classes="PageLine" />
 
-        <Border Grid.Row="2" Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                VerticalAlignment="Bottom" />
-
-        <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
             <TextBlock Text="{loc:T page_title.rooms}" Classes="PageTitleText" />
-            <Border VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6,0,0,0"
-                    ToolTip.Tip="{loc:T hover.rooms_page_disclaimer}"
-                    ToolTip.Placement="Top" ToolTip.ShowDelay="20"
-                    Width="18" Height="18">
-                <PathIcon Foreground="{StaticResource TitleIconColor}" Margin="0"
-                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Data="{StaticResource InfoTip}" />
+            <Border Grid.Column="1" Classes="PageInfo" ToolTip.Tip="{loc:T hover.rooms_page_disclaimer}">
+                <PathIcon />
             </Border>
-        </StackPanel>
-
-        <components:InputField Grid.Row="0" Width="200" IconData="{StaticResource Search}"
-                 Placeholder="{loc:T placeholder.search_for_players}"
-                 VerticalAlignment="Bottom"
-                 TextChanged="PlayerSearchField_OnTextChanged"
-                 HorizontalAlignment="Right"
-                 Margin="10,0,10,10"
-                 x:Name="PlayerSearchField" />
+            <components:InputField Grid.Column="3" Width="236" IconData="{StaticResource Search}"
+                                   Placeholder="{loc:T placeholder.search_for_players}"
+                                   VerticalAlignment="Center"
+                                   TextChanged="PlayerSearchField_OnTextChanged"
+                                   x:Name="PlayerSearchField" />
+        </Grid>
 
         <!-- Which rooms: the packs' on Retro WFC, every Retro WFC room, or the room server's Direct Connection rooms -->
         <components:SegmentedControl Grid.Row="1" x:Name="RoomSourceTabs" HorizontalAlignment="Left" Variant="Dark"
-                                     Margin="10,10,10,4" SelectionChanged="RoomSourceTabs_OnSelectionChanged">
-            <components:SegmentOption Padding="12,7" Tag="packs" Text="Luminous &amp; Classic" />
-            <components:SegmentOption Padding="12,7" Tag="all" Text="All Retro WFC" />
-            <components:SegmentOption Padding="12,7" Tag="direct" Text="Direct Connection" />
+                                     Margin="0,16,0,4" SelectionChanged="RoomSourceTabs_OnSelectionChanged">
+            <components:SegmentOption Padding="14,7" Tag="packs" Text="Luminous &amp; Classic" />
+            <components:SegmentOption Padding="14,7" Tag="all" Text="All Retro WFC" />
+            <components:SegmentOption Padding="14,7" Tag="direct" Text="Direct Connection" />
         </components:SegmentedControl>
 
         <components:EmptyPageInfo Grid.Row="2" x:Name="EmptyRoomsView"
@@ -55,97 +72,69 @@
                                   Title="{loc:T empty_content.no_rooms_title}"
                                   BodyText="{loc:T empty_content.no_rooms}" />
 
-
-        <Grid Grid.Row="2" RowDefinitions="*, 16*" Margin="10,0" x:Name="RoomsListViewContainer">
-            <Grid Grid.Row="0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,6">
-                    <components:FormFieldLabel Text="{loc:T list_title.rooms}" />
-                    <communityControls:CommunityCountBadge Text="0" x:Name="RoomsListItemCount" />
-                </StackPanel>
-                <Border Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                        VerticalAlignment="Bottom" />
-
-            </Grid>
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" x:Name="RoomsListViewContainer">
+            <StackPanel Classes="ListHeading" Margin="0,8,0,10">
+                <components:FormFieldLabel Text="{loc:T list_title.rooms}" />
+                <communityControls:CommunityCountBadge Text="0" x:Name="RoomsListItemCount" />
+            </StackPanel>
 
             <ListBox SelectionMode="Single" Padding="0" ItemsSource="{Binding Rooms}"
                      Background="Transparent" BorderThickness="0" Grid.Row="1"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                      SelectionChanged="RoomsView_SelectionChanged">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <components:ColumnsPanel MinColumnWidth="340" Spacing="12" Margin="0,0,0,20" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <Border Classes="BoxItemBackground">
-                            <Grid ColumnDefinitions="Auto,110,*">
-                                <PathIcon Data="{StaticResource Road}" Width="50" Height="50" Classes="RoadIcon"
-                                          Margin="0,3" IsVisible="{Binding IsPublic }"
-                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Grid.Column="0" />
-                                <PathIcon Data="{StaticResource RoadLocked}" Width="50" Height="50" Classes="RoadIcon"
-                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Grid.Column="0"
-                                          Margin="0,3"
-                                          IsVisible="{Binding IsPublic, Converter={x:Static BoolConverters.Not}}" />
+                    <DataTemplate x:DataType="info:RrRoom">
+                        <Border Classes="Card Opens" Padding="12">
+                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                <Border Classes="RoomPicture" IsVisible="{Binding IsLuminousOrClassic}">
+                                    <shellControls:PackPicture Kind="Tile" Pack="{Binding Pack.Id}" Stretch="UniformToFill" />
+                                </Border>
+                                <Border Classes="RoomPicture" IsVisible="{Binding !IsLuminousOrClassic}">
+                                    <Panel>
+                                        <PathIcon Data="{StaticResource Road}" IsVisible="{Binding IsPublic}" />
+                                        <PathIcon Data="{StaticResource RoadLocked}" IsVisible="{Binding !IsPublic}" />
+                                    </Panel>
+                                </Border>
 
-                                <!-- Temporary, will replace this later with path icon, but it's cool that this exists -->
-                                <!-- <Border Grid.Column="0" CornerRadius="999999" ClipToBounds="True"
-                                        Background="{StaticResource Neutral950}" Width="50" Height="50" Margin="0,3">
-                                    <miiComp:MiiImageLoader HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                            LoadingColor="{StaticResource Neutral600}"
-                                                            Mii="{Binding HostMii}"
-                                                            FallBackColor="{StaticResource Neutral600}"
-                                                            ImageVariant="SMALL"/>
-                                </Border> -->
-
-                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                    <components:FormFieldLabel Text="{Binding GameMode}" Margin="10,0,0,0" />
-                                    <TextBlock Text="{Binding Id}" FontSize="14"
-                                               Classes="TinyText" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                               Margin="10,0,0,0" />
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                    <components:FormFieldLabel Text="{loc:T attribute.time_online}"
-                                                               Margin="10,0,0,0" />
-                                    <TextBlock Text="{Binding TimeOnline}" FontSize="14"
-                                               Classes="TinyText" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                               Margin="10,0,0,0" />
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Classes="RoomName" Text="{Binding GameMode}" />
+                                    <TextBlock Classes="TinyText" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding Id, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding TimeOnline, Mode=OneWay}" />
+                                    </TextBlock>
                                 </StackPanel>
 
                                 <components:StatusBadge Grid.Column="2" IconData="{StaticResource UserCouple}"
-                                                     Text="{Binding PlayerCount}" VerticalAlignment="Center"
-                                                     Variant="Gray"
-                                                     HorizontalAlignment="Right" Margin="0,0,10,0" />
+                                                        Text="{Binding PlayerCount}" VerticalAlignment="Center"
+                                                        Variant="Gray" />
                             </Grid>
-
-                            <Border.Styles>
-                                <Style Selector="ListBoxItem Border.BoxItemBackground PathIcon.RoadIcon">
-                                    <Setter Property="Foreground" Value="{StaticResource Neutral500}" />
-                                </Style>
-                                <Style Selector="ListBoxItem Border.BoxItemBackground:pointerover PathIcon.RoadIcon">
-                                    <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
-                                </Style>
-                            </Border.Styles>
                         </Border>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
         </Grid>
 
-
-        <Grid Grid.Row="2" RowDefinitions="*, 16*" Margin="10,0" x:Name="PlayerListViewContainer">
-            <Grid Grid.Row="0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,6">
-                    <components:FormFieldLabel Text="{loc:T list_title.players}" />
-                    <communityControls:CommunityCountBadge Text="0" x:Name="PlayerListItemCount" />
-                </StackPanel>
-                <Border Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                        VerticalAlignment="Bottom" />
-
-            </Grid>
+        <Grid Grid.Row="2" RowDefinitions="Auto,*" x:Name="PlayerListViewContainer">
+            <StackPanel Classes="ListHeading" Margin="0,8,0,10">
+                <components:FormFieldLabel Text="{loc:T list_title.players}" />
+                <communityControls:CommunityCountBadge Text="0" x:Name="PlayerListItemCount" />
+            </StackPanel>
 
             <ListBox Grid.Row="1" SelectionMode="Single" BorderThickness="0"
                      Padding="0" Margin="0" Background="Transparent" ItemsSource="{Binding Players}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                      SelectionChanged="PlayerView_SelectionChanged">
+                <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <components:ColumnsPanel MinColumnWidth="340" Spacing="12" Margin="0,0,0,20" />
+                    </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <rooms:PlayerListItem
@@ -159,52 +148,76 @@
                 </ListBox.ItemTemplate>
             </ListBox>
         </Grid>
+
         <!-- Direct Connection worldwide rooms (friend rooms are private and never listed) -->
-        <ScrollViewer Grid.Row="2" Margin="10,0" x:Name="DirectRoomsContainer" IsVisible="False"
+        <ScrollViewer Grid.Row="2" x:Name="DirectRoomsContainer" IsVisible="False"
                       HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="6">
-                <TextBlock x:Name="DirectStatusText" Classes="TinyText" TextWrapping="Wrap" Margin="0,6,0,0" />
-                <StackPanel Orientation="Horizontal" Margin="0,6">
+            <StackPanel Margin="0,8,0,20">
+                <TextBlock x:Name="DirectStatusText" Classes="TinyText" TextWrapping="Wrap" />
+                <StackPanel Classes="ListHeading" Margin="0,14,0,10">
                     <components:FormFieldLabel Text="Worldwide rooms" />
                     <communityControls:CommunityCountBadge Text="0" x:Name="DirectRoomsCount" />
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding DirectRooms}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <components:ColumnsPanel MinColumnWidth="340" Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="direct:DirectRoom">
-                            <Border Classes="BoxItemBackground" Margin="0,0,0,6" Padding="10,8">
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-                                    <components:FormFieldLabel Grid.Row="0" Text="{Binding ModeName}" />
-                                    <components:StatusBadge Grid.Row="0" Grid.Column="1" IconData="{StaticResource UserCouple}"
-                                                            Text="{Binding Players}" Variant="Gray" />
-                                    <TextBlock Grid.Row="1" Classes="TinyText" Text="{Binding StateName}" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="TinyText" Text="{Binding TimeOnline}" HorizontalAlignment="Right" />
-                                    <ItemsControl Grid.Row="2" Grid.ColumnSpan="2" ItemsSource="{Binding Members}" Margin="0,6,0,0">
+                            <Border Classes="Card" Padding="12,12,12,11">
+                                <StackPanel>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                                        <Border Classes="RoomPicture">
+                                            <shellControls:PackPicture Kind="Tile" Pack="{Binding Pack.Id}" Stretch="UniformToFill" />
+                                        </Border>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Classes="RoomName" Text="{Binding ModeName}" />
+                                            <TextBlock Classes="TinyText" TextTrimming="CharacterEllipsis">
+                                                <Run Text="{Binding StateName, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding TimeOnline, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <components:StatusBadge Grid.Column="2" IconData="{StaticResource UserCouple}"
+                                                                Text="{Binding Players}" Variant="Gray" VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Classes="TinyText" Text="{Binding MemberNames}" Margin="2,11,0,0" TextWrapping="Wrap"
+                                               IsVisible="{Binding !Members.Count}" />
+                                    <ItemsControl ItemsSource="{Binding Members}" Margin="0,11,0,0" IsVisible="{Binding !!Members.Count}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="direct:DirectRoomMember">
-                                                <Grid ColumnDefinitions="*,Auto,70" Margin="0,1">
-                                                    <TextBlock Classes="BodyText" Text="{Binding Name}" />
-                                                    <SelectableTextBlock Grid.Column="1" Classes="TinyText" Text="{Binding FriendCode}" Margin="10,0" />
-                                                    <TextBlock Grid.Column="2" Classes="TinyText" Text="{Binding RatingDisplay}" HorizontalAlignment="Right" />
+                                                <Grid ColumnDefinitions="*,Auto,58" Margin="2,3">
+                                                    <TextBlock FontSize="13" Foreground="{DynamicResource Neutral200}" Text="{Binding Name}"
+                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                    <SelectableTextBlock Grid.Column="1" Classes="TinyText" Text="{Binding FriendCode}" Margin="10,0"
+                                                                         VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="2" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Neutral200}"
+                                                               Text="{Binding Rating, StringFormat=N0, TargetNullValue=--}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                </Grid>
+                                </StackPanel>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,6">
+                <StackPanel Classes="ListHeading" Margin="0,18,0,10">
                     <components:FormFieldLabel Text="Looking for a room" />
                     <communityControls:CommunityCountBadge Text="0" x:Name="DirectSearchingCount" />
                 </StackPanel>
                 <ItemsControl ItemsSource="{Binding DirectSearching}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <components:ColumnsPanel MinColumnWidth="340" Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="direct:DirectSearching">
-                            <Border Classes="BoxItemBackground" Margin="0,0,0,6" Padding="10,8">
-                                <StackPanel Spacing="2">
-                                    <components:FormFieldLabel Text="{Binding ModeName}" />
+                            <Border Classes="Card" Padding="16,12">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Classes="RoomName" Text="{Binding ModeName}" />
                                     <TextBlock Classes="TinyText" TextWrapping="Wrap" Text="{Binding Names}" />
                                 </StackPanel>
                             </Border>
