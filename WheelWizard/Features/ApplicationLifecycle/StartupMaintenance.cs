@@ -13,6 +13,7 @@ public interface IStartupMaintenance
 }
 
 public sealed class StartupMaintenance(
+    ILauncherPlacement placement,
     IPortablePaths portablePaths,
     IManagedDolphinService managedDolphin,
     IOnboardingService onboarding,
@@ -23,6 +24,7 @@ public sealed class StartupMaintenance(
     {
         try
         {
+            await Task.Run(placement.RemoveReplacedProgram, cancellationToken);
             await Task.Run(portablePaths.Follow, cancellationToken);
             // A relocated data folder moves the managed Dolphin with it; the settings follow before anything reads them.
             await Task.Run(managedDolphin.SyncSettings, cancellationToken);

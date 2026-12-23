@@ -9,6 +9,12 @@ namespace WheelWizard.ApplicationData.Placement;
 public interface ILauncherShortcuts
 {
     OperationResult Create(string programPath, bool onDesktop);
+
+    /// <summary>There is one that <see cref="Create"/> made.</summary>
+    bool Exist { get; }
+
+    /// <summary>Deletes the ones that <see cref="Create"/> made.</summary>
+    OperationResult Remove();
 }
 
 public sealed class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment environment) : ILauncherShortcuts
@@ -30,6 +36,20 @@ public sealed class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnv
             }
         });
     }
+
+    public OperationResult Remove() =>
+        TryCatch(() =>
+        {
+            foreach (var shortcut in Made)
+                fileSystem.File.Delete(shortcut);
+        });
+
+    public bool Exist => Made.Any();
+
+    private IEnumerable<string> Made =>
+        ((Environment.SpecialFolder[])[Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory])
+            .Select(place => fileSystem.Path.Combine(environment.GetFolderPath(place), FileName))
+            .Where(fileSystem.File.Exists);
 }
 
 /// <summary>An entry in the desktop's app menu, as the freedesktop.org specifications describe it.</summary>
@@ -37,21 +57,32 @@ public class LinuxLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment 
 {
     private const string Name = "luminous-classic-launcher";
 
+    // ~/.local/share
+    private string SharePath => environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    private string IconPath => fileSystem.Path.Combine(SharePath, "icons", "hicolor", "256x256", "apps", Name + ".png");
+    private string EntryPath => fileSystem.Path.Combine(SharePath, "applications", Name + ".desktop");
+
     public OperationResult Create(string programPath, bool onDesktop) =>
         TryCatch(() =>
         {
-            // ~/.local/share
-            var share = environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var icons = fileSystem.Path.Combine(share, "icons", "hicolor", "256x256", "apps");
-            fileSystem.Directory.CreateDirectory(icons);
+            fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(IconPath)!);
             using (var source = OpenIcon())
-            using (var target = fileSystem.File.Create(fileSystem.Path.Combine(icons, Name + ".png")))
+            using (var target = fileSystem.File.Create(IconPath))
                 source.CopyTo(target);
 
-            var applications = fileSystem.Path.Combine(share, "applications");
-            fileSystem.Directory.CreateDirectory(applications);
-            fileSystem.File.WriteAllText(fileSystem.Path.Combine(applications, Name + ".desktop"), DescribeEntry(programPath));
+            fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(EntryPath)!);
+            fileSystem.File.WriteAllText(EntryPath, DescribeEntry(programPath));
         });
+
+    public OperationResult Remove() =>
+        TryCatch(() =>
+        {
+            foreach (var file in (string[])[EntryPath, IconPath])
+                if (fileSystem.File.Exists(file))
+                    fileSystem.File.Delete(file);
+        });
+
+    public bool Exist => fileSystem.File.Exists(EntryPath);
 
     protected virtual Stream OpenIcon() => AssetLoader.Open(new Uri("avares://WheelWizard/Resources/Images/AppIcon.png"));
 
