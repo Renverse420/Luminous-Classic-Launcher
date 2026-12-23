@@ -30,7 +30,6 @@ for _ in $(seq 50); do
 done
 
 chmod +x "$program"
-mkdir -p "$HOME/.config" # every desktop has it; without it the launcher keeps its files next to itself
 "$program" >"$results/launcher-says.txt" 2>&1 &
 id=$!
 end=$((SECONDS + 60))

@@ -36,7 +36,8 @@ function Push-Button($id) {
         try { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); "        press $id"; return } catch { if ($n -ge 5) { throw }; Start-Sleep -Milliseconds 500 }
     }
 }
-function Get-Folder($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).Current.Name }
+# (without the invisible characters that let a long path continue in a new line)
+function Get-Folder($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).Current.Name -replace '[\u200B\u2060]', '' }
 # The launcher that runs from this program, once it shows a window
 function Wait-Launcher($program, $not = 0) {
     $t = [Diagnostics.Stopwatch]::StartNew()
@@ -222,9 +223,8 @@ else {
     Open-Portable
     Push-Button 'ChangeButton'
     # Windows' own window for folders
-    $picker = $null; $t = [Diagnostics.Stopwatch]::StartNew()
-    while (-not $picker -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 500; $picker = @(Get-Elements | Where-Object { $_.Current.AutomationId -eq '1152' })[0] }
-    Save-Picture 'picker'
+    $picker = Wait-Element 'the field for the folder' { $_.Current.AutomationId -eq '1152' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' }
+    Start-Sleep 1; Save-Picture 'picker'
     $picker.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('X:\')
     Start-Sleep 1
     (Wait-Element 'Select Folder' { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
