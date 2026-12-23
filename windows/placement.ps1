@@ -69,6 +69,24 @@ function Add-Pack($folder) {
     foreach ($i in 1..40) { [IO.File]::WriteAllBytes("$folder\Packs\Luminous\LumReduxBETA\$i.szs", (New-Object byte[] 2000000)) }
 }
 function Test-Pack($folder) { Test-That "the pack is in $folder" (@(Get-ChildItem "$folder\Packs\Luminous\LumReduxBETA" -Filter *.szs -ErrorAction SilentlyContinue).Count -eq 40) }
+# Windows' own window for folders. Its text field can't be reached the way of the launcher's buttons, only by its number.
+function Select-Folder($title, $folder) {
+    Add-Type -Namespace Win -Name Api -MemberDefinition @'
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string kind, string title);
+[DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr window, int id);
+[DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
+[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr a, string text);
+[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+'@
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    do { Start-Sleep -Milliseconds 300; $window = [Win.Api]::FindWindow('#32770', $title) } while ($window -eq [IntPtr]::Zero -and $t.Elapsed.TotalSeconds -lt 25)
+    if ($window -eq [IntPtr]::Zero) { throw "Windows' window for folders did not come" }
+    Start-Sleep 1
+    [void][Win.Api]::SendMessage([Win.Api]::GetDlgItem($window, 1152), 0xC, [IntPtr]::Zero, $folder)
+    Save-Picture 'picker'
+    for ($n = 1; $n -le 4 -and [Win.Api]::IsWindow($window); $n++) { [void][Win.Api]::PostMessage([Win.Api]::GetDlgItem($window, 1), 0xF5, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep 2 }
+    Test-That "Windows' window for folders took $folder" (-not [Win.Api]::IsWindow($window))
+}
 function Install-Launcher([switch]$Look) {
     Start-Launcher $downloaded
     Wait-Text 'Install it or keep it portable?'
@@ -222,13 +240,8 @@ else {
     Start-Launcher $links[0]
     Open-Portable
     Push-Button 'ChangeButton'
-    # Windows' own window for folders
-    $picker = Wait-Element 'the field for the folder' { $_.Current.AutomationId -eq '1152' -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Edit' }
-    Start-Sleep 1; Save-Picture 'picker'
-    $picker.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('X:\')
+    Select-Folder 'Where should the portable folder be?' 'X:\'
     Start-Sleep 1
-    (Wait-Element 'Select Folder' { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-    Start-Sleep 2
     Save-Picture 'window-stick'
     $folder = Get-Folder 'FolderText'
     Test-That "it uses $folder" ($folder -eq "X:\$name")
