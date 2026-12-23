@@ -162,7 +162,7 @@ public class LinuxDolphinInstallerTests
             .RunWithProgressAsync("flatpak", "install --user -y dolphin org.DolphinEmu.dolphin-emu", Arg.Any<IProgress<int>?>())
             .Returns(Task.FromResult(Ok(0)));
         _processService
-            .LaunchAndStopAsync("flatpak", "run org.DolphinEmu.dolphin-emu", TimeSpan.FromSeconds(4))
+            .LaunchAndStopAsync("flatpak", "run --die-with-parent org.DolphinEmu.dolphin-emu", TimeSpan.FromSeconds(4))
             .Returns(Task.FromResult<OperationResult>(Fail("Launch failed")));
 
         var result = await _installer.InstallFlatpakDolphin();
@@ -185,7 +185,7 @@ public class LinuxDolphinInstallerTests
             .RunWithProgressAsync("flatpak", "install --user -y dolphin org.DolphinEmu.dolphin-emu", Arg.Any<IProgress<int>?>())
             .Returns(Task.FromResult(Ok(0)));
         _processService
-            .LaunchAndStopAsync("flatpak", "run org.DolphinEmu.dolphin-emu", TimeSpan.FromSeconds(4))
+            .LaunchAndStopAsync("flatpak", "run --die-with-parent org.DolphinEmu.dolphin-emu", TimeSpan.FromSeconds(4))
             .Returns(Task.FromResult(Ok()));
 
         var result = await _installer.InstallFlatpakDolphin();
