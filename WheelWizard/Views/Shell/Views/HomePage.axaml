@@ -4,217 +4,114 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
-             mc:Ignorable="d" d:DesignWidth="490" d:DesignHeight="830"
-             ClipToBounds="False"
+             mc:Ignorable="d" d:DesignWidth="888" d:DesignHeight="670"
              x:DataType="shellViewModels:HomeViewModel"
              x:Class="WheelWizard.Views.Shell.Views.HomePage"
         xmlns:shellViewModels="clr-namespace:WheelWizard.Views.Shell.ViewModels"
         xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls">
     <UserControl.Styles>
-        <Style Selector="components|ActionButton#DolphinButton /template/ PathIcon#PART_LeftIcon">
-            <Setter Property="RenderTransform" Value="scale(2.5)" />
+        <!-- The page's one big button wears the pack's accent, whatever it does right now -->
+        <Style Selector="components|ActionButton#PlayButton">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Style Selector="^ /template/ PathIcon, ^ /template/ components|Spinner">
+                <Setter Property="Width" Value="19" />
+                <Setter Property="Height" Value="19" />
+            </Style>
+            <Style Selector="^:has-label /template/ PathIcon#PART_LeftIcon, ^:has-label /template/ components|Spinner#PART_LeftSpinner">
+                <Setter Property="Margin" Value="0,0,13,0" />
+            </Style>
+            <Style Selector="^[Tone=Primary]">
+                <Setter Property="Background" Value="{DynamicResource AccentFill}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
+            </Style>
+            <Style Selector="^[Tone=Primary]:pointerover"><Setter Property="Background" Value="{DynamicResource AccentHoverFill}" /></Style>
+            <Style Selector="^[Tone=Primary]:pressed"><Setter Property="Background" Value="{DynamicResource AccentPressedFill}" /></Style>
+            <Style Selector="^[Tone=Primary]:not(:disabled) /template/ Border#PART_Glow, ^[Tone=Brand]:not(:disabled) /template/ Border#PART_Glow">
+                <Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" />
+            </Style>
+            <Style Selector="^[Tone=Primary]:pointerover:not(:disabled) /template/ Border#PART_Glow, ^[Tone=Brand]:pointerover:not(:disabled) /template/ Border#PART_Glow">
+                <Setter Property="BoxShadow" Value="{DynamicResource AccentHoverGlow}" />
+            </Style>
         </Style>
-        <Style Selector="shellControls|WheelTrail.HoverEnterTrail">
-            <Style.Animations>
-                <Animation Duration="0:0:0.3" FillMode="Forward" Easing="ExponentialEaseOut">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="ExtendedHeight" Value="0" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="ExtendedHeight" Value="-50" />
-                    </KeyFrame>
-                </Animation>
-                <Animation Duration="0:0:3" IterationCount="INFINITE">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="WheelRotation" Value="0" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="WheelRotation" Value="360" />
-                    </KeyFrame>
-                </Animation>
-            </Style.Animations>
+        <Style Selector="components|ActionButton#DolphinButton">
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource SceneControlSurface}" />
+            <Style Selector="^ /template/ PathIcon#PART_LeftIcon">
+                <!-- The drawing fills only the middle of its box -->
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="34" />
+                <Setter Property="RenderTransform" Value="scale(2.1)" />
+            </Style>
         </Style>
-        <Style Selector="shellControls|WheelTrail.HoverExitTrail">
-            <Style.Animations>
-                <Animation Duration="0:0:0.8" FillMode="Forward" Easing="BounceEaseOut">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="ExtendedHeight" Value="-50" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="ExtendedHeight" Value="0" />
-                    </KeyFrame>
-                </Animation>
-                <Animation Duration="0:0:0.8" FillMode="Forward" Easing="BounceEaseOut">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="WheelRotation" Value="0" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="WheelRotation" Value="100" />
-                    </KeyFrame>
-                </Animation>
-            </Style.Animations>
-        </Style>
-
-        <Style Selector="shellControls|WheelTrail.ActivateTrailFromHover">
-            <Style.Animations>
-                <Animation Duration="0:0:0.6"
-                           FillMode="Forward" Easing="CubicEaseIn">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="ExtendedHeight" Value="-50" />
-                        <Setter Property="WheelRotation" Value="0" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="ExtendedHeight" Value="-1200" />
-                        <Setter Property="WheelRotation" Value="360" />
-                        <Setter Property="IsVisible" Value="False" />
-                    </KeyFrame>
-                </Animation>
-            </Style.Animations>
-        </Style>
-        
-        <Style Selector="shellControls|WheelTrail.ActivateTrailFromIdle">
-            <Style.Animations>
-                <Animation Duration="0:0:0.6"
-                           FillMode="Forward" Easing="CubicEaseIn">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="ExtendedHeight" Value="0" />
-                        <Setter Property="WheelRotation" Value="0" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="ExtendedHeight" Value="-1200" />
-                        <Setter Property="WheelRotation" Value="360" />
-                        <Setter Property="IsVisible" Value="False" />
-                    </KeyFrame>
-                </Animation>
-            </Style.Animations>
-        </Style>
-        
-        <Style Selector="shellControls|WheelTrail.EntranceTrail">
-            <Style.Animations>
-                <Animation Duration="0:0:0.6" Delay="0:0:0.3"
-                           FillMode="Forward" Easing="CubicEaseOut">
-                    <KeyFrame Cue="0%">
-                        <Setter Property="ExtendedHeight" Value="250" />
-                        <Setter Property="WheelRotation" Value="-200" />
-                        <Setter Property="IsVisible" Value="True" />
-                    </KeyFrame>
-                    <KeyFrame Cue="100%">
-                        <Setter Property="ExtendedHeight" Value="0" />
-                        <Setter Property="WheelRotation" Value="360" />
-                    </KeyFrame>
-                </Animation>
-            </Style.Animations>
-        </Style>
-
-        
     </UserControl.Styles>
-    <Grid x:Name="CompleteGrid" IsEnabled="{Binding IsInteractable}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="{StaticResource TopRowSize}" />
-            <!-- This is the total height as the (Title + infoSection) - (padding) -->
-            <RowDefinition />
-        </Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                VerticalAlignment="Bottom" />
-        <TextBlock Grid.Row="0" Text="{loc:T page_title.home}" HorizontalAlignment="Left"
-                   VerticalAlignment="Bottom"
-                   Classes="PageTitleText" />
-        <Border Grid.Row="1" Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                VerticalAlignment="Bottom" />
 
+    <Grid x:Name="CompleteGrid" RowDefinitions="*,Auto" Margin="40,0,40,28">
+        <StackPanel x:Name="HeroColumn" Width="430" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,40,0,0"
+                    IsEnabled="{Binding IsInteractable}">
+            <!-- Both packs' lettering ends at the same height, so nothing below it moves on a switch -->
+            <Panel Height="182">
+                <shellControls:PackPicture x:Name="PackLogo" Kind="Logo" Width="390" Margin="-9,0,0,0" Stretch="Uniform"
+                                           HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+            </Panel>
+            <TextBlock x:Name="GameTitle" Text="{Binding GameTitle}" FontSize="21" FontWeight="SemiBold" Margin="3,20,0,0"
+                       Foreground="{DynamicResource TitleTextColor}" />
+            <!-- Keeps its line while the version is looked up -->
+            <TextBlock x:Name="VersionText" Text="{Binding VersionText}" FontSize="13.5" MinHeight="18" Margin="3,5,0,0"
+                       Foreground="{DynamicResource BodyTextColor}" />
 
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,22,0,0">
+                <components:ActionButton x:Name="PlayButton" Width="236" Height="58"
+                                         IsLoading="{Binding IsLoading}"
+                                         IsEnabled="{Binding CanExecuteMain}"
+                                         Tone="{Binding ButtonTone}"
+                                         Text="{Binding ButtonText}"
+                                         IconData="{StaticResource Play}"
+                                         Click="PlayButton_Click" />
+                <components:ActionButton x:Name="DolphinButton" Tone="Secondary" Width="58" Height="58"
+                                         IsEnabled="{Binding CanLaunchDolphin}"
+                                         IsVisible="{Binding IsDolphinVisible}"
+                                         IconData="{StaticResource DolphinIcon}"
+                                         ToolTip.Tip="{loc:T action.launch_dolphin}" ToolTip.Placement="Top" ToolTip.ShowDelay="200"
+                                         AutomationProperties.Name="{loc:T action.launch_dolphin}"
+                                         Click="DolphinButton_OnClick" />
+            </StackPanel>
 
-        <!-- These are invisible by default, they will be set to visible once the button is turned to green 
-            This way we don't have to take in account whether or not an animation can play, since if it plays but it is not allowed, it will be invisible anyways -->
-        <shellControls:WheelTrail Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" x:Name="HomeTrail1"
-                               Width="137" Angle="45" Y="-60" X="-20" ExtendedHeight="1000" IsVisible="False"
-                               Background="{StaticResource Brand400}" Foreground="{StaticResource Brand700}" />
-        <shellControls:WheelTrail Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" x:Name="HomeTrail2"
-                               Width="137" Angle="45" Y="-40" X="170" ExtendedHeight="1000" IsVisible="False"
-                               Background="{StaticResource Brand600}" Foreground="{StaticResource Brand800}" />
-        <shellControls:WheelTrail Grid.Row="1" HorizontalAlignment="Left" VerticalAlignment="Top" x:Name="HomeTrail3"
-                               Width="137" Angle="45" Y="165" X="175" ExtendedHeight="1000" IsVisible="False"
-                               Background="{StaticResource Brand200}" Foreground="{StaticResource Brand600}" />
-
-        <Border Grid.Row="1" Height="630" Width="250" CornerRadius="125,125,0,0" VerticalAlignment="Bottom"
-                Background="{StaticResource FrameColor}" Margin="{StaticResource NegativeEdgeGap}">
-            <PathIcon HorizontalAlignment="Center" VerticalAlignment="Top"
-                      Data="{StaticResource WheelIcon}"
-                      x:Name="WheelIcon"
-                      Foreground="{StaticResource Neutral600}"
-                      Width="200" Height="200" Margin="0,25" />
-            <!-- 
-                Note that this icon should have the same margin on each side. Decide a padding/border, enter that number in the margin at tb.
-                Then, double this number, take the width of the parent container, and subtract the doubled margin. 
-                This will give you the width & height of the icon.
-            -->
-        </Border>
-
-        <!-- Which pack Home plays, installs and updates -->
-        <components:SegmentedControl Grid.Row="0" x:Name="PackToggle" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                     Variant="Dark" Margin="0,0,10,10"
-                                     IsEnabled="{Binding CanSwitchPack}"
-                                     SelectionChanged="PackToggle_OnSelectionChanged">
-            <components:SegmentOption Padding="12,7" Tag="luminous" Text="Luminous Redux" />
-            <components:SegmentOption Padding="12,7" Tag="classic" Text="CTGP Classic" />
-        </components:SegmentedControl>
-
-        <StackPanel Grid.Row="1" x:Name="CenterColumn" HorizontalAlignment="Center" VerticalAlignment="Bottom" Width="240" Margin="0,220">
-
-            <TextBlock HorizontalAlignment="Center" Classes="TitleText" x:Name="GameTitle" Text="{Binding GameTitle}" />
-            <TextBlock HorizontalAlignment="Center" Classes="TinyText Muted" x:Name="VersionText" Margin="0,4,0,0"
-                       Text="{Binding VersionText}" IsVisible="{Binding IsVersionVisible}" />
             <!-- How Play starts the pack: Dolphin, or its native PC build (WiiCompiled); only shown where that can run -->
-            <components:SegmentedControl x:Name="PlayWithToggle" HorizontalAlignment="Center" Variant="Dark" Margin="0,14,0,0"
-                                         IsEnabled="{Binding CanSwitchPack}" IsVisible="False"
-                                         SelectionChanged="PlayWithToggle_OnSelectionChanged">
-                <components:SegmentOption Padding="12,5" Tag="dolphin" Text="Dolphin" />
-                <components:SegmentOption Padding="12,5" Tag="native" Text="Native PC" />
-            </components:SegmentedControl>
-            <components:ActionButton x:Name="PlayButton" IsLoading="{Binding IsLoading}"
-                               IsEnabled="{Binding CanExecuteMain}"
-                               Tone="{Binding ButtonTone}"
-                               Text="{Binding ButtonText}" PointerEntered="PlayButton_OnPointerEntered"
-                               PointerExited="PlayButton_OnPointerExit"
-                               IconData="{StaticResource Play}"
-                               Click="PlayButton_Click"
-                               Width="180" Margin="0,20,0,0" />
-            <components:ActionButton Tone="Secondary" x:Name="DolphinButton"
-                               IsEnabled="{Binding CanLaunchDolphin}"
-                               IsVisible="{Binding IsDolphinVisible}"
-                               IconData="{StaticResource DolphinIcon}"
-                               Height="40"
-                               Click="DolphinButton_OnClick"
-                               Width="100" Margin="0,6,0,0" />
-            <!-- removed tooltip for dolphin startup button as this doesn't look so nice, and I think everyone knows it by the dolphin icon -->
-            <!-- ToolTip.Tip="{loc:T action.launch_dolphin}"
-                               ToolTip.Placement="Top"
-                               ToolTip.ShowDelay="50"  -->
-        </StackPanel>
-        
-        <!-- A setup that worked before but cannot play right now, e.g. its Dolphin folder is on an unplugged drive -->
-        <Grid Grid.Row="1" VerticalAlignment="Top" Margin="0,12,0,0" MinHeight="40"
-              IsVisible="{Binding IsRepairVisible}">
-            <Border Background="{StaticResource Warning600}" CornerRadius="9999" Effect="blur(150)" Opacity="0.1" />
-            <Border Background="{StaticResource Neutral700}" BorderBrush="{StaticResource Warning500}" BorderThickness="1"
-                    CornerRadius="{StaticResource GlobalCornerRadius}">
-                <Grid ColumnDefinitions="40,*,Auto">
-                    <PathIcon Data="{StaticResource WarningTip}" Foreground="{StaticResource Warning500}" Width="20" />
-                    <TextBlock Grid.Column="1" Margin="0,6,10,6" Classes="BodyText" TextWrapping="Wrap"
-                               VerticalAlignment="Center" Text="{Binding RepairMessage}"
-                               Foreground="{StaticResource Neutral200}" />
+            <StackPanel x:Name="PlayWithRow" Orientation="Horizontal" Spacing="12" Margin="3,18,0,0" IsVisible="False">
+                <TextBlock Text="{loc:T home.play_with}" FontSize="13" VerticalAlignment="Center"
+                           Foreground="{DynamicResource MutedTextColor}" />
+                <components:SegmentedControl x:Name="PlayWithToggle" Variant="Dark" Background="{DynamicResource SceneControlSurface}"
+                                             IsEnabled="{Binding CanSwitchPack}"
+                                             SelectionChanged="PlayWithToggle_OnSelectionChanged">
+                    <components:SegmentOption Padding="14,5" Tag="dolphin" Text="Dolphin" />
+                    <components:SegmentOption Padding="14,5" Tag="native" Text="Native PC" />
+                </components:SegmentedControl>
+            </StackPanel>
+
+            <!-- A setup that worked before but cannot play right now, e.g. its Dolphin folder is on an unplugged drive -->
+            <Border Margin="0,18,0,0" MinHeight="44" CornerRadius="{StaticResource CardCornerRadius}" BorderThickness="1"
+                    Background="{DynamicResource PopupSurface}" BorderBrush="{StaticResource Warning600}"
+                    IsVisible="{Binding IsRepairVisible}">
+                <Grid ColumnDefinitions="44,*,Auto">
+                    <PathIcon Data="{StaticResource WarningTip}" Foreground="{StaticResource Warning500}" Width="18" Height="18" />
+                    <TextBlock Grid.Column="1" Margin="0,9,12,9" Classes="BodyText" VerticalAlignment="Center"
+                               Text="{Binding RepairMessage}" Foreground="{DynamicResource Neutral200}" />
                     <components:ActionButton Grid.Column="2" Variant="Link" Tone="Brand" Padding="0" MinHeight="0"
-                                             Margin="0,0,12,0" VerticalAlignment="Center"
+                                             Margin="0,0,14,0" VerticalAlignment="Center"
                                              Text="{loc:T onboarding.repair_action}" Click="RepairButton_OnClick" />
                 </Grid>
             </Border>
-        </Grid>
+        </StackPanel>
 
-        <shellControls:WheelTrail Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" x:Name="HomeTrail4"
-                               Width="137" Angle="-35" X="-160" ExtendedHeight="1000" IsVisible="False"
-                               Background="{StaticResource Brand400}" Foreground="{StaticResource Brand700}" />
-        <shellControls:WheelTrail Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" x:Name="HomeTrail5"
-                               Width="137" Angle="-35" X="40" Y="30" ExtendedHeight="1000" IsVisible="False"
-                               Background="{StaticResource Brand600}" Foreground="{StaticResource Brand800}" />
+        <!-- Under the scene's line: who is playing this pack, your friends, its Discord -->
+        <UniformGrid x:Name="Cards" Grid.Row="1" Rows="1" ColumnSpacing="12">
+            <shellControls:InfoCard x:Name="PlayersCard" IconData="{StaticResource RoomUsers}" Click="PlayersCard_OnClick" />
+            <shellControls:InfoCard x:Name="FriendsCard" IconData="{StaticResource Friends}" Click="FriendsCard_OnClick" />
+            <shellControls:InfoCard x:Name="DiscordCard" IconData="{StaticResource DiscordIcon}" Title="{loc:T home.join_discord}"
+                                    Click="DiscordCard_OnClick" />
+        </UniformGrid>
     </Grid>
 </UserControl>

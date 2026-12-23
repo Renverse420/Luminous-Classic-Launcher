@@ -33,7 +33,8 @@ public partial class MessageBoxWindow : ModalContent
         CancelButton.Tone = messageType == MessageType.Message ? ActionButtonTone.Brand : ActionButtonTone.Secondary;
 
         ModalTitle = messageType.ToString();
-        TitleBorder.Classes.Add(messageType.ToString());
+        foreach (var type in Enum.GetNames<MessageType>())
+            TitleBorder.Classes.Set(type, type == messageType.ToString());
         return this;
     }
 

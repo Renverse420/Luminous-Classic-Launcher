@@ -1,9 +1,12 @@
 using Avalonia;
 using Avalonia.Animation;
+using Avalonia.Animation.Easings;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using WheelWizard.AutoUpdating;
@@ -25,6 +28,7 @@ using WheelWizard.Views.Dialogs;
 using WheelWizard.Views.Shell.Controls;
 using WheelWizard.Views.Shell.Navigation;
 using WheelWizard.Views.Shell.Views;
+using WheelWizard.Views.Themes;
 using WheelWizard.WheelWizardData;
 using WheelWizard.WheelWizardData.Views;
 using WheelWizard.WiiManagement.GameLicense;
@@ -41,13 +45,12 @@ public partial class Layout : BaseWindow, IPollingListener
 
     protected override Control InteractionContent => CompleteGrid;
 
-    public const double WindowHeight = 876;
-    public const double WindowWidth = 656;
+    public const double WindowHeight = 700;
+    public const double WindowWidth = 1120;
 
-    // so this is not really "Secret" its just ment to hold out people who are not meant to be testers
-    // if you came here to find it, it will be useless to you, you can not actually download or play
-    // testing builds since they are behind authentication walls.
-    // but have fun with the beta button :)
+    /// <summary>The title bar keeps its height at every window scale.</summary>
+    private const double TitleBarHeight = 30;
+
     private static readonly TimeSpan PageSwapDuration = TimeSpan.FromMilliseconds(250);
     private static readonly IPageTransition RoomsPageTransition = new CompositePageTransition
     {
@@ -58,7 +61,19 @@ public partial class Layout : BaseWindow, IPollingListener
         ],
     };
 
-    private bool _devSuccessStatusIconOverride;
+    /// <summary>A new page rises into its place; the one before is gone at once, so two pages never lie on top of each other.</summary>
+    private static readonly Animation PageEntrance = new()
+    {
+        Duration = TimeSpan.FromMilliseconds(200),
+        Easing = new CubicEaseOut(),
+        Children =
+        {
+            new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 0d), new Setter(TranslateTransform.YProperty, 10d) } },
+            new KeyFrame { Cue = new Cue(1), Setters = { new Setter(OpacityProperty, 1d), new Setter(TranslateTransform.YProperty, 0d) } },
+        },
+    };
+
+    private CancellationTokenSource? _pageEntrance;
     private IDisposable? _settingsSignalSubscription;
     private readonly TaskCompletionSource _loaded = new();
 
@@ -78,6 +93,11 @@ public partial class Layout : BaseWindow, IPollingListener
 
     private ICustomDistributionPaths PackPaths { get; }
 
+    private PackAppearance Appearance { get; }
+
+    private IEnumerable<SidebarRadioButton> NavigationButtons =>
+        SidePanelButtons.Children.OfType<SidebarRadioButton>().Append(SettingsButton);
+
     public Layout(
         INavigationService navigation,
         LiveRoomsService liveRooms,
@@ -88,11 +108,13 @@ public partial class Layout : BaseWindow, IPollingListener
         ISettingsSignalBus settingsSignalBus,
         IAutoUpdaterSingletonService autoUpdater,
         IOnboardingService onboarding,
-        ICustomDistributionPaths packPaths
+        ICustomDistributionPaths packPaths,
+        PackAppearance appearance
     )
     {
         Onboarding = onboarding;
         PackPaths = packPaths;
+        Appearance = appearance;
         Navigation = navigation;
         LiveRooms = liveRooms;
         DirectRooms = directRooms;
@@ -101,17 +123,14 @@ public partial class Layout : BaseWindow, IPollingListener
         SettingsService = settingsService;
         SettingsSignalBus = settingsSignalBus;
         InitializeComponent();
-        CompleteGrid.SizeChanged += (_, e) =>
-        {
-            if (ContentArea.Content is SettingsPage settingsPage)
-                settingsPage.UpdateLayoutWidth(e.NewSize.Width - 64 - ContentArea.Margin.Left - ContentArea.Margin.Right);
-        };
+        ShowActivePack();
+        Appearance.Changing += Appearance_OnChanging;
         _autoUpdater = autoUpdater;
         _autoUpdater.UpdateAvailable += OnUpdateAvailable;
         UpdateVersionBadge();
 
         Navigation.PageChanged += Navigation_OnPageChanged;
-        foreach (var button in SidePanelButtons.Children.OfType<SidebarRadioButton>())
+        foreach (var button in NavigationButtons)
             button.NavigationRequested += (_, pageType) => NavigateFromSidebar(pageType);
         SidebarCurrentUserProfile.ProfileRequested += (_, _) => NavigateFromSidebar(typeof(UserProfilePage));
         UpdateSidebarProfile();
@@ -126,7 +145,6 @@ public partial class Layout : BaseWindow, IPollingListener
         LiveRooms.Subscribe(this);
         DirectRooms.Subscribe(this);
         GameLicenseService.Subscribe(this);
-        UpdateOtherSectionVisibility();
         if (SettingsService.SIDEBAR_COLLAPSED.Get())
             _ = SetSidebarCollapsedAsync(true, animate: false);
     }
@@ -136,6 +154,7 @@ public partial class Layout : BaseWindow, IPollingListener
         base.OnLoaded(e);
         Title = BrandingService.Branding.DisplayName;
         VersionTagText.Text = $"v{BrandingService.Branding.Version}";
+        PlaceSidebarLine();
 
         if (Navigation.CurrentPage is { } page)
             Navigation_OnPageChanged(this, page);
@@ -166,6 +185,7 @@ public partial class Layout : BaseWindow, IPollingListener
     protected override void OnClosed(EventArgs e)
     {
         _autoUpdater.UpdateAvailable -= OnUpdateAvailable;
+        Appearance.Changing -= Appearance_OnChanging;
         Navigation.PageChanged -= Navigation_OnPageChanged;
         DetachLiveSubscriptions();
         _settingsSignalSubscription?.Dispose();
@@ -183,6 +203,7 @@ public partial class Layout : BaseWindow, IPollingListener
         VersionTagBorder.IsHitTestVisible = available;
         VersionTagBorder.Focusable = available;
         VersionUpdateIcon.IsVisible = available;
+        ArrangeSidebarFooter();
     }
 
     private async void VersionTag_OnClick(object? sender, RoutedEventArgs e) => await _autoUpdater.ShowAvailableUpdateAsync();
@@ -206,21 +227,81 @@ public partial class Layout : BaseWindow, IPollingListener
     {
         // Note that this method will also be called whenever the setting changes
         if (setting == SettingsService.WINDOW_SCALE || setting == SettingsService.SAVED_WINDOW_SCALE)
+            ApplyWindowScale(GetUsableWindowScale(SettingsService.WINDOW_SCALE.Value));
+        else if (setting == SettingsService.ACTIVE_PACK)
+            OnActivePackChanged();
+    }
+
+    private void ApplyWindowScale(double scale)
+    {
+        CompleteGrid.Resources["SettingsRowGap"] = 2d / scale;
+        Height = WindowHeight * scale;
+        Width = WindowWidth * scale;
+        // Reserve native chrome inside the existing window height, outside content scaling.
+        var contentHeight = WindowHeight - TitleBarHeight / scale;
+        CompleteGrid.RenderTransform = new ScaleTransform(scale, scale);
+        CompleteGrid.Margin = new Thickness((scale - 1) * WindowWidth / 2, (scale - 1) * contentHeight / 2);
+        // The sidebar's shade reaches up to the window's edge, behind the title bar.
+        SidebarBackground.Margin = new Thickness(0, -TitleBarHeight / scale, 0, 0);
+        _windowScale = scale;
+        PlaceSidebarLine();
+    }
+
+    #region The selected pack
+
+    // Set while the code moves the switch (which starts on its first tile), so only the player's clicks change the pack.
+    private bool _showingPack = true;
+
+    private void ShowActivePack()
+    {
+        _showingPack = true;
+        PackToggle.SelectedPack = PackPaths.ActivePack;
+        _showingPack = false;
+    }
+
+    private async void PackToggle_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_showingPack || PackToggle.SelectedPack is not { } pack)
+            return;
+        // Home checks the pack's version right away, and keeps the one it is busy with
+        if (ContentArea.Content is HomePage home)
+            await home.SelectPackAsync(pack);
+        else
+            SettingsService.ACTIVE_PACK.Set(pack.Key);
+        ShowActivePack();
+    }
+
+    private void Home_OnCanSwitchPackChanged(object? sender, EventArgs e) => UpdatePackToggle();
+
+    private void UpdatePackToggle() => PackToggle.IsEnabled = ContentArea.Content is not HomePage { CanSwitchPack: false };
+
+    private void OnActivePackChanged()
+    {
+        if (!Dispatcher.UIThread.CheckAccess())
         {
-            var scaleFactor = GetUsableWindowScale(SettingsService.WINDOW_SCALE.Value);
-            CompleteGrid.Resources["SettingsRowGap"] = 2d / scaleFactor;
-            Height = WindowHeight * scaleFactor;
-            // Reserve native chrome inside the existing window height, outside content scaling.
-            var contentHeight = WindowHeight - 30 / scaleFactor;
-            Width = WindowWidth * scaleFactor;
-            CompleteGrid.RenderTransform = new ScaleTransform(scaleFactor, scaleFactor);
-            var marginXCorrection = ((scaleFactor * WindowWidth) - WindowWidth) / 2f;
-            var marginYCorrection = ((scaleFactor * contentHeight) - contentHeight) / 2f;
-            CompleteGrid.Margin = new(marginXCorrection, marginYCorrection);
-            //ExtendClientAreaToDecorationsHint = scaleFactor <= 1.2f;
+            Dispatcher.UIThread.Post(OnActivePackChanged);
             return;
         }
+
+        ShowActivePack();
+        // Each pack has its own save, and its own Discord.
+        UpdateSidebarProfile();
+        UpdateDiscordLinks();
+        if (Navigation.CurrentPage is FriendsPage or UserProfilePage)
+            Navigation.NavigateTo(Navigation.CurrentPage.GetType());
     }
+
+    /// <summary>The pack's look spreads over the window from its tile.</summary>
+    private void Appearance_OnChanging(object? sender, EventArgs e)
+    {
+        if (!IsVisible || WindowState == WindowState.Minimized || !SettingsService.ENABLE_ANIMATIONS.Get())
+            return;
+        var tile = PackToggle.TileOf(PackPaths.ActivePack);
+        var origin = tile.TranslatePoint(new Rect(tile.Bounds.Size).Center, WindowContent);
+        LookReveal.Cover(WindowContent, origin ?? default);
+    }
+
+    #endregion
 
     private void ClampSavedWindowScaleToCurrentScreen()
     {
@@ -317,42 +398,43 @@ public partial class Layout : BaseWindow, IPollingListener
         var isDetailsToRooms = oldPage is RoomDetailsPage && page is RoomsPage;
         var isMiisToEditor = oldPage is MiiListPage && page is MiiEditorPage;
         var isEditorToMiis = oldPage is MiiEditorPage && page is MiiListPage;
+        var slides = isRoomsToDetails || isDetailsToRooms || isMiisToEditor || isEditorToMiis;
 
-        ContentArea.PageTransition = isRoomsToDetails || isDetailsToRooms || isMiisToEditor || isEditorToMiis ? RoomsPageTransition : null;
+        ContentArea.PageTransition = slides ? RoomsPageTransition : null;
         ContentArea.IsTransitionReversed = isDetailsToRooms || isEditorToMiis;
-        if (page is SettingsPage settingsPage)
-            settingsPage.UpdateLayoutWidth(
-                (CompleteGrid.Bounds.Width > 0 ? CompleteGrid.Bounds.Width : WindowWidth)
-                    - 64
-                    - ContentArea.Margin.Left
-                    - ContentArea.Margin.Right
-            );
+        if (oldPage is HomePage oldHome)
+            oldHome.CanSwitchPackChanged -= Home_OnCanSwitchPackChanged;
+        ContentPanel.Classes.Set("scene", page is IScenePage);
+        Backdrop.Softness = page is IScenePage ? 0 : 1;
         ContentArea.Content = page;
+        if (page is HomePage home)
+            home.CanSwitchPackChanged += Home_OnCanSwitchPackChanged;
+        UpdatePackToggle();
         UpdateSidebarSelection(page);
         _ = LockSidebarAsync(page is ILockedSidebarPage);
         // A page that has to be finished first keeps the rest of the app visible but out of reach.
         var blocking = page is IBlockingPage;
         SidebarGrid.IsEnabled = !blocking;
         SidebarGrid.Opacity = blocking ? 0.35 : 1;
+
+        _pageEntrance?.Cancel();
+        if (slides || oldPage is null || !SettingsService.ENABLE_ANIMATIONS.Get())
+            return;
+        _pageEntrance = new CancellationTokenSource();
+        _ = PageEntrance.RunAsync(ContentArea, _pageEntrance.Token);
     }
 
     private void UpdateSidebarSelection(UserControl page)
     {
-        // Update the IsChecked state of the SidebarRadioButtons
-        foreach (var child in SidePanelButtons.Children)
+        // The pages reached from another one count as that one.
+        var shown = page switch
         {
-            if (child is not SidebarRadioButton button)
-                continue;
-
-            var buttonPageType = button.PageType;
-            button.IsChecked = buttonPageType == page.GetType();
-
-            // TODO: make a better way to have these type of exceptions
-            if (button.PageType == typeof(RoomsPage) && typeof(RoomDetailsPage) == page.GetType())
-                button.IsChecked = true;
-            if (button.PageType == typeof(MiiListPage) && page is MiiEditorPage)
-                button.IsChecked = true;
-        }
+            RoomDetailsPage => typeof(RoomsPage),
+            MiiEditorPage => typeof(MiiListPage),
+            _ => page.GetType(),
+        };
+        foreach (var button in NavigationButtons)
+            button.IsChecked = button.PageType == shown;
     }
 
     public void OnUpdate(ObservablePollingService sender)
@@ -389,6 +471,7 @@ public partial class Layout : BaseWindow, IPollingListener
         GameLicenseService.LoadLicense();
         var user = GameLicenseService.ActiveUser;
         SidebarCurrentUserProfile.DisplayProfile(user.NameOfMii, user.FriendCode, user.Mii);
+        UpdateFriendCount();
     }
 
     public void DetachLiveSubscriptions()
@@ -417,65 +500,26 @@ public partial class Layout : BaseWindow, IPollingListener
 
     private void TitleLabel_OnPointerPressed(object? sender, PointerPressedEventArgs e) { }
 
-    private void UpdateOtherSectionVisibility() => OtherSectionText.IsVisible = false;
-
     public void HideDevelopmentFeatures()
     {
-        UpdateOtherSectionVisibility();
         if (ContentArea.Content is SettingsPage settingsPage)
             settingsPage.HideDevelopmentFeatures();
     }
 
-    private void SidebarInfoButton_OnPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        SidebarInfoContextMenu.Open();
-        e.Handled = true;
-    }
+    private void SidebarInfoButton_OnClick(object? sender, RoutedEventArgs e) => SidebarInfoContextMenu.Open(SidebarInfoButton);
 
-    private void SidebarSettingsButton_OnPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        Navigation.NavigateTo<SettingsPage>();
-        e.Handled = true;
-    }
-
-    private void SidebarProfileBlock_OnPointerEntered(object? sender, PointerEventArgs e)
-    {
-        SidebarProfileBlock.Background = GetResourceBrush("Neutral800");
-        SidebarProfileBlock.BorderBrush = GetResourceBrush("Brand400");
-        SidebarProfileHoverEffect.IsVisible = true;
-    }
-
-    private void SidebarProfileBlock_OnPointerExited(object? sender, PointerEventArgs e)
-    {
-        SidebarProfileBlock.Background = Brushes.Transparent;
-        SidebarProfileBlock.BorderBrush = GetResourceBrush("Neutral600");
-        SidebarProfileHoverEffect.IsVisible = false;
-    }
-
-    private void SidebarProfileBlock_OnPointerMoved(object? sender, PointerEventArgs e)
-    {
-        var position = e.GetPosition(sender as Control);
-        SidebarProfileHoverEffect.Margin = new(
-            position.X - (SidebarProfileHoverEffect.Width / 2),
-            position.Y - (SidebarProfileHoverEffect.Height / 2),
-            0,
-            0
-        );
-    }
-
-    private static IBrush GetResourceBrush(string resourceName) =>
-        new SolidColorBrush((Color)Application.Current!.FindResource(resourceName)!);
-
-    /// <summary>The Discord of the pack Home has selected; its buttons only show when the pack has one.</summary>
+    /// <summary>The Discord of the selected pack; its buttons only show when the pack has one.</summary>
     private string? ActiveDiscordUrl => PackPaths.ActivePack.DiscordUrl;
 
     public void UpdateDiscordLinks()
     {
         var hasDiscord = !string.IsNullOrWhiteSpace(ActiveDiscordUrl);
+        var title = $"{PackPaths.ActivePack.Title} Discord";
         DiscordMenuItem.IsVisible = hasDiscord;
-        SupportUsButton.Text = $"{PackPaths.ActivePack.Title} Discord";
-        SupportUsButton.IsVisible = hasDiscord && !_sidebarCollapsed;
-        CollapsedSupportMenuItem.IsVisible = hasDiscord && _sidebarCollapsed;
+        DiscordMenuItem.Header = title;
+        SidebarDiscordButton.IsVisible = hasDiscord;
+        ToolTip.SetTip(SidebarDiscordButton, title);
+        AutomationProperties.SetName(SidebarDiscordButton, title);
     }
 
     private void Discord_Click(object? sender, RoutedEventArgs e)
@@ -487,10 +531,6 @@ public partial class Layout : BaseWindow, IPollingListener
     private void Github_Click(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.RepositoryUrl.ToString());
 
     private void Upstream_Click(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(BrandingService.Branding.UpstreamUrl.ToString());
-
-    private void Support_Click(object? sender, RoutedEventArgs e) => Discord_Click(sender, e);
-
-    private void SupportUs_OnClick(object? sender, RoutedEventArgs e) => Discord_Click(sender, e);
 
     public bool CompleteContentEnabled => InteractionContent.IsEnabled;
 

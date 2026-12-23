@@ -71,7 +71,7 @@ public static class MiiColorMappings
     public static readonly Dictionary<MiiEyeColor, Color> EyeColor = new()
     {
         [MiiEyeColor.Black] = Colors.Black,
-        [MiiEyeColor.Grey] = ViewUtils.Colors.Neutral700,
+        [MiiEyeColor.Grey] = Color.FromRgb(71, 75, 93),
         [MiiEyeColor.Brown] = Color.FromRgb(150, 72, 45),
         [MiiEyeColor.Gold] = Color.FromRgb(165, 152, 55),
         [MiiEyeColor.Blue] = Color.FromRgb(85, 93, 195),

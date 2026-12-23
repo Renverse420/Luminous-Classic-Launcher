@@ -94,6 +94,7 @@ public partial class ProgressWindow : ModalContent
         }
 
         LiveTextBlock.Text = bottomText;
+        PercentTextBlock.Text = $"{progress} %";
         ProgressBar.Value = progress;
         UpdateLoadingScene();
     }
@@ -121,7 +122,7 @@ public partial class ProgressWindow : ModalContent
     public ProgressWindow SetIndeterminate(bool isIndeterminate = true)
     {
         ProgressBar.IsIndeterminate = isIndeterminate;
-        LiveTextBlock.IsVisible = !isIndeterminate;
+        LiveTextBlock.IsVisible = PercentTextBlock.IsVisible = !isIndeterminate;
         UpdateLoadingScene();
         return this;
     }

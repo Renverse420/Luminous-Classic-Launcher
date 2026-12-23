@@ -14,36 +14,36 @@
     </Design.PreviewWith>
     
     <Style Selector="TextBlock.TitleText, SelectableTextBlock.TitleText">
-        <Setter Property="FontSize" Value="23" />
-        <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="Foreground" Value="{DynamicResource TitleTextColor}" />
         <Setter Property="FontWeight" Value="Bold" />
     </Style>
 
     <!-- Page Title is just a normal Title, but with extra margin -->
     <Style Selector="TextBlock.PageTitleText, SelectableTextBlock.PageTitleText">
-        <Setter Property="Margin" Value="3,12" />
-        <Setter Property="FontSize" Value="23" />
-        <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+        <Setter Property="Margin" Value="0,12" />
+        <Setter Property="FontSize" Value="24" />
+        <Setter Property="Foreground" Value="{DynamicResource TitleTextColor}" />
         <Setter Property="FontWeight" Value="Bold" />
     </Style>
 
     <Style Selector="TextBlock.BodyText, SelectableTextBlock.BodyText">
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Foreground" Value="{DynamicResource BodyTextColor}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
-    <!-- Sidebar Section text also has a lot of margin to make it fit -->
+    <!-- The headings between the sidebar's pages -->
     <Style Selector="TextBlock.SidebarSectionText, SelectableTextBlock.SidebarSectionText">
-        <Setter Property="FontSize" Value="16" />
-        <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
-        <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="Margin" Value="10,20,10,0" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextColor}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Margin" Value="24,18,10,6" />
     </Style>
 
     <Style Selector="TextBlock.TinyText, SelectableTextBlock.TinyText">
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+        <Setter Property="Foreground" Value="{DynamicResource MutedTextColor}" />
     </Style>
     
     <Style Selector="TextBlock, SelectableTextBlock, UserControl">
@@ -51,7 +51,7 @@
     </Style>
     
     <Style Selector="SelectableTextBlock">
-        <Setter Property="SelectionBrush" Value="{StaticResource Brand500}"/>
-        <Setter Property="SelectionForegroundBrush" Value="{StaticResource Neutral50}"/>
+        <Setter Property="SelectionBrush" Value="{DynamicResource Brand500}"/>
+        <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Neutral50}"/>
     </Style>
 </Styles>

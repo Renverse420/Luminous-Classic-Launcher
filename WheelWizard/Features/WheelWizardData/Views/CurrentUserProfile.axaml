@@ -4,31 +4,13 @@
              x:DataType="community:CurrentUserProfile"
         xmlns:community="clr-namespace:WheelWizard.WheelWizardData.Views">
 
-    <Grid Background="Transparent" ColumnDefinitions="58,*" x:Name="ProfileRoot">
-        <StackPanel Grid.Column="1" Orientation="Vertical" HorizontalAlignment="Left"
-                    VerticalAlignment="Center" x:Name="ProfileTextPanel">
-            <TextBlock HorizontalAlignment="Left" VerticalAlignment="Center"
-                       Classes="SidebarSectionText" x:Name="PlayerNameBlock"
-                       Text="{Binding UserName}"
-                       Foreground="{StaticResource Neutral200}"
-                       Margin="10,0,0,0" />
-            <TextBlock HorizontalAlignment="Left" VerticalAlignment="Center"
-                       Classes="TinyText" x:Name="FriendCodeBlock"
-                       Text="{Binding FriendCode}"
-                       Foreground="{StaticResource Neutral400}"
-                       Margin="10,0,0,0" />
+    <Panel Background="Transparent" x:Name="ProfileRoot">
+        <!-- The space on the left is the portrait's, which the sidebar draws over the card's edge -->
+        <StackPanel x:Name="ProfileTextPanel" Margin="66,0,10,0" VerticalAlignment="Center" Spacing="1">
+            <TextBlock x:Name="PlayerNameBlock" Text="{Binding UserName}" FontSize="13.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Neutral100}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="FriendCodeBlock" Text="{Binding FriendCode}" FontSize="11.5"
+                       Foreground="{DynamicResource MutedTextColor}" />
         </StackPanel>
-
-        <Grid.Styles>
-            <Style Selector="Grid:pointerover">
-                <Setter Property="Cursor" Value="Hand"/>
-                <Style Selector="^ TextBlock#PlayerNameBlock">
-                    <Setter Property="Foreground" Value="{StaticResource Neutral100}"/>
-                </Style>
-                <Style Selector="^ TextBlock#FriendCodeBlock">
-                    <Setter Property="Foreground" Value="{StaticResource Neutral300}"/>
-                </Style>
-            </Style>
-        </Grid.Styles>
-    </Grid>
+    </Panel>
 </UserControl>

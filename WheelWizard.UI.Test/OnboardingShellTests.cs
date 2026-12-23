@@ -58,6 +58,7 @@ public class OnboardingShellTests
         Assert.True(page.FindControl<StackPanel>("DataLocationPanel")!.IsVisible);
         Assert.Equal(folder, page.FindControl<SelectableTextBlock>("DataFolderText")!.Text);
         Assert.False(page.FindControl<ActionButton>("BackButton")!.IsVisible);
+        AssertStep(1);
 
         page.FindControl<ActionButton>("DataLocationChangeButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await relocation.Received(1).ChangeAsync(Arg.Any<Action<bool>>());
@@ -66,10 +67,18 @@ public class OnboardingShellTests
         Assert.False(page.FindControl<StackPanel>("DataLocationPanel")!.IsVisible);
         var choices = page.FindControl<StackPanel>("ChoicePanel")!;
         Assert.True(choices.IsVisible);
+        AssertStep(2);
 
         // The second tile is CTGP Classic: picking it makes Classic the pack Home starts with.
         choices.Children.OfType<Button>().ElementAt(1).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         settings.Received().Set(activePack, "classic");
+
+        void AssertStep(int number)
+        {
+            var bars = page.FindControl<Grid>("StepBars")!.Children;
+            Assert.Equal($"Step {number} of {bars.Count}", page.FindControl<TextBlock>("StepText")!.Text);
+            Assert.Equal(number, bars.Count(bar => bar.Classes.Contains("Reached")));
+        }
     }
 
     [AvaloniaFact]
@@ -104,6 +113,8 @@ public class OnboardingShellTests
             var navigation = services.GetRequiredService<INavigationService>();
             Assert.IsType<OnboardingPage>(navigation.CurrentPage);
             Assert.False(window.FindControl<Grid>("SidebarGrid")!.IsEnabled);
+            Assert.Empty(PageReach.FindUnreachable(window));
+            Assert.Empty(PageReach.FindHiddenScrollBars(window));
 
             navigation.NavigateTo<HomePage>();
             Assert.IsType<OnboardingPage>(navigation.CurrentPage);

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using WheelWizard.Views.Components;
@@ -71,6 +72,14 @@ public class SidebarRadioButton : ToggleRadioButton
     }
 
     public event EventHandler<Type>? NavigationRequested;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        // The text is part of the template, and hidden in the folded sidebar: a screen reader needs it on the button itself.
+        if (change.Property == TextProperty)
+            AutomationProperties.SetName(this, Text);
+    }
 
     protected override void OnClick()
     {

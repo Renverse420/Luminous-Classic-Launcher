@@ -21,8 +21,8 @@
             </Setter>
         </ControlTheme>
         <ControlTheme x:Key="ValueSliderThumb" TargetType="Thumb">
-            <Setter Property="Background" Value="{StaticResource Brand300}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Neutral950}" />
+            <Setter Property="Background" Value="{DynamicResource Brand300}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Neutral950}" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
@@ -30,15 +30,15 @@
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:pointerover">
-                <Setter Property="Background" Value="{StaticResource Brand200}" />
+                <Setter Property="Background" Value="{DynamicResource Brand200}" />
             </Style>
             <Style Selector="^:pressed">
-                <Setter Property="Background" Value="{StaticResource Brand400}" />
+                <Setter Property="Background" Value="{DynamicResource Brand400}" />
             </Style>
         </ControlTheme>
         <ControlTheme x:Key="ValueSliderTheme" TargetType="components:ValueSlider">
-            <Setter Property="Background" Value="{StaticResource Neutral700}" />
-            <Setter Property="Foreground" Value="{StaticResource Brand400}" />
+            <Setter Property="Background" Value="{DynamicResource ThumbSurface}" />
+            <Setter Property="Foreground" Value="{DynamicResource Brand400}" />
             <Setter Property="Cursor" Value="Hand" />
             <Style Selector="^:horizontal">
                 <Setter Property="MinHeight" Value="32" />
@@ -85,10 +85,10 @@
                 </Setter>
             </Style>
             <Style Selector="^:focus-visible /template/ Thumb#PART_Thumb">
-                <Setter Property="BorderBrush" Value="{StaticResource Neutral50}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Neutral50}" />
             </Style>
             <Style Selector="^[FillTrack=False]">
-                <Setter Property="Foreground" Value="{StaticResource Neutral700}" />
+                <Setter Property="Foreground" Value="{DynamicResource ThumbSurface}" />
             </Style>
             <Style Selector="^:disabled">
                 <Setter Property="Opacity" Value="0.45" />
