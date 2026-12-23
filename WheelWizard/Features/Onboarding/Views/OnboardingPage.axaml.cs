@@ -8,6 +8,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
 using WheelWizard.ApplicationData;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.CustomDistributions;
 using WheelWizard.DiscImages;
 using WheelWizard.DolphinInstaller;
@@ -25,13 +26,15 @@ using WheelWizard.Views.Shell.Views;
 namespace WheelWizard.Onboarding.Views;
 
 /// <summary>
-/// The first-run setup: where the launcher keeps its files, which pack to start with, a Dolphin and the game. The pack
+/// The first-run setup: where the launcher is installed or whether it is portable, or else where it keeps its files, which pack to start with, a Dolphin and the game. The pack
 /// itself is installed from Home. Until it finishes, the rest of the app stays out of reach.
 /// </summary>
 public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
 {
     private enum Step
     {
+        Placement,
+        PlacementFolder,
         DataLocation,
         Choice,
         DolphinDetected,
@@ -51,6 +54,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
     private readonly ISettingsManager _settings;
     private readonly IApplicationDataLocation _applicationData;
     private readonly IApplicationDataRelocation _dataRelocation;
+    private readonly ILauncherPlacement _placement;
     private readonly ILogger<OnboardingPage> _logger;
 
     private readonly Stack<Step> _history = new();
@@ -58,6 +62,8 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
     private DetectedDolphin? _detectedDolphin;
     private DetectedDolphinData? _detectedData;
     private string? _gameFile;
+    private LauncherPlacementMode _placementMode;
+    private string _placementFolder = string.Empty;
     private bool _busy;
 
     // What the frontend choice looked like, so backing out to it undoes the path taken from there.
@@ -80,12 +86,14 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
         ISettingsManager settings,
         IApplicationDataLocation applicationData,
         IApplicationDataRelocation dataRelocation,
+        ILauncherPlacement placement,
         ILogger<OnboardingPage> logger
     )
     {
         _settings = settings;
         _applicationData = applicationData;
         _dataRelocation = dataRelocation;
+        _placement = placement;
         _onboarding = onboarding;
         _managedDolphin = managedDolphin;
         _filePicker = filePicker;
@@ -108,7 +116,15 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
 
         _navigation.IsLocked = true;
         _onboarding.MarkStarted();
-        Show(Step.DataLocation);
+        InstallTile.Detail = OperatingSystem.IsWindows()
+            ? t("onboarding.place_install_description")
+            : t("onboarding.place_install_description_linux");
+        // The program that was just installed or made portable goes on where the downloaded one stopped.
+        Show(
+            _placement.CanChoose ? Step.Placement
+            : _placement.IsPlaced ? Step.Choice
+            : Step.DataLocation
+        );
     }
 
     #region Steps
@@ -122,6 +138,8 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
     private void Show(Step step)
     {
         _step = step;
+        PlacementPanel.IsVisible = step == Step.Placement;
+        PlacementFolderPanel.IsVisible = step == Step.PlacementFolder;
         DataLocationPanel.IsVisible = step == Step.DataLocation;
         ChoicePanel.IsVisible = ChoiceHintText.IsVisible = step == Step.Choice;
         DetectedPanel.IsVisible = step == Step.DolphinDetected;
@@ -135,6 +153,13 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
 
         (TitleText.Text, BodyText.Text) = step switch
         {
+            Step.Placement => (t("onboarding.place_title"), t("onboarding.place_body")),
+            Step.PlacementFolder => (
+                _placementMode == LauncherPlacementMode.Portable
+                    ? t("onboarding.place_folder_title_portable")
+                    : t("onboarding.place_folder_title"),
+                t("onboarding.place_folder_body")
+            ),
             Step.DataLocation => (t("onboarding.data_title"), t("onboarding.data_body")),
             Step.Choice => (t("onboarding.pack_title"), t("onboarding.pack_body")),
             Step.DolphinDetected => (t("onboarding.dolphin_detected_title"), t("onboarding.dolphin_body")),
@@ -158,12 +183,12 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
         UpdateBackButton();
     }
 
-    // The setup has four parts: the files' folder, the pack, Dolphin (in one or more steps) and the game.
+    // The setup has four parts: the launcher's place, the pack, Dolphin (in one or more steps) and the game.
     private void ShowPart(Step step)
     {
         var number = step switch
         {
-            Step.DataLocation => 1,
+            Step.Placement or Step.PlacementFolder or Step.DataLocation => 1,
             Step.Choice => 2,
             Step.GameFile => 4,
             _ => 3,
@@ -261,23 +286,120 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
 
     #endregion
 
+    #region Installing or portable
+
+    private void Install_OnClick(object? sender, RoutedEventArgs e) => ChoosePlacement(LauncherPlacementMode.Installed);
+
+    private void Portable_OnClick(object? sender, RoutedEventArgs e) => ChoosePlacement(LauncherPlacementMode.Portable);
+
+    private void ChoosePlacement(LauncherPlacementMode mode)
+    {
+        _placementMode = mode;
+        PlaceButton.Text = mode == LauncherPlacementMode.Portable ? t("onboarding.place_action_portable") : t("onboarding.place_action");
+        DesktopShortcutToggle.IsVisible = mode == LauncherPlacementMode.Installed && _placement.CanMakeDesktopShortcut;
+        ShowPlacementFolder(_placement.SuggestFolder(mode));
+        GoTo(Step.PlacementFolder);
+    }
+
+    private void ShowPlacementFolder(string folder)
+    {
+        _placementFolder = folder;
+        PlacementFolderText.Text = BreakablePath(folder);
+        AutomationProperties.SetName(PlacementFolderText, folder);
+        ShowFreeSpace(PlacementFreeSpaceText, folder);
+        PlacementHintText.IsVisible = _placement.CopiesProgramTo(folder);
+        ShowPlacementError(_placement.Check(folder) is { IsFailure: true } check ? check.Error.Message : null, canPlace: false);
+    }
+
+    // A long path is continued after a backslash, not after the drive's colon or in the middle of a name.
+    private static string BreakablePath(string path) => path.Replace(":\\", ":\u2060\\").Replace("\\", "\\\u200B");
+
+    private void ShowPlacementError(string? message, bool canPlace)
+    {
+        PlacementErrorText.Text = message;
+        PlacementErrorText.IsVisible = message is not null;
+        PlaceButton.IsEnabled = message is null || canPlace;
+    }
+
+    private async void PlacementChange_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_busy)
+            return;
+        var folders = await _filePicker.SelectFolderAsync(TitleText.Text ?? string.Empty);
+        if (folders.Count == 0)
+            return;
+        if (StoragePaths.TryResolveLocalPath(folders[0]) is { Length: > 0 } picked)
+            ShowPlacementFolder(_placement.FolderFor(picked));
+        else
+            ShowPlacementError(t("onboarding.place_error.no_access"), canPlace: true);
+    }
+
+    private async void Place_OnClick(object? sender, RoutedEventArgs e)
+    {
+        if (_busy)
+            return;
+        SetBusy(true);
+        PlaceButton.IsLoading = true;
+        try
+        {
+            var shortcut = DesktopShortcutToggle is { IsVisible: true, IsChecked: true };
+            var result = await _placement.PlaceAsync(_placementMode, _placementFolder, shortcut);
+            if (result.IsFailure)
+            {
+                ShowPlacementError(result.Error.Message, canPlace: true);
+                return;
+            }
+
+            if (result.Value.ShortcutError is { } shortcutError)
+            {
+                _logger.LogWarning("The launcher's shortcuts could not be made: {Message}", shortcutError);
+                await new MessageBoxWindow()
+                    .SetMessageType(MessageBoxWindow.MessageType.Warning)
+                    .SetTitleText(t("onboarding.place_no_shortcut.title"))
+                    .SetInfoText(t("onboarding.place_no_shortcut.extra", new { path = result.Value.ProgramPath }))
+                    .ShowDialog();
+            }
+
+            // Everything is in its new place now, so this program must not go on, even when the new one has to be started by hand.
+            var restarted = _placement.Restart(result.Value);
+            if (restarted.IsFailure)
+            {
+                ShowPlacementError(restarted.Error.Message, canPlace: false);
+                PlacementChangeButton.IsVisible = false;
+                _history.Clear();
+            }
+        }
+        finally
+        {
+            PlaceButton.IsLoading = false;
+            SetBusy(false);
+        }
+    }
+
+    #endregion
+
     #region Data location
 
     private void ShowDataLocation()
     {
         var folder = _applicationData.DirectoryPath;
         DataFolderText.Text = folder;
+        ShowFreeSpace(DataFreeSpaceText, folder);
+    }
+
+    private void ShowFreeSpace(TextBlock text, string folder)
+    {
         try
         {
             var drive = _fileSystem.DriveContaining(folder);
             var size = $"{drive.AvailableFreeSpace / (1024d * 1024 * 1024):0.#} GB";
-            DataFreeSpaceText.Text = t("onboarding.data_free_space", new { size, drive = drive.Name });
-            DataFreeSpaceText.IsVisible = true;
+            text.Text = t("onboarding.data_free_space", new { size, drive = drive.Name });
+            text.IsVisible = true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
         {
             _logger.LogDebug(exception, "Could not read the free space for {Folder}", folder);
-            DataFreeSpaceText.IsVisible = false;
+            text.IsVisible = false;
         }
     }
 

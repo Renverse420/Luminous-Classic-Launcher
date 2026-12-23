@@ -8,6 +8,9 @@ public interface IApplicationDataLocation
     string DirectoryPath { get; }
     string DefaultDirectoryPath { get; }
     bool IsCustom { get; }
+
+    /// <summary>The folder a portable launcher keeps everything in, otherwise <see langword="null"/>.</summary>
+    string? PortableFolderPath { get; }
     bool TryMove(
         string requestedPath,
         out string errorMessage,
@@ -15,6 +18,9 @@ public interface IApplicationDataLocation
         IProgress<double>? progress = null
     );
     bool TryReset(out string errorMessage);
+
+    /// <summary>Uses a folder that holds launcher data already, from an earlier install, instead of moving the current data there.</summary>
+    bool TryUseExisting(string folderPath, out string errorMessage);
     bool TryRevertMove(string previousPath, string newPath, out string errorMessage);
     bool TryCleanupPartialMove(string destinationPath, out string errorMessage);
     bool TryValidateTarget(
@@ -34,6 +40,7 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
     private readonly object _stateLock = new();
     private string? _override;
     public string DefaultDirectoryPath { get; }
+    public string? PortableFolderPath { get; }
 
     public ApplicationDataLocation(
         IFileSystem fileSystem,
@@ -44,6 +51,7 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
     {
         _fileSystem = fileSystem;
         DefaultDirectoryPath = directories.DefaultDirectoryPath;
+        PortableFolderPath = directories.PortableFolderPath;
         _store = store;
         _transfer = transfer;
         _override = LoadSavedLocation();
@@ -224,6 +232,26 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
     }
 
     public bool TryReset(out string errorMessage) => TryMove(DefaultDirectoryPath, out errorMessage, out _);
+
+    public bool TryUseExisting(string folderPath, out string errorMessage)
+    {
+        errorMessage = string.Empty;
+        try
+        {
+            var normalized = _fileSystem.Path.NormalizePath(folderPath);
+            var newOverride = _fileSystem.Path.PathsEqual(normalized, DefaultDirectoryPath) ? null : normalized;
+            // Saved first: a folder that is only used until the program closes would look like lost data at the next start.
+            PersistLocation(newOverride);
+            lock (_stateLock)
+                _override = newOverride;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            errorMessage = $"Failed to save the Luminous & Classic Launcher data folder setting: {exception.Message}";
+            return false;
+        }
+    }
 
     public bool TryRevertMove(string previousPath, string newPath, out string errorMessage)
     {

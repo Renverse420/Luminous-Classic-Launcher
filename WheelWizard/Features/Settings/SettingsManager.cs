@@ -202,6 +202,8 @@ public class SettingsManager : ISettingsManager, IDisposable
         ONBOARDING_COMPLETED = RegisterWhWz("OnboardingCompleted", false);
         // The onboarding saves paths as it goes; while it is unfinished those are its own, not an earlier setup.
         ONBOARDING_STARTED = RegisterWhWz("OnboardingStarted", false);
+        // Where a portable launcher's folder was when it last ran (see PortablePaths).
+        PORTABLE_FOLDER = RegisterWhWz("PortableFolder", "");
         FORCE_WIIMOTE = RegisterWhWz("ForceWiimote", false);
         LAUNCH_WITH_DOLPHIN = RegisterWhWz("LaunchWithDolphin", false);
         LAUNCH_ON_STARTUP = RegisterWhWz("LaunchOnStartup", false);
@@ -308,6 +310,7 @@ public class SettingsManager : ISettingsManager, IDisposable
     public Setting<string> DOLPHIN_FOLDER_ACCEPTED { get; }
     public Setting<bool> ONBOARDING_COMPLETED { get; }
     public Setting<bool> ONBOARDING_STARTED { get; }
+    public Setting<string> PORTABLE_FOLDER { get; }
     public Setting<bool> FORCE_WIIMOTE { get; }
     public Setting<bool> LAUNCH_WITH_DOLPHIN { get; }
     public Setting<bool> LAUNCH_ON_STARTUP { get; }

@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Native;
+using WheelWizard.Test.Shared;
 
 namespace WheelWizard.Test.Features.Native;
 
@@ -185,6 +186,16 @@ public class NativeTests
     {
         using var file = new MemoryStream(Encoding.ASCII.GetBytes(new string('M', 500)));
         Assert.Throws<InvalidDataException>(() => AppendedZip.FindZipStart(file));
+    }
+
+    [WindowsFact]
+    public void DiscFiles_AreFoundAgain_AfterTheDataFolderMoved()
+    {
+        Assert.Equal(
+            @"F:\Launcher\Data\Native\Disc\data\DATA",
+            NativeBuildService.MovedDataPath(@"E:\Launcher\Data\Native\Disc\data\DATA", @"F:\Launcher\Data\Native\Disc")
+        );
+        Assert.Equal(@"C:\Elsewhere", NativeBuildService.MovedDataPath(@"C:\Elsewhere", @"F:\Launcher\Data\Native\Disc"));
     }
 
     [Fact]
