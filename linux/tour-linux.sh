@@ -1,0 +1,184 @@
+# The tour on Linux: one of GitHub's machines, with the small desktop of desktop.sh.
+# shellcheck shell=bash disable=SC2034,SC2154
+app=$HOME/Downloads/$(basename "$image") # a single file, where a browser puts it
+data=${XDG_CONFIG_HOME:-$HOME/.config}/LuminousClassicLauncher
+disc="$HOME/Downloads/Mario Kart Wii.rvz"
+card=/media/$(id -un)/LCLSD # where desktops show a card
+dolphin=$HOME/.var/app/org.DolphinEmu.dolphin-emu # what Dolphin's Flatpak may write
+dolphin_config=$dolphin/config/dolphin-emu
+
+look() { "$tour/../../linux/tour-ui.py" "$@"; }
+ui() { look "$@"; }
+shoot() { import -window root "$results/$1.png" || echo "No screenshot: $1"; }
+launcher_id() { pgrep -f "^$app" | head -n 1 || true; }
+answer_macos() { :; }
+app_menu() { :; }
+
+# put_app <file>: what a browser does; a downloaded file can't be started before its owner allows it
+put_app() {
+    rm -rf "$app" "$data"
+    mkdir -p "$(dirname "$app")"
+    cp "$1" "$app"
+    chmod 644 "$app"
+    if "$app" 2>/dev/null; then echo "It started without permission?"; else echo "As downloaded: $? (126 = may not be started)"; fi
+    chmod +x "$app"
+}
+
+get_app() {
+    touch "$work/began"
+    . /etc/os-release
+    echo "$PRETTY_NAME, $(uname -m), $(ldd --version | head -n 1)"
+    echo "Flatpak: $(flatpak --version 2>/dev/null || echo "none, as on a new Ubuntu")"
+    put_app "$image"
+}
+
+start_app() {
+    LCL_GITHUB_API_URL=$address LCL_RELEASES_URL=$address/packs nohup "$app" >>"$results/launcher-says.txt" 2>&1 &
+    wait_for 60 "The launcher did not show its window" has_window
+}
+
+# What the X in its title bar does
+quit_app() {
+    local window
+    for window in $(xdotool search --all --onlyvisible --pid "$(launcher_id)" --name '.*'); do wmctrl -i -c "$window"; done
+    wait_for 20 "The launcher did not quit" is_gone
+}
+
+# The launcher installs Flatpak when there is none, then Dolphin for this user: some 700 MB.
+install_dolphin() {
+    go 600 "Download and manage Dolphin for me" "Select your game"
+    flatpak --version
+    flatpak list --app --columns=application,version,origin,installation
+    echo "Still running after the setup: $(pgrep -af dolphin-emu || echo nothing)"
+}
+
+pick_file() {
+    look click "$(launcher_id)" "Select game file" mouse
+    sleep 4
+    picture picker
+    echo "Windows of: $(look programs)"
+    xdotool key ctrl+l sleep 1 type --delay 30 "$1"
+    sleep 1
+    xdotool key Return
+    sleep 2
+    picture picked
+}
+
+watch_dolphin() {
+    (while :; do
+        pgrep -af dolphin-emu
+        sleep 0.2
+    done | awk '!seen[$0]++ { print; fflush() }' >"$results/dolphin.txt") &
+    watcher=$!
+}
+
+# Dolphin's own question at its first start: may it report to its developers?
+answer_dolphin() {
+    echo "Windows of: $(look programs)"
+    look click dolphin-emu No press
+}
+
+# The last picture has to show the pack's own green (see tourgame.py) in Dolphin's window.
+the_pack_runs() {
+    local green
+    green=$(look green "$results/$(printf %02d "$shot")-"*.png)
+    echo "Dolphin's window: $(wmctrl -l | cut -d' ' -f5- | grep -v "^Luminous" | paste -sd ";" -)"
+    is "the pack runs in Dolphin (${green:-0} % of the picture are its green)" [ "${green:-0}" -ge 10 ]
+}
+
+end_dolphin() { flatpak kill org.DolphinEmu.dolphin-emu || echo "Dolphin had already ended"; }
+
+stop_dolphin() {
+    answer_dolphin
+    sleep 8
+    picture play-goes-on
+    the_pack_runs
+    pkill -P "$watcher" || true
+    kill "$watcher" || true
+    end_dolphin
+    cut -c1-600 "$results/dolphin.txt"
+    is "Dolphin was started with the pack" grep -q -- " -e " "$results/dolphin.txt"
+    find "$dolphin" -maxdepth 4 | head -n 40
+}
+
+# The second start, with Dolphin's log
+play_with_log() {
+    [ -d "$dolphin_config" ] || return 0
+    printf '%s = True\n' "[Logs]" BOOT COMMON CORE DIO MASTER Video "Host GPU" | sed '1s/ = True//' >"$dolphin_config/Logger.ini"
+    printf '%s\n' "[Options]" "WriteToFile = True" "Verbosity = 4" >>"$dolphin_config/Logger.ini"
+    look click "$(launcher_id)" Play mouse
+    sleep 12
+    look click dolphin-emu No press
+    sleep 4
+    picture play-again
+    the_pack_runs
+    end_dolphin
+    cp "$dolphin/data/dolphin-emu/Logs/dolphin.log" "$results/" && head -n 60 "$results/dolphin.log" | cut -c1-220
+}
+
+# What the kernel noted about programs that crashed since the tour began
+crashes() {
+    local notes
+    notes=$(sudo journalctl --dmesg --no-pager --since "@$(stat -c %Y "$work/began")" | grep -iE "segfault|traps:|general protection" || true)
+    echo "$notes"
+    is "no program crashed" test -z "$(grep -iE "dolphin|luminous" <<<"$notes")"
+}
+
+insert_card() {
+    truncate -s 128M "$work/card.img"
+    mkfs.vfat -F 32 -n LCLSD "$work/card.img" >/dev/null
+    sudo mkdir -p "$card"
+    # with the options that desktops use
+    sudo mount -o "loop,nosuid,nodev,uid=$(id -u),gid=$(id -g),fmask=0022,dmask=0022,shortname=mixed,utf8,flush" "$work/card.img" "$card"
+    grep LCLSD /proc/mounts
+}
+
+choose_card() { go 20 "LCLSD*" Without; }
+
+eject_card() { sudo umount "$card"; }
+
+open_folder() {
+    local shown
+    look click "$(launcher_id)" Open mouse
+    sleep 4
+    picture file-manager
+    shown=$(wmctrl -lx | grep -i pcmanfm | cut -d' ' -f5-)
+    is "The file manager shows the pack folder ($shown)" grep -q "Luminous$" <<<"$shown"
+    pkill pcmanfm
+    sleep 1
+}
+
+# An older version in the player's downloads
+update_as_installed() {
+    local version file old_id end
+    [ -n "$older" ] || return 0
+    version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$here/../WheelWizard/WheelWizard.csproj")
+    put_app "$older"
+    file=$(basename "$image")
+    cp "$image" "$server/$file"
+    echo '[{"tag_name": "v'"$version"'", "prerelease": false, "published_at": "2026-01-01T00:00:00Z",
+      "assets": [{"name": "'"$file"'", "browser_download_url": "'"$address/$file"'"}]}]' >"$server/repos/Renverse420/Luminous-Classic-Launcher/releases"
+    start_app
+    old_id=$(launcher_id)
+    end=$((SECONDS + 60))
+    until look press "$old_id" Update "Maybe Later" 2>/dev/null; do
+        if [ "$SECONDS" -ge "$end" ]; then
+            wrong "The launcher offered no update"
+            return
+        fi
+        sleep 1
+    done
+    end=$((SECONDS + 90))
+    until cmp -s "$image" "$app" && [ -n "$(launcher_id)" ] && [ "$(launcher_id)" != "$old_id" ] && has_window; do
+        if [ "$SECONDS" -ge "$end" ]; then
+            wrong "The launcher did not replace itself"
+            break
+        fi
+        sleep 1
+    done
+    sleep 6
+    picture updated-as-installed
+    is "it is version $version now" cmp "$image" "$app"
+    is "nothing of the update is left over" test -z "$(find "$(dirname "$app")" -name '*_new' -o -name update.sh)"
+    quit_app
+}
