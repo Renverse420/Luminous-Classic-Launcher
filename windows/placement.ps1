@@ -119,24 +119,12 @@ function Test-Uninstalled {
 # As Windows does it: through the list, or with the command that is in it
 function Start-Uninstall([switch]$FromTheList) {
     if (-not $FromTheList) { $c = (Get-Entry).UninstallString; Start-Process cmd -ArgumentList "/c `"$c`"" -WindowStyle Hidden; return }
-    Start-Process control.exe -ArgumentList 'appwiz.cpl'
-    $t = [Diagnostics.Stopwatch]::StartNew(); $row = $null; $list = $null
-    $named = New-Object Windows.Automation.PropertyCondition($ae::NameProperty, 'Luminous & Classic Launcher')
-    while (-not $row -and $t.Elapsed.TotalSeconds -lt 20) {
-        Start-Sleep -Milliseconds 500
-        try {
-            $list = $ae::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($ae::ClassNameProperty, 'CabinetWClass')))
-            if ($list) { $row = $list.FindFirst('Descendants', $named) }
-        } catch { "        $_" }
-    }
-    Start-Sleep 1; Save-Picture 'windows-list'
-    if (-not $list) { throw "Windows' list did not open" }
-    $list.SetFocus(); Start-Sleep -Milliseconds 500
-    if ($row) { "ok      Windows' list shows it as $($row.Current.ControlType.ProgrammaticName)"; try { $row.SetFocus() } catch { "        $_" } }
-    else { "        the list: $(($list.FindAll('Descendants', $all) | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName -replace 'ControlType.')=$($_.Current.Name)" } | Select-Object -First 60) -join ' | ')" }
-    # What a player does with the keyboard: its first letters, then Enter
-    [Windows.Forms.SendKeys]::SendWait('Luminous'); Start-Sleep 1; Save-Picture 'windows-list-chosen'
-    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    # "Programs and Features": its window can't be read from outside, but Windows gives its rows and their menus
+    Start-Process control.exe -ArgumentList 'appwiz.cpl'; Start-Sleep 6; Save-Picture 'windows-list'
+    $row = @((New-Object -ComObject Shell.Application).NameSpace('shell:::{7b81be6a-ce2b-4676-a29e-eb907a5126c5}').Items() | Where-Object { $_.Name -eq 'Luminous & Classic Launcher' })[0]
+    if (-not $row) { throw "Windows' list does not show the launcher" }
+    $verbs = @($row.Verbs()); "ok      Windows' list shows it, with: $(($verbs | ForEach-Object { $_.Name }) -join ', ')"
+    ($verbs | Where-Object { $_.Name -like '*Uninstall*' })[0].DoIt()
 }
 function Set-Tick($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 500 }
 function Open-Settings { (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
