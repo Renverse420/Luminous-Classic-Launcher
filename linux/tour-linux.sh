@@ -3,7 +3,8 @@
 app=$HOME/Downloads/$(basename "$image") # a single file, where a browser puts it
 data=${XDG_CONFIG_HOME:-$HOME/.config}/LuminousClassicLauncher
 disc="$HOME/Downloads/Mario Kart Wii.rvz"
-card=/media/$(id -un)/LCLSD # where desktops show a card
+card="/media/$(id -un)/WII SD" # where desktops show a card
+big_card="/media/$(id -un)/BIG SD" # one as cards above 32 GB are sold: exFAT
 dolphin=$HOME/.var/app/org.DolphinEmu.dolphin-emu # what Dolphin's Flatpak may write
 dolphin_config=$dolphin/config/dolphin-emu
 
@@ -58,7 +59,8 @@ install_dolphin() {
     echo "ok      Dolphin is installed ($SECONDS s)"
     flatpak --version
     flatpak list --app --columns=application,version,origin,installation
-    echo "Still running after the setup: $(pgrep -af dolphin-emu || echo nothing)"
+    echo "Its folders: $(cd "$dolphin" && find config data -maxdepth 3 | paste -sd " " -)"
+    is "the Dolphin of the setup is closed again ($(pgrep -af dolphin-emu | paste -sd ";" -))" test -z "$(pgrep -f dolphin-emu)"
 }
 
 pick_file() {
@@ -134,17 +136,32 @@ crashes() {
 }
 
 insert_card() {
-    truncate -s 128M "$work/card.img"
-    mkfs.vfat -F 32 -n LCLSD "$work/card.img" >/dev/null
-    sudo mkdir -p "$card"
+    local options
+    truncate -s 128M "$work/card.img" "$work/big.img"
+    mkfs.vfat -F 32 -n "WII SD" "$work/card.img" >/dev/null
+    mkfs.exfat -L "BIG SD" "$work/big.img" >/dev/null
+    sudo mkdir -p "$card" "$big_card"
     # with the options that desktops use
-    sudo mount -o "loop,nosuid,nodev,uid=$(id -u),gid=$(id -g),fmask=0022,dmask=0022,shortname=mixed,utf8,flush" "$work/card.img" "$card"
-    grep LCLSD /proc/mounts
+    options=loop,nosuid,nodev,uid=$(id -u),gid=$(id -g),fmask=0022,dmask=0022
+    sudo mount -t vfat -o "$options,shortname=mixed,utf8,flush" "$work/card.img" "$card"
+    sudo mount -t exfat -o "$options,iocharset=utf8" "$work/big.img" "$big_card" || echo "This machine can't use exFAT"
+    findmnt -t vfat,exfat -o TARGET,FSTYPE,OPTIONS
 }
 
-choose_card() { go 20 "LCLSD*" Without; }
+# The list may only have the two cards, not the partition this computer starts from. The big card has to come with a warning.
+choose_card() {
+    is "no partition of the computer is offered as a card" test -z "$(look tree "$(launcher_id)" | grep -iE "'(efi|boot)")"
+    if mountpoint -q "$big_card" && go 5 "BIG SD*" Without; then
+        go 20 Without Copy
+        picture card-exfat
+        is "it says that a Wii can't read the exFAT card" grep -q "only reads FAT32" <<<"$(look tree "$(launcher_id)")"
+        go 20 Cancel "Copy to SD card"
+        go 20 "Copy to SD card" "Another folder…"
+    fi
+    go 20 "WII SD*" Without
+}
 
-eject_card() { sudo umount "$card"; }
+eject_card() { sudo umount "$card" "$big_card"; }
 
 open_folder() {
     local shown

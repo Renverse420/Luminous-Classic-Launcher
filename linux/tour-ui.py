@@ -30,8 +30,10 @@ class Thing:
     def __init__(self, element):
         self.element = element
         self.role = element.get_role_name()
+        words = [element.get_name(), element.get_description()]
         text = element.get_text_iface()
-        words = [element.get_name(), element.get_description(), text and text.get_text(0, min(text.get_character_count(), 300))]
+        if text:  # by its class: the element itself has an older get_text, which does something else
+            words.append(Atspi.Text.get_text(text, 0, min(Atspi.Text.get_character_count(text), 300)))
         self.words = [word for word in dict.fromkeys(words) if word]
         states = element.get_state_set()
         self.on = states.contains(Atspi.StateType.ENABLED) or states.contains(Atspi.StateType.SENSITIVE)
@@ -94,7 +96,8 @@ def main(command, *rest):
     if command == "green":
         from PIL import Image
 
-        dots = list(Image.open(rest[0]).convert("RGB").resize((320, 256)).getdata())
+        dots = Image.open(rest[0]).convert("RGB").resize((320, 256)).tobytes()
+        dots = list(zip(dots[::3], dots[1::3], dots[2::3]))
         print(sum(green > 178 and red < 128 and blue < 102 for red, green, blue in dots) * 100 // len(dots))
         return
     programs = [(program, program.get_name(), program.get_process_id()) for program in children(Atspi.get_desktop(0))]
