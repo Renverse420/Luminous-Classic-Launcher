@@ -34,7 +34,7 @@ round=0
 while [ $SECONDS -lt "$until" ]; do
     round=$((round + 1))
     for pair in "$@"; do
-        results=$all/${pair%%=*}-$round shot=0
+        results=$all/${pair%%=*}-$round shot=0 method=mouse # else the versions take turns between mouse and press too
         mkdir -p "$results"
         from=$SECONDS
         install_like_a_player "${pair#*=}" >"$results/install.txt" 2>&1
