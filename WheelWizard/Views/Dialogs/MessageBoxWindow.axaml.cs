@@ -44,9 +44,13 @@ public partial class MessageBoxWindow : ModalContent
         return this;
     }
 
-    public MessageBoxWindow SetInfoText(string extraText)
+    /// <param name="extraText">What there is to say beyond the title; null when the title says it all.</param>
+    public MessageBoxWindow SetInfoText(string? extraText)
     {
         MessageInformationBlock.Text = extraText;
+        MessageInformationBlock.IsVisible = !string.IsNullOrEmpty(extraText);
+        if (!MessageInformationBlock.IsVisible)
+            RootGrid.MinHeight = 0;
         return this;
     }
 

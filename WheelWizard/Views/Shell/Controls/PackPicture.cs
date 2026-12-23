@@ -25,7 +25,7 @@ public sealed class PackPicture : Image
     );
     public static readonly StyledProperty<PackId?> PackProperty = AvaloniaProperty.Register<PackPicture, PackId?>(nameof(Pack));
 
-    private static readonly Dictionary<Uri, Bitmap> Loaded = [];
+    private static readonly Dictionary<Uri, Bitmap> Pictures = [];
 
     public PackPictureKind Kind
     {
@@ -64,10 +64,10 @@ public sealed class PackPicture : Image
             return;
         var pack = Pack ?? PackThemes.PackOf(ActualThemeVariant);
         var uri = Kind == PackPictureKind.Logo ? PackPictures.Logo(pack) : PackPictures.Tile(pack);
-        if (!Loaded.TryGetValue(uri, out var picture))
+        if (!Pictures.TryGetValue(uri, out var picture))
         {
             using var stream = AssetLoader.Open(uri);
-            Loaded[uri] = picture = new Bitmap(stream);
+            Pictures[uri] = picture = new Bitmap(stream);
         }
         Source = picture;
     }
