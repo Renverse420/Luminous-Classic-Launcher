@@ -126,6 +126,12 @@ function Start-Uninstall([switch]$FromTheList) {
     $verbs = @($row.Verbs()); "ok      Windows' list shows it, with: $(($verbs | ForEach-Object { $_.Name }) -join ', ')"
     @($verbs | Where-Object { $_.Name -like '*Uninstall*' })[0].DoIt()
 }
+# Windows' own question about a program that it takes for an old one. It comes some seconds after the uninstaller has ended.
+function Test-NoAssistant {
+    Start-Sleep 8
+    $seen = @($ae::RootElement.FindAll('Children', $all) | ForEach-Object { try { $_.Current.Name } catch { } } | Where-Object { $_ -like '*Compatib*' })
+    Test-That "Windows does not ask whether it was uninstalled correctly $seen" (-not $seen)
+}
 function Set-Tick($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 500 }
 function Open-Settings { (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 # A portable launcher that is in use, with a pack
@@ -248,17 +254,21 @@ elseif ($Part -eq 'uninstall') {
     Start-Sleep 1; Save-Picture 'uninstall'
     Push-Button 'CancelButton'
     Test-That 'the launcher closes again' ($script:p.WaitForExit(15000))
+    Test-NoAssistant
     Test-Entry "$installed\$name.exe"
     Test-Pack "$installed\Data"
     Test-That 'the shortcuts are still there' ((Test-Path $links[0]) -and (Test-Path $links[1]))
 
     Write-Section 'Uninstall, and keep the packs and saves'
-    Start-Uninstall
+    Start-Uninstall -FromTheList
     Wait-Launcher "$installed\$name.exe"
     Push-Button 'UninstallButton'
     Test-Uninstalled
     Test-Pack "$installed\Data"
     Test-That 'the settings are still there' ((Get-Config "$installed\Data").OnboardingCompleted)
+    Test-NoAssistant
+    $about = (Get-Item $downloaded).VersionInfo
+    Test-That "Windows calls the program $($about.FileDescription), by $($about.CompanyName)" ($about.FileDescription -eq 'Luminous & Classic Launcher' -and $about.CompanyName -eq 'Renverse420')
 
     Write-Section 'Installed again, it uses them'
     Start-Launcher $downloaded
