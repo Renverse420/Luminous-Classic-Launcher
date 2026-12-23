@@ -38,7 +38,6 @@ public partial class Layout
         SettingsService.Set(SettingsService.FOCUSED_USER, profile.Slot);
         GameLicenseService.LoadLicense();
         UpdateSidebarProfile();
-        UpdateFriendCount();
         Activate();
         Navigation.NavigateTo<UserProfilePage>();
         if (Navigation.CurrentPage is UserProfilePage page)

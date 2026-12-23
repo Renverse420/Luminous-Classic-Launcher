@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using WheelWizard.CustomDistributions;
@@ -12,6 +13,7 @@ using WheelWizard.Shared.MessageTranslations;
 using WheelWizard.Views.Components;
 using WheelWizard.Views.Dialogs;
 using WheelWizard.Views.Shell;
+using WheelWizard.Views.Shell.Controls;
 
 namespace WheelWizard.Settings.Views;
 
@@ -74,13 +76,15 @@ public partial class OtherSettings : UserControl
     {
         var distribution = Distributions.Get(pack);
         var installed = distribution.InstalledVersion;
-        var section = new StackPanel { Margin = new(0, 10, 0, 0) };
-        section.Children.Add(new FormFieldLabel { Text = pack.Title, Margin = new(0, 0, 0, 4) });
-        var rows = new StackPanel { Spacing = 4, Margin = new(0, 0, 0, 7) };
+        var section = new StackPanel { Margin = new(0, 18, 0, 0) };
+        section.Children.Add(PackHeading(pack));
+        var rows = new StackPanel { Spacing = 3, Margin = new(0, 0, 0, 8) };
         section.Children.Add(rows);
 
         // Installed beta, Install / Reinstall
-        var installButton = Button(installed is null ? t("action.install") : t("option.reinstall"), "Download", ActionButtonTone.Danger);
+        var installButton = installed is null
+            ? Button(t("action.install"), "Download", ActionButtonTone.Brand)
+            : Button(t("option.reinstall"), "Refresh", ActionButtonTone.Secondary);
         installButton.IsEnabled = !_settingsAreDisabled;
         installButton.Click += async (_, _) =>
             await RunAsync(distribution, installed is null ? DistributionAction.Install : DistributionAction.Reinstall);
@@ -138,7 +142,7 @@ public partial class OtherSettings : UserControl
         );
 
         // SD card
-        var sdButton = Button("Copy to SD card", "FileImport", ActionButtonTone.Primary);
+        var sdButton = Button("Copy to SD card", "FileImport", ActionButtonTone.Brand);
         sdButton.IsEnabled = installed is not null;
         sdButton.Click += async (_, _) => await CopyToSdCardAsync(pack);
         rows.Children.Add(
@@ -199,7 +203,7 @@ public partial class OtherSettings : UserControl
 
         var status = Native.GetStatus(pack);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        var build = Button(status.State == NativeBuildState.NotBuilt ? "Build" : "Rebuild", "Download", ActionButtonTone.Primary);
+        var build = Button(status.State == NativeBuildState.NotBuilt ? "Build" : "Rebuild", "Download", ActionButtonTone.Secondary);
         build.IsEnabled = installed && !_settingsAreDisabled;
         build.Click += async (_, _) =>
         {
@@ -348,6 +352,38 @@ public partial class OtherSettings : UserControl
             )
             .ShowDialog();
     }
+
+    private static StackPanel PackHeading(PackDefinition pack) =>
+        new()
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Margin = new(2, 0, 0, 10),
+            Children =
+            {
+                new Border
+                {
+                    Width = 54,
+                    Height = 36,
+                    CornerRadius = new(8),
+                    ClipToBounds = true,
+                    Child = new PackPicture
+                    {
+                        Kind = PackPictureKind.Tile,
+                        Pack = pack.Id,
+                        Stretch = Stretch.UniformToFill,
+                    },
+                },
+                new TextBlock
+                {
+                    Text = pack.Title,
+                    FontSize = 17,
+                    FontWeight = FontWeight.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    [!TextBlock.ForegroundProperty] = new DynamicResourceExtension("TitleTextColor"),
+                },
+            },
+        };
 
     private static ActionButton Button(string text, string icon, ActionButtonTone tone)
     {

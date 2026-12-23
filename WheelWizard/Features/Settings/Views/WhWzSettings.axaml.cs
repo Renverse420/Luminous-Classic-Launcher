@@ -91,7 +91,7 @@ public partial class WhWzSettings : UserControl
     private void ConfigureLocationFieldsForActiveFrontend()
     {
         DolphinExecutableField.IsVisible = !DolphinPaths.Layout.IsFlatpakSandboxed();
-        GameLocationBorder.CornerRadius = new Avalonia.CornerRadius(5);
+        GameLocationBorder.CornerRadius = new Avalonia.CornerRadius(4);
         DolphinUserFolderLabel.Text = t("option.dolphin_user_path");
         ToolTip.SetTip(LocationWarningIcon, t("helper_text.must_set_paths"));
     }

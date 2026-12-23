@@ -6,125 +6,101 @@
         xmlns:shellViews="clr-namespace:WheelWizard.Views.Shell.Views"
         xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls">
   <Design.PreviewWith>
-    <Border Padding="2" Width="300" Background="{StaticResource Neutral600}">
+    <Border Padding="2" Width="232" Background="{StaticResource Neutral950}">
       <StackPanel>
-        <shellControls:SidebarRadioButton IconData="{StaticResource Home}" 
-                                     Text="{loc:T page_title.home}"
-                                     PageType="{x:Type shellViews:HomePage}"/>
-        
-        <shellControls:SidebarRadioButton  IsChecked="True"
-                                   IconData="{StaticResource Settings}" 
-                                   Text="{loc:T page_title.settings}"
-                                   PageType="{x:Type shellViews:HomePage}"/>
-        
-        <shellControls:SidebarRadioButton IconData="{StaticResource Friends}" 
-                                  Text="{loc:T page_title.friends}"
-                                  PageType="{x:Type shellViews:HomePage}"
-                                  BoxText="0/0"/>  
-        <shellControls:SidebarRadioButton IconData="{StaticResource CubesStacked}" 
-                                  Text="{loc:T page_title.mods}"
-                                  PageType="{x:Type shellViews:HomePage}"/>
-        <shellControls:SidebarRadioButton IconData="{StaticResource RoomUsers}" 
-                                  Text="{loc:T page_title.rooms}"
-                                  PageType="{x:Type rooms:RoomsPage}"/>
-                                  
+        <shellControls:SidebarRadioButton IconData="{StaticResource Home}"
+                                          Text="{loc:T page_title.home}"
+                                          PageType="{x:Type shellViews:HomePage}" />
+        <shellControls:SidebarRadioButton IsChecked="True"
+                                          IconData="{StaticResource Gear}"
+                                          Text="{loc:T page_title.settings}"
+                                          PageType="{x:Type shellViews:HomePage}" />
+        <shellControls:SidebarRadioButton IconData="{StaticResource Friends}"
+                                          Text="{loc:T page_title.friends}"
+                                          PageType="{x:Type shellViews:HomePage}"
+                                          BoxText="0/0" />
+        <shellControls:SidebarRadioButton Classes="compact" Width="64" HorizontalAlignment="Left"
+                                          IconData="{StaticResource RoomUsers}"
+                                          Text="{loc:T page_title.rooms}"
+                                          PageType="{x:Type rooms:RoomsPage}" />
       </StackPanel>
     </Border>
   </Design.PreviewWith>
 
   <Style Selector="shellControls|SidebarRadioButton">
-    <Setter Property="Background" Value="{DynamicResource Neutral900}" />
-    <Setter Property="Foreground" Value="{DynamicResource Neutral400}" />
-    <Setter Property="Height" Value="46" />
-    <Setter Property="Padding" Value="19.5,0,10,0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Neutral300}" />
+    <Setter Property="Height" Value="42" />
+    <Setter Property="Padding" Value="13,0,10,0" />
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Cursor" Value="Hand" />
     <Setter Property="GroupName" Value="SidebarRadioButton"/> <!-- Because its a radio button, they have to be in the same group to work -->
     <Setter Property="HorizontalAlignment" Value="Stretch"/>
-    <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Grid>
-        <Border Background="{TemplateBinding Background}"
-                BorderThickness="0" >
-          <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ClipToBounds="True">
-            <Border x:Name="PART_SelectionIndicator"
-                    Width="5"
-                    CornerRadius="0"
-                    Background="Transparent"
-                    HorizontalAlignment="Left"
-                    VerticalAlignment="Stretch" />
-            
-            <Canvas IsHitTestVisible="False">
-                <components:HoverGlow Name="PART_HoverEffect" CornerRadius="99999" IsVisible="False" Opacity="0.3" HorizontalAlignment="Left" VerticalAlignment="Top" Background="{StaticResource Brand200}" Height="46" Width="46" Effect="blur(150)" />
-            </Canvas>
+        <!-- The whole width of the sidebar can be clicked; the row that lights up stands a little inside it -->
+        <Panel Background="Transparent">
+          <Border x:Name="PART_Row" Margin="10,1" ClipToBounds="True" CornerRadius="{TemplateBinding CornerRadius}"
+                  Background="{TemplateBinding Background}">
+            <Border.Transitions>
+              <Transitions><BrushTransition Property="Background" Duration="{DynamicResource ControlAnimationDuration}" /></Transitions>
+            </Border.Transitions>
+            <Panel>
+              <Canvas IsHitTestVisible="False">
+                <components:HoverGlow Name="PART_HoverEffect" CornerRadius="99999" IsVisible="False" Opacity="0.22"
+                                      Background="{DynamicResource Brand200}" Height="46" Width="46" Effect="blur(120)" />
+              </Canvas>
+              <Border x:Name="PART_SelectionIndicator" Width="3" Height="16" CornerRadius="1.5" IsVisible="False"
+                      Background="{DynamicResource AccentColor}" HorizontalAlignment="Left" VerticalAlignment="Center" />
 
-            <!-- The label always takes part in layout and only fades out while compact: hiding it (IsVisible)
-                 could leave its panel measured icon-wide after expanding, clipping the label away. -->
-            <StackPanel Orientation="Horizontal" Spacing="10"
-                        HorizontalAlignment="Left" VerticalAlignment="Center"
-                        Margin="{TemplateBinding Padding}">
-              <Path Data="{TemplateBinding IconData}" Fill="{TemplateBinding Foreground}"
-                    Width="25" Height="25" Stretch="Uniform" />
-              <TextBlock x:Name="PART_Label" Text="{TemplateBinding Text}" FontSize="19"
-                         Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
-            </StackPanel>
+              <!-- The label always takes part in layout and only fades out while compact: hiding it (IsVisible)
+                   could leave its panel measured icon-wide after expanding, clipping the label away. -->
+              <StackPanel Orientation="Horizontal" Spacing="13" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Margin="{TemplateBinding Padding}">
+                <Path x:Name="PART_Icon" Data="{TemplateBinding IconData}" Fill="{TemplateBinding Foreground}"
+                      Width="18" Height="18" Stretch="Uniform" />
+                <TextBlock x:Name="PART_Label" Text="{TemplateBinding Text}" FontSize="14" FontWeight="Medium"
+                           Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+              </StackPanel>
 
-            <components:StatusBadge IsVisible="{TemplateBinding BoxText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                            x:Name="StatusBadge" Variant="Dark"
-                            Margin="0,0,10,0"
-                            VerticalAlignment="Center" HorizontalAlignment="Right"
-                            Text="{TemplateBinding BoxText}"
-                            TipPlacement="Top"
-                            IconData="{TemplateBinding BoxIconData}"
-                            TipText="{TemplateBinding BoxTip}"
-            />
-          </Grid>
-        </Border>
-        <!-- Keep the curve unrounded and bleed its straight edge into the navigation container's clip. -->
-        <Path x:Name="PART_TopJoin" IsHitTestVisible="False"
-              Width="8" Height="7" UseLayoutRounding="False" HorizontalAlignment="Right" VerticalAlignment="Top"
-              Margin="0,-6,-1,0" Fill="{DynamicResource Neutral950}"
-              Data="M 0,6 L 1,6 A 6,6 0 0 0 7,0 L 8,0 L 8,7 L 0,7 Z" />
-        <Path x:Name="PART_BottomJoin" IsHitTestVisible="False"
-              Width="8" Height="7" UseLayoutRounding="False" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-              Margin="0,0,-1,-6" Fill="{DynamicResource Neutral950}"
-              Data="M 0,1 L 1,1 A 6,6 0 0 1 7,7 L 8,7 L 8,0 L 0,0 Z" />
-        </Grid>
+              <components:StatusBadge x:Name="StatusBadge" Variant="Gray"
+                                      IsVisible="{TemplateBinding BoxText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                      MinHeight="22" Margin="0,0,9,0" VerticalAlignment="Center" HorizontalAlignment="Right"
+                                      Text="{TemplateBinding BoxText}" IconData="{TemplateBinding BoxIconData}"
+                                      TipText="{TemplateBinding BoxTip}" TipPlacement="Top" />
+            </Panel>
+          </Border>
+        </Panel>
       </ControlTemplate>
     </Setter>
-    <Style Selector="^ /template/ Path#PART_TopJoin">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
-    <Style Selector="^ /template/ Path#PART_BottomJoin">
-      <Setter Property="IsVisible" Value="False" />
-    </Style>
   </Style>
-  
+
   <Style Selector="shellControls|SidebarRadioButton:pointerover">
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Background" Value="{StaticResource Neutral800}" />
-    <Setter Property="Foreground" Value="{StaticResource Brand200}" />
+    <Setter Property="Background" Value="{DynamicResource CardHoverSurface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
     <Style Selector="^ /template/ components|HoverGlow#PART_HoverEffect">
       <Setter Property="IsVisible" Value="True" />
     </Style>
   </Style>
+  <Style Selector="shellControls|SidebarRadioButton:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource CardHoverSurface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
+  </Style>
 
   <Style Selector="shellControls|SidebarRadioButton:checked">
-    <Setter Property="ZIndex" Value="1" />
-    <Setter Property="Background" Value="{StaticResource Neutral950}" />
-    <Setter Property="Foreground" Value="{StaticResource Brand300}" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftSurface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
     <Style Selector="^ /template/ components|HoverGlow#PART_HoverEffect">
       <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="^ /template/ Border#PART_SelectionIndicator">
-      <Setter Property="Background" Value="{StaticResource Brand400}"/>
-    </Style>
-    <Style Selector="^ /template/ Path#PART_TopJoin">
       <Setter Property="IsVisible" Value="True" />
     </Style>
-    <Style Selector="^ /template/ Path#PART_BottomJoin">
-      <Setter Property="IsVisible" Value="True" />
+    <Style Selector="^ /template/ Path#PART_Icon">
+      <Setter Property="Fill" Value="{DynamicResource AccentColor}" />
     </Style>
   </Style>
+
   <Style Selector="shellControls|SidebarRadioButton.compact">
     <Setter Property="ToolTip.Tip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
     <Setter Property="ToolTip.ShowDelay" Value="100" />

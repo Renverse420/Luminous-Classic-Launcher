@@ -8,7 +8,7 @@
         xmlns:dialogBase="clr-namespace:WheelWizard.Views.Dialogs.Base">
     <!-- Max Height is practically unreachable, no way that you have so many options -->
     <Grid MaxHeight="800" RowDefinitions="Auto,*">
-        <components:ModalHeading Margin="0,0,0,12">
+        <components:ModalHeading Margin="6,0,6,12">
             <TextBlock Classes="TitleText" Text="{ReflectionBinding ModalTitle, RelativeSource={RelativeSource AncestorType=dialogBase:ModalContent}}" TextWrapping="Wrap" />
         </components:ModalHeading>
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">

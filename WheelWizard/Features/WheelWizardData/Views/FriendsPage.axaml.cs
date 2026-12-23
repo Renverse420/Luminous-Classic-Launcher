@@ -125,7 +125,7 @@ public partial class FriendsPage : UserControl, INotifyPropertyChanged, IPolling
     }
 
     /// <summary>Cards built right away when the page opens (a screenful); the rest follow in the background.</summary>
-    private const int CardsAtOnce = 6;
+    private const int CardsAtOnce = 12;
 
     /// <summary>The friends to show, in order. <see cref="FriendList"/> catches up with it card by card.</summary>
     private List<FriendProfile> _friends = [];

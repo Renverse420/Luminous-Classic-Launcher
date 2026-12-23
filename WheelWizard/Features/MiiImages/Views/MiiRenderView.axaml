@@ -9,7 +9,7 @@
             CornerRadius="6"
             BorderThickness="1"
             x:Name="ImageBorder"
-            BorderBrush="{StaticResource BackgroundLineColor}"
+            BorderBrush="{DynamicResource BackgroundLineColor}"
             Background="Transparent"
             IsVisible="False"
             PointerPressed="ImageBorder_OnPointerPressed"

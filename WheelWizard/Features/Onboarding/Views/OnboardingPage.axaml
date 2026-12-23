@@ -4,212 +4,242 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
-             mc:Ignorable="d" d:DesignWidth="560" d:DesignHeight="800"
+             xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls"
+             xmlns:themes="clr-namespace:WheelWizard.Views.Themes"
+             mc:Ignorable="d" d:DesignWidth="994" d:DesignHeight="640"
              x:Class="WheelWizard.Onboarding.Views.OnboardingPage">
     <UserControl.Styles>
-        <Style Selector="Button.Tile">
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <!-- How far the setup is: one bar for each part of it -->
+        <Style Selector="Border.StepBar">
+            <Setter Property="Height" Value="4" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Background" Value="{DynamicResource CardPressedSurface}" />
+            <Style Selector="^.Reached"><Setter Property="Background" Value="{DynamicResource AccentColor}" /></Style>
+        </Style>
+
+        <!-- A pack to start with, shown in that pack's own look (the Tag) -->
+        <Style Selector="Button.PackChoice">
+            <Setter Property="Width" Value="211" />
+            <Setter Property="Height" Value="140" />
+            <Setter Property="CornerRadius" Value="14" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ClipToBounds" Value="False" />
             <Setter Property="Template">
                 <ControlTemplate>
-                    <Border x:Name="TileBorder"
-                            Background="{StaticResource Neutral800}"
-                            BorderBrush="{StaticResource Neutral600}"
-                            BorderThickness="1"
-                            CornerRadius="{StaticResource GlobalCornerRadius}"
-                            Padding="14,12">
-                        <ContentPresenter Content="{TemplateBinding Content}" />
-                    </Border>
+                    <ThemeVariantScope RequestedThemeVariant="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}">
+                        <Panel>
+                            <Border Name="PART_Glow" CornerRadius="{TemplateBinding CornerRadius}" Background="{DynamicResource BackgroundColor}" />
+                            <Border CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+                                <Panel>
+                                    <shellControls:PackPicture Name="PART_Picture" Kind="Tile" Stretch="UniformToFill" Opacity="0.82">
+                                        <shellControls:PackPicture.Transitions>
+                                            <Transitions><DoubleTransition Property="Opacity" Duration="{DynamicResource ControlAnimationDuration}" /></Transitions>
+                                        </shellControls:PackPicture.Transitions>
+                                    </shellControls:PackPicture>
+                                    <Border>
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0%,45%" EndPoint="0%,100%">
+                                                <GradientStop Offset="0" Color="#00000000" />
+                                                <GradientStop Offset="1" Color="#E6000000" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <ContentPresenter Content="{TemplateBinding Content}" Foreground="White" FontSize="16" FontWeight="SemiBold"
+                                                      HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,14,12" />
+                                </Panel>
+                            </Border>
+                            <Border Name="PART_Edge" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="1"
+                                    BorderBrush="{DynamicResource CardHoverEdge}" IsHitTestVisible="False" />
+                        </Panel>
+                    </ThemeVariantScope>
                 </ControlTemplate>
             </Setter>
+            <Style Selector="^:pointerover /template/ shellControls|PackPicture#PART_Picture, ^:focus-visible /template/ shellControls|PackPicture#PART_Picture">
+                <Setter Property="Opacity" Value="1" />
+            </Style>
+            <Style Selector="^:pointerover /template/ Border#PART_Glow, ^:focus-visible /template/ Border#PART_Glow">
+                <Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" />
+            </Style>
+            <Style Selector="^:pointerover /template/ Border#PART_Edge, ^:focus-visible /template/ Border#PART_Edge">
+                <Setter Property="BorderThickness" Value="2" />
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentColor}" />
+            </Style>
         </Style>
-        <Style Selector="Button.Tile:pointerover /template/ Border#TileBorder">
-            <Setter Property="Background" Value="{StaticResource Neutral700}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Brand400}" />
-        </Style>
-        <Style Selector="Button.Tile PathIcon">
-            <Setter Property="Width" Value="22" />
-            <Setter Property="Height" Value="22" />
-            <Setter Property="Margin" Value="2,0,14,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{StaticResource Brand300}" />
-        </Style>
-        <Style Selector="TextBlock.TileTitle">
-            <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource Neutral100}" />
-        </Style>
-        <Style Selector="TextBlock.Muted">
-            <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
-        </Style>
+
         <Style Selector="Border.InfoBox">
-            <Setter Property="Background" Value="{StaticResource Neutral800}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Neutral700}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="{StaticResource GlobalCornerRadius}" />
             <Setter Property="Padding" Value="14,12" />
+        </Style>
+        <Style Selector="Border.InfoIcon">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource AccentSoftSurface}" />
+            <Style Selector="^ PathIcon">
+                <Setter Property="Width" Value="19" />
+                <Setter Property="Height" Value="19" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentColor}" />
+            </Style>
         </Style>
         <Style Selector="TextBlock.Error">
             <Setter Property="Foreground" Value="{StaticResource Danger400}" />
         </Style>
+
+        <!-- Lights up while a file is held over it -->
+        <Style Selector="Border#GameDropZone">
+            <Setter Property="Background" Value="{DynamicResource CardSurface}" />
+            <Style Selector="^ Rectangle"><Setter Property="Stroke" Value="{DynamicResource CardHoverEdge}" /></Style>
+            <Style Selector="^.Over"><Setter Property="Background" Value="{DynamicResource AccentSoftSurface}" /></Style>
+            <Style Selector="^.Over Rectangle"><Setter Property="Stroke" Value="{DynamicResource AccentColor}" /></Style>
+        </Style>
     </UserControl.Styles>
 
-    <!-- A long install error must not push its buttons out of reach -->
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
-            <StackPanel Spacing="16">
-                <components:ActionButton x:Name="BackButton"
-                                         Variant="Link" Tone="Secondary" Padding="0" MinHeight="0"
-                                         HorizontalAlignment="Left"
-                                         IconData="{StaticResource ArrowLeft}"
-                                         Text="{loc:T onboarding.back}"
-                                         Click="Back_OnClick" />
-                <StackPanel Spacing="6">
-                    <TextBlock x:Name="TitleText" Classes="TitleText" TextWrapping="Wrap" />
-                    <TextBlock x:Name="BodyText" Classes="BodyText Muted" TextWrapping="Wrap" />
-                </StackPanel>
+    <!-- On the left like Home's own column: the scene's picture stays in sight, and the card keeps its top from step to step -->
+    <Border Width="500" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="56,92,0,24" Padding="32,28"
+            Background="{DynamicResource PopupSurface}" BorderBrush="{DynamicResource PopupEdge}" BorderThickness="1"
+            CornerRadius="18" BoxShadow="0 18 60 0 #8C000000">
+        <!-- A long install error must not push its buttons out of reach -->
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <Grid x:Name="StepBars" ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                    <Border Grid.Column="0" Classes="StepBar" />
+                    <Border Grid.Column="1" Classes="StepBar" />
+                    <Border Grid.Column="2" Classes="StepBar" />
+                    <Border Grid.Column="3" Classes="StepBar" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" Margin="0,18,0,0">
+                    <components:ActionButton x:Name="BackButton" Classes="PageBack" VerticalAlignment="Top" Margin="0,5,14,0"
+                                             Text="{loc:T onboarding.back}"
+                                             Click="Back_OnClick" />
+                    <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock x:Name="StepText" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentColor}" />
+                        <TextBlock x:Name="TitleText" Classes="TitleText" FontSize="20" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="BodyText" Classes="BodyText" TextWrapping="Wrap" LineHeight="20" Margin="0,10,0,0"
+                           Foreground="{DynamicResource MutedTextColor}" />
 
-                <!-- Where Wheel Wizard keeps its files, before anything is downloaded -->
-                <StackPanel x:Name="DataLocationPanel" Spacing="12">
-                    <Border Classes="InfoBox">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Data="{StaticResource Folder}" Foreground="{StaticResource Brand300}"
-                                      Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <SelectableTextBlock x:Name="DataFolderText" Classes="BodyText" TextWrapping="Wrap" />
-                                <TextBlock x:Name="DataFreeSpaceText" Classes="TinyText" TextWrapping="Wrap" />
-                            </StackPanel>
+                <Panel Margin="0,20,0,0">
+                    <!-- Where the launcher keeps its files, before anything is downloaded -->
+                    <StackPanel x:Name="DataLocationPanel" Spacing="12">
+                        <Border Classes="Card InfoBox">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <Border Classes="InfoIcon"><PathIcon Data="{StaticResource Folder}" /></Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <SelectableTextBlock x:Name="DataFolderText" Classes="BodyText" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="DataFreeSpaceText" Classes="TinyText" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <components:ActionButton x:Name="DataLocationContinueButton" Tone="Brand" HorizontalAlignment="Stretch"
+                                                 Text="{loc:T onboarding.continue}" Click="DataLocationContinue_OnClick" />
+                        <components:ActionButton x:Name="DataLocationChangeButton" Variant="Link" Tone="Secondary"
+                                                 HorizontalAlignment="Center"
+                                                 Text="{loc:T onboarding.data_change}" Click="DataLocationChange_OnClick" />
+                    </StackPanel>
+
+                    <!-- Which pack to start with -->
+                    <StackPanel x:Name="ChoicePanel" Orientation="Horizontal" Spacing="12">
+                        <Button Classes="PackChoice" Tag="{x:Static themes:PackThemes.Luminous}" Content="Luminous Redux"
+                                Click="ChooseLuminous_OnClick" />
+                        <Button Classes="PackChoice" Tag="{x:Static themes:PackThemes.Classic}" Content="CTGP Classic"
+                                Click="ChooseClassic_OnClick" />
+                    </StackPanel>
+
+                    <!-- A Dolphin was found on this machine -->
+                    <StackPanel x:Name="DetectedPanel" Spacing="12">
+                        <Border Classes="Card InfoBox">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <Border Classes="InfoIcon"><PathIcon Data="{StaticResource DolphinIcon}" RenderTransform="scale(1.9)" /></Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="DetectedVersionText" Classes="BodyText" FontWeight="SemiBold" />
+                                    <SelectableTextBlock x:Name="DetectedPathText" Classes="TinyText" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <components:ActionButton Tone="Brand" HorizontalAlignment="Stretch"
+                                                 Text="{loc:T onboarding.continue}" Click="UseDetected_OnClick" />
+                        <components:ActionButton Variant="Link" Tone="Secondary" HorizontalAlignment="Center"
+                                                 Text="{loc:T onboarding.dolphin_use_other}" Click="UseOtherDolphin_OnClick" />
+                    </StackPanel>
+
+                    <!-- Managed or own Dolphin -->
+                    <StackPanel x:Name="SourcePanel" Spacing="10">
+                        <shellControls:InfoCard x:Name="ManagedTile" IconData="{StaticResource Download}"
+                                                Title="{loc:T onboarding.dolphin_managed}" Click="ManagedDolphin_OnClick" />
+                        <shellControls:InfoCard IconData="{StaticResource Folder}"
+                                                Title="{loc:T onboarding.dolphin_own}" Detail="{loc:T onboarding.dolphin_own_description}"
+                                                Click="OwnDolphin_OnClick" />
+                        <components:ActionButton x:Name="EnterCommandButton" Variant="Link" Tone="Secondary"
+                                                 HorizontalAlignment="Center"
+                                                 Text="{loc:T onboarding.dolphin_enter_command}" Click="EnterCommand_OnClick" />
+                        <TextBlock x:Name="SourceErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Flatpak without its Dolphin extension -->
+                    <StackPanel x:Name="MissingExtensionPanel" Spacing="12">
+                        <Border Classes="Card InfoBox">
+                            <SelectableTextBlock x:Name="ExtensionCommandText" Classes="BodyText" TextWrapping="Wrap"
+                                                 FontFamily="monospace" />
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Something is installing -->
+                    <StackPanel x:Name="ProgressPanel" Spacing="10">
+                        <ProgressBar x:Name="StepProgressBar" Minimum="0" Maximum="100" Height="12" CornerRadius="6" BorderThickness="0"
+                                     Foreground="{DynamicResource ProgressFill}" Background="{DynamicResource FieldSurface}" />
+                        <TextBlock x:Name="StepProgressText" Classes="TinyText" TextWrapping="Wrap" />
+                        <TextBlock x:Name="StepErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
+                        <components:ActionButton x:Name="StepRetryButton" Tone="Brand" HorizontalAlignment="Stretch"
+                                                 IconData="{StaticResource Refresh}"
+                                                 Text="{loc:T onboarding.retry}" Click="StepRetry_OnClick" />
+                        <components:ActionButton x:Name="SelectOwnInsteadButton" Variant="Link" Tone="Secondary"
+                                                 HorizontalAlignment="Center"
+                                                 Text="{loc:T onboarding.dolphin_select_own_instead}" Click="SelectOwnInstead_OnClick" />
+                    </StackPanel>
+
+                    <!-- Copy data from another Dolphin -->
+                    <StackPanel x:Name="ImportPanel" Spacing="12">
+                        <Border Classes="Card InfoBox">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <Border Classes="InfoIcon"><PathIcon Data="{StaticResource Folder}" /></Border>
+                                <SelectableTextBlock x:Name="ImportPathText" Grid.Column="1" Classes="BodyText" TextWrapping="Wrap"
+                                                     VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <components:ActionButton x:Name="ImportButton" Tone="Brand" HorizontalAlignment="Stretch"
+                                                 Text="{loc:T onboarding.import_use}" Click="Import_OnClick" />
+                        <components:ActionButton Tone="Secondary" HorizontalAlignment="Stretch"
+                                                 Text="{loc:T onboarding.import_fresh}" Click="SkipImport_OnClick" />
+                        <TextBlock x:Name="ImportErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Game file -->
+                    <StackPanel x:Name="GamePanel" Spacing="12">
+                        <Border x:Name="GameDropZone" CornerRadius="12" DragDrop.AllowDrop="True">
+                            <Panel>
+                                <Rectangle RadiusX="12" RadiusY="12" StrokeThickness="1.5" StrokeDashArray="4,3" />
+                                <StackPanel Spacing="8" Margin="14,22" HorizontalAlignment="Center">
+                                    <components:ActionButton Tone="Secondary" HorizontalAlignment="Center"
+                                                             IconData="{StaticResource FileImport}"
+                                                             Text="{loc:T onboarding.game_pick}" Click="PickGame_OnClick" />
+                                    <TextBlock Classes="TinyText" HorizontalAlignment="Center" Text="{loc:T onboarding.game_drop}" />
+                                </StackPanel>
+                            </Panel>
+                        </Border>
+                        <Grid x:Name="GameResult" ColumnDefinitions="Auto,*">
+                            <PathIcon x:Name="GameResultIcon" Width="16" Height="16" Margin="0,0,10,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="GameResultText" Grid.Column="1" Classes="BodyText" TextWrapping="Wrap" VerticalAlignment="Center" />
                         </Grid>
-                    </Border>
-                    <components:ActionButton x:Name="DataLocationContinueButton" Tone="Brand" HorizontalAlignment="Stretch"
-                                             Text="{loc:T onboarding.continue}" Click="DataLocationContinue_OnClick" />
-                    <components:ActionButton x:Name="DataLocationChangeButton" Variant="Link" Tone="Secondary"
-                                             HorizontalAlignment="Center"
-                                             Text="{loc:T onboarding.data_change}" Click="DataLocationChange_OnClick" />
-                </StackPanel>
+                        <components:ActionButton x:Name="GameContinueButton" Tone="Brand" HorizontalAlignment="Stretch"
+                                                 Text="{loc:T onboarding.continue}" Click="GameContinue_OnClick" />
+                    </StackPanel>
+                </Panel>
 
-                <!-- Which pack to start with -->
-                <StackPanel x:Name="ChoicePanel" Spacing="8">
-                    <Button Classes="Tile" Click="ChooseLuminous_OnClick">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Data="{StaticResource Play}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Classes="TileTitle" Text="Luminous Redux" />
-                                <TextBlock Classes="TinyText" TextWrapping="Wrap" Text="{loc:T onboarding.pack_luminous_description}" />
-                            </StackPanel>
-                        </Grid>
-                    </Button>
-                    <Button Classes="Tile" Click="ChooseClassic_OnClick">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Data="{StaticResource Play}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Classes="TileTitle" Text="CTGP Classic" />
-                                <TextBlock Classes="TinyText" TextWrapping="Wrap" Text="{loc:T onboarding.pack_classic_description}" />
-                            </StackPanel>
-                        </Grid>
-                    </Button>
-                    <TextBlock Classes="TinyText Muted" TextWrapping="Wrap" Text="{loc:T onboarding.pack_switch_hint}" />
-                </StackPanel>
-
-                <!-- A Dolphin was found on this machine -->
-                <StackPanel x:Name="DetectedPanel" Spacing="12">
-                    <Border Classes="InfoBox">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Data="{StaticResource SuccessTip}" Foreground="{StaticResource Brand300}"
-                                      Width="18" Height="18" Margin="0,0,12,0" VerticalAlignment="Center" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock x:Name="DetectedVersionText" Classes="TileTitle" />
-                                <SelectableTextBlock x:Name="DetectedPathText" Classes="TinyText" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                    <components:ActionButton Tone="Brand" HorizontalAlignment="Stretch"
-                                             Text="{loc:T onboarding.continue}" Click="UseDetected_OnClick" />
-                    <components:ActionButton Variant="Link" Tone="Secondary" HorizontalAlignment="Center"
-                                             Text="{loc:T onboarding.dolphin_use_other}" Click="UseOtherDolphin_OnClick" />
-                </StackPanel>
-
-                <!-- Managed or own Dolphin -->
-                <StackPanel x:Name="SourcePanel" Spacing="8">
-                    <Button x:Name="ManagedTile" Classes="Tile" Click="ManagedDolphin_OnClick">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Data="{StaticResource Download}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Classes="TileTitle" Text="{loc:T onboarding.dolphin_managed}" />
-                                <TextBlock x:Name="ManagedDescriptionText" Classes="TinyText" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Grid>
-                    </Button>
-                    <Button Classes="Tile" Click="OwnDolphin_OnClick">
-                        <Grid ColumnDefinitions="Auto,*">
-                            <PathIcon Data="{StaticResource Folder}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Classes="TileTitle" Text="{loc:T onboarding.dolphin_own}" />
-                                <TextBlock Classes="TinyText" TextWrapping="Wrap" Text="{loc:T onboarding.dolphin_own_description}" />
-                            </StackPanel>
-                        </Grid>
-                    </Button>
-                    <components:ActionButton x:Name="EnterCommandButton" Variant="Link" Tone="Secondary"
-                                             HorizontalAlignment="Center"
-                                             Text="{loc:T onboarding.dolphin_enter_command}" Click="EnterCommand_OnClick" />
-                    <TextBlock x:Name="SourceErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
-                </StackPanel>
-
-                <!-- Flatpak without its Dolphin extension -->
-                <StackPanel x:Name="MissingExtensionPanel" Spacing="12">
-                    <Border Classes="InfoBox">
-                        <SelectableTextBlock x:Name="ExtensionCommandText" Classes="BodyText" TextWrapping="Wrap"
-                                             FontFamily="monospace" />
-                    </Border>
-                </StackPanel>
-
-                <!-- Something is installing -->
-                <StackPanel x:Name="ProgressPanel" Spacing="10">
-                    <ProgressBar x:Name="StepProgressBar" Minimum="0" Maximum="100" Height="8" />
-                    <TextBlock x:Name="StepProgressText" Classes="TinyText" TextWrapping="Wrap" />
-                    <TextBlock x:Name="StepErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
-                    <components:ActionButton x:Name="StepRetryButton" Tone="Brand" HorizontalAlignment="Stretch"
-                                             IconData="{StaticResource Refresh}"
-                                             Text="{loc:T onboarding.retry}" Click="StepRetry_OnClick" />
-                    <components:ActionButton x:Name="SelectOwnInsteadButton" Variant="Link" Tone="Secondary"
-                                             HorizontalAlignment="Center"
-                                             Text="{loc:T onboarding.dolphin_select_own_instead}" Click="SelectOwnInstead_OnClick" />
-                </StackPanel>
-
-                <!-- Copy data from another Dolphin -->
-                <StackPanel x:Name="ImportPanel" Spacing="12">
-                    <Border Classes="InfoBox">
-                        <SelectableTextBlock x:Name="ImportPathText" Classes="TinyText" TextWrapping="Wrap" />
-                    </Border>
-                    <components:ActionButton x:Name="ImportButton" Tone="Brand" HorizontalAlignment="Stretch"
-                                             Text="{loc:T onboarding.import_use}" Click="Import_OnClick" />
-                    <components:ActionButton Tone="Secondary" HorizontalAlignment="Stretch"
-                                             Text="{loc:T onboarding.import_fresh}" Click="SkipImport_OnClick" />
-                    <TextBlock x:Name="ImportErrorText" Classes="BodyText Error" TextWrapping="Wrap" />
-                </StackPanel>
-
-                <!-- Game file -->
-                <StackPanel x:Name="GamePanel" Spacing="12">
-                    <Border x:Name="GameDropZone" Classes="InfoBox" Padding="14,18"
-                            DragDrop.AllowDrop="True">
-                        <StackPanel Spacing="8" HorizontalAlignment="Center">
-                            <components:ActionButton Tone="Secondary" HorizontalAlignment="Center"
-                                                     IconData="{StaticResource FileImport}"
-                                                     Text="{loc:T onboarding.game_pick}" Click="PickGame_OnClick" />
-                            <TextBlock Classes="TinyText" HorizontalAlignment="Center" Text="{loc:T onboarding.game_drop}" />
-                        </StackPanel>
-                    </Border>
-                    <Grid x:Name="GameResult" ColumnDefinitions="Auto,*">
-                        <PathIcon x:Name="GameResultIcon" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock x:Name="GameResultText" Grid.Column="1" Classes="BodyText" TextWrapping="Wrap" VerticalAlignment="Center" />
-                    </Grid>
-                    <components:ActionButton x:Name="GameContinueButton" Tone="Brand" HorizontalAlignment="Stretch"
-                                             Text="{loc:T onboarding.continue}" Click="GameContinue_OnClick" />
-                </StackPanel>
-
+                <TextBlock x:Name="ChoiceHintText" Classes="TinyText" TextWrapping="Wrap" Margin="0,14,0,0"
+                           Text="{loc:T onboarding.pack_switch_hint}" />
             </StackPanel>
-
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Border>
 </UserControl>

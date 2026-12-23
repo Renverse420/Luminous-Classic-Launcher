@@ -14,6 +14,7 @@ using WheelWizard.Shared.Services;
 using WheelWizard.Views;
 using WheelWizard.Views.Shell;
 using WheelWizard.Views.Shell.Startup;
+using WheelWizard.Views.Themes;
 
 namespace WheelWizard;
 
@@ -61,6 +62,7 @@ public class Program : IDesignerEntryPoint
                 Setup(serviceProvider);
                 serviceProvider.GetRequiredService<MiiControlThemes>().Install(app.Resources);
                 serviceProvider.GetRequiredService<WindowAppearance>().Install(app.Resources);
+                serviceProvider.GetRequiredService<PackAppearance>().Install(app);
                 return serviceProvider.GetRequiredService<IDesktopStartup>();
             });
 

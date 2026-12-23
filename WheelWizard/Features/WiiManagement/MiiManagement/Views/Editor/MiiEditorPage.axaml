@@ -20,8 +20,8 @@
     <UserControl.Styles>
         <!-- Floating panels over the Mii. -->
         <Style Selector="Border.Floating">
-            <Setter Property="Background" Value="{StaticResource Neutral900}" />
-            <Setter Property="BorderBrush" Value="{StaticResource Neutral700}" />
+            <Setter Property="Background" Value="{DynamicResource PopupSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource PopupEdge}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="14" />
             <Setter Property="Padding" Value="6" />
@@ -49,14 +49,14 @@
         </Style>
         <Style Selector="components|MultiIconRadioButton.Side.Geometry">
             <Setter Property="Padding" Value="6" />
-            <Setter Property="Color1" Value="{StaticResource Neutral300}" />
-            <Setter Property="HoverColor1" Value="{StaticResource Neutral50}" />
-            <Setter Property="SelectedColor1" Value="{StaticResource Brand300}" />
+            <Setter Property="Color1" Value="{DynamicResource Neutral300}" />
+            <Setter Property="HoverColor1" Value="{DynamicResource Neutral50}" />
+            <Setter Property="SelectedColor1" Value="{DynamicResource AccentColor}" />
         </Style>
         <Style Selector="Border.Divider">
             <Setter Property="Height" Value="1" />
             <Setter Property="Margin" Value="6,3" />
-            <Setter Property="Background" Value="{StaticResource Neutral700}" />
+            <Setter Property="Background" Value="{DynamicResource PopupEdge}" />
         </Style>
         <Style Selector="components|ActionButton.CardSwitch">
             <Setter Property="Width" Value="54" />
@@ -75,10 +75,10 @@
             <Setter Property="Width" Value="20" />
             <Setter Property="Height" Value="20" />
             <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{StaticResource Neutral300}" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral300}" />
         </Style>
         <Style Selector="StackPanel.BodySlider:pointerover PathIcon">
-            <Setter Property="Foreground" Value="{StaticResource Brand300}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentColor}" />
         </Style>
         <Style Selector="StackPanel.BodySlider components|ValueSlider">
             <Setter Property="Height" Value="210" />
@@ -100,56 +100,51 @@
         <!-- Buttons that float next to parts of the Mii (positioned every frame). -->
         <Canvas x:Name="Overlay" ClipToBounds="False" />
 
-        <!-- Back to My Miis, like going back from a room's details. -->
-        <components:ActionButton x:Name="BackButton"
-                               IconData="{StaticResource ArrowLeft}"
-                               Text="{loc:T page_title.my_miis}"
-                               VerticalAlignment="Top" HorizontalAlignment="Left"
-                               FontSize="16" Click="BackButton_OnClick"  Tone="Secondary" Variant="Link" Padding="0" MinHeight="0"/>
-
-        <Grid ColumnDefinitions="*,Auto">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="{StaticResource TopRowSize}" />
-                <RowDefinition />
-            </Grid.RowDefinitions>
-        <Grid x:Name="TitleNameHost" Grid.Row="0" Grid.Column="0" Margin="3,12,12,12" VerticalAlignment="Bottom">
-        <TextBlock x:Name="TitleNameMeasure" Text="{Binding Text, ElementName=NameField}"
-                   FontSize="23" FontWeight="Bold" FontFamily="{Binding FontFamily, ElementName=TitleNameField}"
-                   Padding="2,0" MinWidth="16" HorizontalAlignment="Left" Opacity="0" IsHitTestVisible="False" />
-        <components:InputField x:Name="TitleNameField" Variant="Borderless"
-                               Width="{Binding Bounds.Width, ElementName=TitleNameMeasure}"
-                               MaxWidth="{Binding Bounds.Width, ElementName=TitleNameHost}"
-                               Text="{Binding Text, ElementName=NameField, Mode=TwoWay}"
-                               Placeholder="{loc:T placeholder.enter_mii_name}"
-                               FontSize="23" FontWeight="Bold" Foreground="{StaticResource Neutral400}"
-                               Padding="0" MinHeight="0" MinWidth="0" HorizontalAlignment="Left"
-                               VerticalAlignment="Bottom" />
-        </Grid>
-        <StackPanel x:Name="TopActions" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="0,0,3,12"
-                    HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <components:ActionButton x:Name="UndoButton" IsCircular="True" Variant="Ghost" Tone="Brand" IconData="{StaticResource RotateLeft}" Click="UndoButton_OnClick" ToolTip.Tip="{loc:T action.undo}" />
-            <components:ActionButton x:Name="RedoButton" IsCircular="True" Variant="Ghost" Tone="Brand" IconData="{StaticResource RotateRight}" Click="RedoButton_OnClick" ToolTip.Tip="{loc:T action.redo}" />
-            <components:ActionButton x:Name="SaveButton" Tone="Brand" Margin="4,0,0,0"
-                               IconData="{StaticResource CheckMark}"
-                               Text="{loc:T action.save}" Click="SaveButton_OnClick" />
-        </StackPanel>
+        <Grid VerticalAlignment="Top" Height="64">
+            <Border Classes="PageLine" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <components:ActionButton x:Name="BackButton" Classes="PageBack" Text="{loc:T page_title.my_miis}" Click="BackButton_OnClick" />
+                <!-- As far left as other titles: the name's own field only shows its edges when it is used -->
+                <Grid x:Name="TitleNameHost" Grid.Column="1" Margin="-9,0,12,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleNameMeasure" Text="{Binding Text, ElementName=NameField}"
+                               FontSize="24" FontWeight="Bold" FontFamily="{Binding FontFamily, ElementName=TitleNameField}"
+                               Padding="11,0" MinWidth="40" HorizontalAlignment="Left" Opacity="0" IsHitTestVisible="False" />
+                    <components:InputField x:Name="TitleNameField" Variant="Borderless"
+                                           Width="{Binding Bounds.Width, ElementName=TitleNameMeasure}"
+                                           MaxWidth="{Binding Bounds.Width, ElementName=TitleNameHost}"
+                                           Text="{Binding Text, ElementName=NameField, Mode=TwoWay}"
+                                           Placeholder="{loc:T placeholder.enter_mii_name}"
+                                           FontSize="24" FontWeight="Bold" Foreground="{DynamicResource TitleTextColor}"
+                                           Padding="8,2" MinHeight="0" MinWidth="0" HorizontalAlignment="Left"
+                                           VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock Grid.Column="1" Classes="PageTitleText" VerticalAlignment="Center" IsHitTestVisible="False"
+                           Text="{loc:T text.pick_your_mii}" IsVisible="{Binding IsVisible, ElementName=PickerHint}" />
+                <StackPanel x:Name="TopActions" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <components:ActionButton x:Name="UndoButton" IsCircular="True" Variant="Ghost" Tone="Brand" IconData="{StaticResource RotateLeft}" Click="UndoButton_OnClick" ToolTip.Tip="{loc:T action.undo}" />
+                    <components:ActionButton x:Name="RedoButton" IsCircular="True" Variant="Ghost" Tone="Brand" IconData="{StaticResource RotateRight}" Click="RedoButton_OnClick" ToolTip.Tip="{loc:T action.redo}" />
+                    <components:ActionButton x:Name="SaveButton" Tone="Brand" Margin="4,0,0,0"
+                                             IconData="{StaticResource CheckMark}"
+                                             Text="{loc:T action.save}" Click="SaveButton_OnClick" />
+                </StackPanel>
+            </Grid>
         </Grid>
 
         <!-- The floating sidebar: Head / Body / Info, then the head groups, then a group's parts. -->
         <Border x:Name="SidebarPanel" Classes="Floating"
-                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,40,0,0">
+                HorizontalAlignment="Left" VerticalAlignment="Center" Margin="0,56,0,0">
             <StackPanel x:Name="SidebarItems" Spacing="2" />
         </Border>
 
         <!-- Size / rotate / flip for the selected part. -->
         <Border x:Name="ToolPanel" Classes="Floating hidden"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,40,0,0" Padding="5">
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,56,0,0" Padding="5">
             <StackPanel x:Name="ToolItems" Spacing="6" />
         </Border>
 
         <!-- Body: height and weight, as two upright sliders with an icon on top. -->
         <Border x:Name="BodyPanel" Classes="Floating Bare hidden" Padding="6,12"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,40,0,0">
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,56,0,0">
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <StackPanel Classes="BodySlider" ToolTip.Tip="{loc:T attribute.mii.height}">
                     <PathIcon Data="{StaticResource MiiEditorHeightIcon}" />
@@ -166,7 +161,7 @@
 
         <!-- Info: names and favorite. -->
         <Border x:Name="InfoCard" Classes="Floating hidden" Width="236" Padding="14,12"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,40,0,0">
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,56,0,0">
             <StackPanel Spacing="10">
                 <Grid ColumnDefinitions="*,Auto">
                     <TextBlock Classes="TitleText" FontSize="18" Text="{loc:T attribute.mii_section.info}" VerticalAlignment="Center" />
@@ -176,7 +171,7 @@
                         <components:ActionButton.Styles>
                             <Style Selector="components|ActionButton">
                                 <Setter Property="IconData" Value="{StaticResource EmptyStarIcon}" />
-                                <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Neutral400}" />
                             </Style>
                             <Style Selector="components|ActionButton.favorite">
                                 <Setter Property="IconData" Value="{StaticResource StarIcon}" />
@@ -212,7 +207,7 @@
                                                         Focusable="False" Click="VariantButton_OnClick" />
                     </Grid>
                     <Grid x:Name="ColorPanel" Grid.Column="1" Width="62" ColumnDefinitions="1,*" ClipToBounds="True">
-                        <Border x:Name="ColorDivider" Background="{StaticResource Neutral700}" Margin="0,8" />
+                        <Border x:Name="ColorDivider" Background="{DynamicResource PopupEdge}" Margin="0,8" />
                         <Grid Grid.Column="1">
                             <ScrollViewer x:Name="SwatchScroller" IsVisible="False" HorizontalScrollBarVisibility="Auto"
                                           VerticalScrollBarVisibility="Disabled" Margin="10,0,6,0">
@@ -239,21 +234,8 @@
             </Grid>
         </Grid>
 
-        <StackPanel x:Name="PickerHint" IsVisible="False" IsHitTestVisible="False"
-                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,36,0,0" Spacing="2">
-            <TextBlock Classes="TitleText" FontSize="22" HorizontalAlignment="Center" Text="{loc:T text.pick_your_mii}" />
-            <TextBlock Classes="BodyText" HorizontalAlignment="Center" Foreground="{StaticResource Neutral400}"
-                       Text="{loc:T text.pick_your_mii_extra}" />
-        </StackPanel>
-        <Grid IsHitTestVisible="False" ZIndex="10">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="{StaticResource TopRowSize}" />
-                <RowDefinition />
-            </Grid.RowDefinitions>
-            <Border x:Name="EditorHeaderDivider" Grid.Row="0" Height="1" VerticalAlignment="Bottom"
-                    Background="{StaticResource BackgroundLineColor}" />
-            <Border x:Name="EditorBottomDivider" Grid.Row="1" Height="1" VerticalAlignment="Bottom"
-                    Background="{StaticResource BackgroundLineColor}" />
-        </Grid>
+        <TextBlock x:Name="PickerHint" Classes="BodyText" IsVisible="False" IsHitTestVisible="False"
+                   HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,84,0,0" FontSize="15"
+                   Foreground="{DynamicResource MutedTextColor}" Text="{loc:T text.pick_your_mii_extra}" />
     </Grid>
 </UserControl>
