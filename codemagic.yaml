@@ -2,6 +2,7 @@
 # GitHub's. Only on this test branch.
 # Nothing starts by itself: the free plan has 250 minutes a month. A run is started by hand or through Codemagic's API.
 # Codemagic runs scripts outside the desktop of its Macs, so everything that has a window goes through at-desktop.sh.
+# No cache of the NuGet packages: storing it takes three minutes, getting them anew takes ten seconds.
 definitions:
   environment: &environment
     xcode: latest
@@ -10,9 +11,6 @@ definitions:
       DOTNET_ROOT: /tmp/dotnet
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
-  cache: &cache
-    cache_paths:
-      - ~/.nuget/packages
   scripts:
     - &this-mac
       name: What kind of Mac is this?
@@ -39,7 +37,6 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 30
     environment: *environment
-    cache: *cache
     scripts:
       - *this-mac
       - *dotnet
@@ -65,7 +62,6 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 40
     environment: *environment
-    cache: *cache
     scripts:
       - *this-mac
       - *dotnet
