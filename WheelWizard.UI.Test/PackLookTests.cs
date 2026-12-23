@@ -182,13 +182,18 @@ public class PackLookTests
         bool offered
     )
     {
-        using var shell = await TestShell.OpenAsync(_ => { }, portableFolder, customData);
+        var placement = Substitute.For<ILauncherPlacement>();
+        placement.CanMakePortable.Returns(portableFolder is null);
+        placement.CanInstall.Returns(portableFolder is not null);
+        using var shell = await TestShell.OpenAsync(_ => { }, portableFolder, customData, placement);
         shell.Navigation.NavigateTo<SettingsPage>(typeof(WhWzSettings));
         shell.Window.UpdateLayout();
         var page = Assert.Single(shell.Window.GetVisualDescendants().OfType<WhWzSettings>());
 
         Assert.Equal(offered, page.FindControl<Control>("AppDataLocationRow")!.IsVisible);
         Assert.Equal(portableFolder is not null, page.FindControl<Control>("PortableOpenButton")!.IsVisible);
+        Assert.Equal(portableFolder is not null, page.FindControl<Control>("InstallButton")!.IsVisible);
+        Assert.Equal(portableFolder is null, page.FindControl<Control>("MakePortableButton")!.IsVisible);
         Assert.Equal(
             portableFolder is not null && !customData,
             page.FindControl<SelectableTextBlock>("PortableStatusText")!.Text!.StartsWith("Everything is in /stick/launcher.")
@@ -202,7 +207,9 @@ public class PackLookTests
     [InlineData("/stick/launcher", true, true)]
     public async Task Settings_ResetTheDataFolder_ButNotTheOneOfAnInstalledLauncher(string? portableFolder, bool placed, bool canReset)
     {
-        using var shell = await TestShell.OpenAsync(_ => { }, portableFolder, customData: true, placed);
+        var placement = Substitute.For<ILauncherPlacement>();
+        placement.IsPlaced.Returns(placed);
+        using var shell = await TestShell.OpenAsync(_ => { }, portableFolder, customData: true, placement);
         shell.Navigation.NavigateTo<SettingsPage>(typeof(WhWzSettings));
         shell.Window.UpdateLayout();
         var page = Assert.Single(shell.Window.GetVisualDescendants().OfType<WhWzSettings>());
@@ -223,7 +230,7 @@ public class PackLookTests
         public ISettingsManager Settings { get; }
         public INavigationService Navigation { get; }
 
-        private TestShell(Action<ISettingsManager> prepare, string? portableFolder, bool customData, bool installed)
+        private TestShell(Action<ISettingsManager> prepare, string? portableFolder, bool customData, ILauncherPlacement? placement)
         {
             var fileSystem = new MockFileSystem();
             var directory = fileSystem.Path.Combine(fileSystem.Path.GetTempPath(), "launcher-ui-look");
@@ -235,12 +242,8 @@ public class PackLookTests
             var registrations = new ServiceCollection();
             registrations.AddWheelWizardServices(location);
             registrations.AddSingleton<IFileSystem>(fileSystem);
-            if (installed)
-            {
-                var placement = Substitute.For<ILauncherPlacement>();
-                placement.IsPlaced.Returns(true);
+            if (placement is not null)
                 registrations.AddSingleton(placement);
-            }
             registrations.AddTransient(typeof(IApiCaller<>), typeof(ApplicationCompositionTests.OfflineApiCaller<>));
             _services = registrations.BuildServiceProvider();
             _services.GetRequiredService<ISettingsStartupInitializer>().Initialize();
@@ -260,10 +263,10 @@ public class PackLookTests
             Action<ISettingsManager> prepare,
             string? portableFolder = null,
             bool customData = false,
-            bool installed = false
+            ILauncherPlacement? placement = null
         )
         {
-            var shell = new TestShell(prepare, portableFolder, customData, installed);
+            var shell = new TestShell(prepare, portableFolder, customData, placement);
             shell.Window.Show();
             shell.Window.UpdateLayout();
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);

@@ -93,7 +93,7 @@ public class OnboardingShellTests
         placement.CanChoose.Returns(true);
         placement.CanMakeDesktopShortcut.Returns(true);
         placement.CopiesProgramTo(Arg.Any<string>()).Returns(true);
-        placement.Check(Arg.Any<string>()).Returns(Ok());
+        placement.Check(Arg.Any<LauncherPlacementMode>(), Arg.Any<string>()).Returns(Ok());
         placement.SuggestFolder(LauncherPlacementMode.Installed).Returns("/programs/launcher");
         placement.SuggestFolder(LauncherPlacementMode.Portable).Returns("/downloads/launcher");
         var placed = new PlacedLauncher("/programs/launcher/program", null);
@@ -130,7 +130,7 @@ public class OnboardingShellTests
         var placement = Substitute.For<ILauncherPlacement>();
         placement.CanChoose.Returns(true);
         placement.SuggestFolder(default).ReturnsForAnyArgs("/protected");
-        placement.Check("/protected").Returns(Fail("Not here"));
+        placement.Check(LauncherPlacementMode.Installed, "/protected").Returns(Fail("Not here"));
         var page = CreatePage(placement);
         using var window = new UiTestWindow { Content = page };
         window.Show();
