@@ -1,6 +1,6 @@
-# Installing the launcher, making it portable and moving it, as a player does it: placement.ps1 <folder with the program> <folder for pictures> first|settings
+# Installing the launcher, making it portable, moving and uninstalling it, as a player does it: placement.ps1 <folder with the program> <folder for pictures> first|settings|uninstall|back
 # Only for GitHub's machines: it uses the real AppData, registry, Start menu and Downloads of the user it runs as.
-param([Parameter(Mandatory)][string]$Programs, [Parameter(Mandatory)][string]$Pictures, [Parameter(Mandatory)][ValidateSet('first', 'settings')][string]$Part)
+param([Parameter(Mandatory)][string]$Programs, [Parameter(Mandatory)][string]$Pictures, [Parameter(Mandatory)][ValidateSet('first', 'settings', 'uninstall', 'back')][string]$Part)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This would change the launcher that is installed here.' }
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -99,6 +99,55 @@ function Install-Launcher([switch]$Look) {
     Wait-Launcher "$installed\$name.exe"
     Wait-Text 'Which pack do you want to start with?'
 }
+$entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$name"; $unpacked = "$env:TEMP\.net\$name"
+function Get-Entry { Get-ItemProperty $entry -ErrorAction SilentlyContinue }
+function Test-Entry($program) {
+    $e = Get-Entry; $version = (Get-Item $downloaded).VersionInfo.FileVersion -replace '^(\d+\.\d+\.\d+).*', '$1'
+    Test-That "in the list of installed apps: $($e.DisplayName) $($e.DisplayVersion), $($e.Publisher), $($e.EstimatedSize) KB, $($e.InstallDate)" ($e.DisplayName -eq 'Luminous & Classic Launcher' -and $e.DisplayVersion -eq $version -and $e.EstimatedSize -gt 10000)
+    Test-That "it uninstalls with $($e.UninstallString)" ($e.UninstallString -eq "`"$program`" --uninstall" -and $e.InstallLocation -eq (Split-Path $program))
+}
+function Wait-Gone($what, [scriptblock]$is, $seconds = 40) { $t = [Diagnostics.Stopwatch]::StartNew(); while ((& $is) -and $t.Elapsed.TotalSeconds -lt $seconds) { Start-Sleep -Milliseconds 300 }; Test-That "$what ($([int]$t.Elapsed.TotalSeconds) s)" (-not (& $is)) }
+function Test-Uninstalled {
+    Wait-Gone 'the program is gone' { Test-Path "$installed\$name.exe" }
+    Test-That 'it closed' (-not (Get-Process $name -ErrorAction SilentlyContinue))
+    Test-That 'the shortcuts are gone' (-not (Test-Path $links[0]) -and -not (Test-Path $links[1]))
+    Test-That 'it is not in the list of installed apps' (-not (Get-Entry))
+    Test-That 'its key in the registry is gone' (-not (Test-Path $key))
+    Wait-Gone 'its unpacked libraries are gone' { @(Get-ChildItem $unpacked -ErrorAction SilentlyContinue).Count -gt 0 } 10
+    Test-That 'nothing in AppData' (-not (Test-Path $appData))
+}
+# As Windows does it: through the list, or with the command that is in it
+function Start-Uninstall([switch]$FromTheList) {
+    if (-not $FromTheList) { $c = (Get-Entry).UninstallString; Start-Process cmd -ArgumentList "/c `"$c`"" -WindowStyle Hidden; return }
+    Start-Process control.exe -ArgumentList 'appwiz.cpl'
+    $t = [Diagnostics.Stopwatch]::StartNew(); $row = $null
+    while (-not $row -and $t.Elapsed.TotalSeconds -lt 40) {
+        Start-Sleep -Milliseconds 500
+        foreach ($w in $ae::RootElement.FindAll('Children', $all)) { try { if ($w.Current.ClassName -eq 'CabinetWClass') { $row = @($w.FindAll('Descendants', $all) | Where-Object { $_.Current.Name -eq 'Luminous & Classic Launcher' -and $_.Current.ControlType.ProgrammaticName -match 'ListItem|DataItem' })[0]; if ($row) { break } } } catch { } }
+    }
+    Save-Picture 'windows-list'
+    if (-not $row) { throw "Windows' list does not show the launcher" }
+    "ok      Windows' list shows it"
+    $row.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+function Set-Tick($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 500 }
+function Open-Settings { (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+# A portable launcher that is in use, with a pack
+function New-Portable($folder) {
+    New-Item -ItemType Directory -Force "$folder\Data" | Out-Null
+    Copy-Item "$Programs\$name.exe" "$folder\$name.exe"; Set-Content "$folder\portable-lcl.txt" 'portable'
+    Set-Config "$folder\Data" @{ OnboardingCompleted = $true }
+    Add-Pack "$folder\Data"
+}
+function Test-Installed($folder) {
+    Test-Pack "$folder\Data"
+    Test-That 'it is not portable anymore' (-not (Test-Path "$folder\portable-lcl.txt"))
+    Test-That "the registry names its data ($(Get-Saved))" ((Get-Saved) -eq "$folder\Data")
+    Test-That 'nothing in AppData' (-not (Test-Path $appData))
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($link in $links) { Test-That "the shortcut $link" ((Test-Path $link) -and $shell.CreateShortcut($link).TargetPath -eq "$folder\$name.exe") }
+    Test-Entry "$folder\$name.exe"
+}
 function Open-Portable {
     (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Push-Button 'MakePortableButton'
@@ -123,6 +172,7 @@ if ($Part -eq 'first') {
     Test-That 'it is not portable' (-not (Test-Path "$installed\portable-lcl.txt"))
     $shell = New-Object -ComObject WScript.Shell
     foreach ($link in $links) { Test-That "the shortcut $link" ((Test-Path $link) -and $shell.CreateShortcut($link).TargetPath -eq "$installed\$name.exe") }
+    Test-Entry "$installed\$name.exe"
     Get-ChildItem $installed -Recurse -File | ForEach-Object { "        $($_.FullName.Substring($installed.Length + 1)) $($_.Length)" } | Select-Object -First 15
     Stop-Launcher
 
@@ -181,6 +231,127 @@ if ($Part -eq 'first') {
     }
     Test-NothingElsewhere
 }
+elseif ($Part -eq 'uninstall') {
+    Write-Section 'The entry in Windows'' list of installed apps'
+    Install-Launcher
+    Stop-Launcher
+    Set-Config "$installed\Data" @{ OnboardingCompleted = $true }
+    Add-Pack "$installed\Data"
+    $small = (Get-Entry).EstimatedSize
+    Start-Launcher "$installed\$name.exe"
+    Start-Sleep 3
+    Test-Entry "$installed\$name.exe"
+    Test-That "its size grew with the pack: $small to $((Get-Entry).EstimatedSize) KB" ((Get-Entry).EstimatedSize -gt $small + 75000)
+    Stop-Launcher
+
+    Write-Section 'Uninstall, and think again'
+    Start-Uninstall -FromTheList
+    Wait-Launcher "$installed\$name.exe"
+    Wait-Text 'Uninstall the launcher?'
+    Wait-Text 'They stay in *'
+    Start-Sleep 1; Save-Picture 'uninstall'
+    Push-Button 'CancelButton'
+    Test-That 'the launcher closes again' ($script:p.WaitForExit(15000))
+    Test-Entry "$installed\$name.exe"
+    Test-Pack "$installed\Data"
+    Test-That 'the shortcuts are still there' ((Test-Path $links[0]) -and (Test-Path $links[1]))
+
+    Write-Section 'Uninstall, and keep the packs and saves'
+    Start-Uninstall
+    Wait-Launcher "$installed\$name.exe"
+    Push-Button 'UninstallButton'
+    Test-Uninstalled
+    Test-Pack "$installed\Data"
+    Test-That 'the settings are still there' ((Get-Config "$installed\Data").OnboardingCompleted)
+
+    Write-Section 'Installed again, it uses them'
+    Start-Launcher $downloaded
+    Wait-Text 'Install it or keep it portable?'
+    Push-Button 'InstallTile'
+    Push-Button 'PlaceButton'
+    Wait-Launcher "$installed\$name.exe"
+    [void](Wait-Element "Home's button to Settings" { $_.Current.Name -match 'ettings' })
+    Test-That 'no setup again' (-not (Test-Text 'Which pack do you want to start with?'))
+    Test-Installed $installed
+    Test-That 'it unpacked its libraries' (@(Get-ChildItem $unpacked -ErrorAction SilentlyContinue).Count -gt 0)
+
+    Write-Section 'Uninstall everything, while the launcher is open'
+    Set-Content "$installed\Data\Packs\Luminous\LumReduxBETA\locked.szs" 'x'; Set-ItemProperty "$installed\Data\Packs\Luminous\LumReduxBETA\locked.szs" IsReadOnly $true
+    Start-Uninstall
+    Wait-Text 'Uninstall the launcher?'
+    Test-That 'the open launcher asks' (@(Get-Process $name).Count -eq 1)
+    Set-Tick 'DeleteDataToggle'
+    Wait-Text 'Everything in * is deleted*'
+    Start-Sleep 1; Save-Picture 'uninstall-everything'
+    Push-Button 'UninstallButton'
+    Test-Uninstalled
+    Wait-Gone 'the whole folder is gone' { Test-Path $installed }
+    Test-That 'the downloaded file stays' (Test-Path $downloaded)
+    Start-Launcher $downloaded
+    Wait-Text 'Install it or keep it portable?'
+    Stop-Launcher
+}
+elseif ($Part -eq 'back') {
+    Write-Section 'A portable launcher on a stick is installed'
+    New-Item -ItemType Directory C:\stick | Out-Null; subst X: C:\stick
+    New-Portable "X:\$name"
+    Start-Launcher "X:\$name\$name.exe"
+    Open-Settings
+    Wait-Text "Everything is in X:\$name.*"
+    Start-Sleep 1; Save-Picture 'settings'
+    Push-Button 'InstallButton'
+    [void](Wait-Element 'ConvertButton' { $_.Current.AutomationId -eq 'ConvertButton' }); Start-Sleep 1
+    Save-Picture 'window'
+    $folder = Get-Folder 'FolderText'
+    Test-That "it suggests $folder" ($folder -eq $installed)
+    Push-Button 'ConvertButton'
+    Wait-Launcher "$installed\$name.exe"
+    Start-Sleep 4; Save-Picture 'installed-now'
+    Test-That 'it asks nothing' (-not (Test-Text 'Install it or keep it portable?'))
+    Test-Installed $installed
+    Test-That 'the portable folder is gone' (-not (Test-Path "X:\$name"))
+
+    Write-Section 'Another portable one leaves it alone'
+    Stop-Launcher
+    New-Portable "X:\$name"
+    Start-Launcher "X:\$name\$name.exe"
+    Open-Settings
+    Push-Button 'InstallButton'
+    Wait-Text 'There is a launcher on this PC already*'
+    Start-Sleep 1; Save-Picture 'there-is-one'
+    Test-That 'it can''t be pressed' (@(Get-Elements | Where-Object { $_.Current.AutomationId -eq 'ConvertButton' -and -not $_.Current.IsEnabled }).Count -eq 1)
+    # Windows' list, while the portable one is open
+    Push-Button 'CancelButton'
+    Start-Uninstall
+    Wait-Text 'Another copy of the launcher is open*'
+    Save-Picture 'another-is-open'
+    Test-Pack "$installed\Data"
+    Test-Pack "X:\$name\Data"
+    Stop-Launcher
+    subst X: /D
+
+    Write-Section 'Installed where it is'
+    Start-Uninstall
+    Wait-Launcher "$installed\$name.exe"
+    Set-Tick 'DeleteDataToggle'
+    Push-Button 'UninstallButton'
+    Test-Uninstalled
+    New-Portable 'C:\Games\My launcher'
+    Start-Launcher "C:\Games\My launcher\$name.exe"
+    $old = $script:p.Id
+    Open-Settings
+    Push-Button 'InstallButton'
+    Push-Button 'ChangeButton'
+    Select-Folder 'Where should it be installed?' 'C:\Games\My launcher'
+    Start-Sleep 1
+    $folder = Get-Folder 'FolderText'
+    Test-That "it uses $folder" ($folder -eq 'C:\Games\My launcher')
+    Push-Button 'ConvertButton'
+    Wait-Launcher "C:\Games\My launcher\$name.exe" $old
+    Start-Sleep 3
+    Test-Installed 'C:\Games\My launcher'
+    Stop-Launcher
+}
 else {
     Write-Section 'A launcher in use before there was a choice: no question'
     Set-Config $appData @{ OnboardingCompleted = $true }
@@ -224,6 +395,7 @@ else {
     Test-Pack "$installed\Data"
     Test-NothingElsewhere
     Test-That 'the shortcuts are gone' (-not (Test-Path $links[0]) -and -not (Test-Path $links[1]))
+    Test-That 'it is not in the list of installed apps' (-not (Get-Entry))
     (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
     Wait-Text "Everything is in $installed.*"
     Start-Sleep 1; Save-Picture 'settings-portable'
@@ -260,7 +432,7 @@ else {
 catch { $script:bad++; "FAILED  $_"; $_.ScriptStackTrace; Save-Picture 'FAILED' }
 finally {
     Get-Process $name -ErrorAction SilentlyContinue | ForEach-Object { $_.Kill() }
-    foreach ($d in $appData, "$installed\Data", "$portable\Data", "C:\stick\$name\Data") { if (Test-Path "$d\logs") { New-Item -ItemType Directory -Force "$Pictures\logs" | Out-Null; Get-ChildItem "$d\logs" -File | ForEach-Object { Copy-Item $_.FullName ("$Pictures\logs\" + ($d -replace '[:\\]', '_') + "_$($_.Name)") } } }
+    foreach ($d in $appData, "$installed\Data", "$portable\Data", "C:\stick\$name\Data", 'C:\Games\My launcher\Data') { if (Test-Path "$d\logs") { New-Item -ItemType Directory -Force "$Pictures\logs" | Out-Null; Get-ChildItem "$d\logs" -File | ForEach-Object { Copy-Item $_.FullName ("$Pictures\logs\" + ($d -replace '[:\\]', '_') + "_$($_.Name)") } } }
 }
 Write-Section "Done: $($script:bad) failed"
 exit [int]($script:bad -gt 0)
