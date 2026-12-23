@@ -305,8 +305,9 @@ update_as_installed() {
     version=$(installed_version)
     install_like_a_player "$older"
     echo "Installed: $(installed_version), new: $version"
-    file=$(basename "$image")
-    cp "$image" "$server/$file"
+    # TOUR_UPDATE: on Apple silicon the Intel version moves on to the other one.
+    file=$(basename "${TOUR_UPDATE:-$image}")
+    cp "${TOUR_UPDATE:-$image}" "$server/$file"
     echo '[{"tag_name": "v'"$version"'", "prerelease": false, "published_at": "2026-01-01T00:00:00Z",
       "assets": [{"name": "'"$file"'", "browser_download_url": "'"$address/$file"'"}]}]' >"$server/repos/Renverse420/Luminous-Classic-Launcher/releases"
     start_app
@@ -331,6 +332,7 @@ update_as_installed() {
     done
     sleep 8
     picture updated-as-installed
+    echo "It is for: $(lipo -archs "$app/Contents/MacOS/LuminousClassicLauncher")"
     echo "Installed: $(installed_version); its mark: $(xattr -p com.apple.quarantine "$app" 2>&1)"
     echo "What macOS noted about the launcher:"
     permissions LuminousClassicLauncher
