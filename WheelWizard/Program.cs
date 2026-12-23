@@ -70,6 +70,9 @@ public class Program : IDesignerEntryPoint
         catch (Exception e)
         {
             Log.Error(e, "Application start failed");
+            // There is no log file yet when not even a window can be opened. A terminal and Linux's journal show this instead.
+            Console.Error.WriteLine($"Luminous & Classic Launcher could not start: {e}");
+            Environment.ExitCode = 1;
         }
         finally
         {
