@@ -198,6 +198,7 @@ public class SettingsManager : ISettingsManager, IDisposable
         // Wheel Wizard installed this Dolphin into its own data folder (or, on native Linux, as a user Flatpak).
         // While set, the Dolphin location and user folder are derived from the data folder on every start.
         DOLPHIN_MANAGED = RegisterWhWz("DolphinManaged", false);
+        DOLPHIN_FOLDER_ACCEPTED = RegisterWhWz("DolphinFolderAccepted", "");
         ONBOARDING_COMPLETED = RegisterWhWz("OnboardingCompleted", false);
         // The onboarding saves paths as it goes; while it is unfinished those are its own, not an earlier setup.
         ONBOARDING_STARTED = RegisterWhWz("OnboardingStarted", false);
@@ -304,6 +305,7 @@ public class SettingsManager : ISettingsManager, IDisposable
     public Setting<string> DOLPHIN_LOCATION { get; }
     public Setting<string> GAME_LOCATION { get; }
     public Setting<bool> DOLPHIN_MANAGED { get; }
+    public Setting<string> DOLPHIN_FOLDER_ACCEPTED { get; }
     public Setting<bool> ONBOARDING_COMPLETED { get; }
     public Setting<bool> ONBOARDING_STARTED { get; }
     public Setting<bool> FORCE_WIIMOTE { get; }

@@ -64,7 +64,7 @@ public class DolphinLaunchServiceTests
     {
         var fixture = new Fixture();
 
-        Assert.True((await fixture.Service.LaunchDolphin(versionPreflightResult: Fail("cancelled"))).IsFailure);
+        Assert.True((await fixture.Service.LaunchDolphin(preflightResult: Fail("cancelled"))).IsFailure);
 
         Assert.Empty(fixture.Processes.ReceivedCalls());
         Assert.Empty(fixture.LinuxProcesses.ReceivedCalls());
@@ -96,7 +96,7 @@ public class DolphinLaunchServiceTests
         var fixture = new Fixture();
         fixture.Processes.When(process => process.Start(Arg.Any<ProcessStartInfo>())).Do(_ => throw new IOException("missing executable"));
 
-        var result = await fixture.Service.LaunchDolphin(versionPreflightResult: Ok());
+        var result = await fixture.Service.LaunchDolphin(preflightResult: Ok());
 
         Assert.True(result.IsFailure);
         Assert.IsType<IOException>(result.Error.Exception);
@@ -116,7 +116,7 @@ public class DolphinLaunchServiceTests
         ProcessStartInfo? captured = null;
         fixture.Processes.When(process => process.Start(Arg.Any<ProcessStartInfo>())).Do(call => captured = call.Arg<ProcessStartInfo>());
 
-        Assert.True((await fixture.Service.LaunchDolphin(versionPreflightResult: Ok())).IsSuccess);
+        Assert.True((await fixture.Service.LaunchDolphin(preflightResult: Ok())).IsSuccess);
 
         Assert.NotNull(captured);
         Assert.Equal(expectedFallback, captured.ArgumentList[^1].Contains("--filesystem='/run/user/1000/doc/game/game.iso':ro"));
@@ -147,14 +147,96 @@ public class DolphinLaunchServiceTests
         fixture.Processes.DidNotReceive().Start(Arg.Any<ProcessStartInfo>());
     }
 
+    private const string Folder = @"C:\Dolphin User";
+    private static readonly DolphinFolder OtherFolder = new(@"C:\Launcher\Dolphin\User", IsNew: true);
+
+    private static Fixture CreateWithUnusableFolder(DolphinFolderAction answer)
+    {
+        var fixture = new Fixture(windows: true);
+        fixture.Folders.CanSave(Folder).Returns(false);
+        fixture.Folders.FindInsteadOf(Folder).Returns(OtherFolder);
+        fixture.Folders.UseAsync(OtherFolder, Folder).Returns(Ok());
+        fixture.Presentation.ChooseFolderActionAsync(Folder, OtherFolder).Returns(answer);
+        return fixture;
+    }
+
+    [Fact]
+    public async Task FolderDolphinCanSaveIn_StartsWithoutAQuestion()
+    {
+        var fixture = new Fixture(windows: true);
+
+        Assert.True((await fixture.Service.LaunchDolphin()).IsSuccess);
+
+        await fixture.Presentation.DidNotReceive().ChooseFolderActionAsync(Arg.Any<string>(), Arg.Any<DolphinFolder>());
+        fixture.Processes.Received(1).Start(Arg.Any<ProcessStartInfo>());
+    }
+
+    [Fact]
+    public async Task FolderDolphinCantSaveIn_StartsWithTheOtherOne()
+    {
+        var fixture = CreateWithUnusableFolder(DolphinFolderAction.UseOther);
+
+        Assert.True((await fixture.Service.LaunchDolphin()).IsSuccess);
+
+        Received.InOrder(() =>
+        {
+            fixture.Folders.UseAsync(OtherFolder, Folder);
+            fixture.Processes.Start(Arg.Any<ProcessStartInfo>());
+        });
+    }
+
+    [Fact]
+    public async Task FolderDolphinCantSaveIn_CancelledOrOtherFolderFails_DoesNotStart()
+    {
+        var cancelled = CreateWithUnusableFolder(DolphinFolderAction.Cancel);
+        var failed = CreateWithUnusableFolder(DolphinFolderAction.UseOther);
+        failed.Folders.UseAsync(OtherFolder, Folder).Returns(Fail("copy failed"));
+
+        Assert.True((await cancelled.Service.LaunchDolphin()).IsFailure);
+        Assert.Equal("copy failed", (await failed.Service.LaunchDolphin()).Error?.Message);
+
+        await cancelled.Folders.DidNotReceive().UseAsync(Arg.Any<DolphinFolder>(), Arg.Any<string?>());
+        cancelled.Processes.DidNotReceive().Start(Arg.Any<ProcessStartInfo>());
+        failed.Processes.DidNotReceive().Start(Arg.Any<ProcessStartInfo>());
+    }
+
+    [Theory]
+    [InlineData(true, 1)] // Dolphin saved there before: the launcher isn't allowed to, Dolphin may be
+    [InlineData(false, 2)]
+    public async Task PlayAnyway_IsRememberedOnlyWhereDolphinSavedBefore(bool hasData, int questions)
+    {
+        var fixture = CreateWithUnusableFolder(DolphinFolderAction.PlayAnyway);
+        fixture.Folders.HasData(Folder).Returns(hasData);
+
+        Assert.True((await fixture.Service.LaunchDolphin()).IsSuccess);
+        Assert.True((await fixture.Service.LaunchDolphin()).IsSuccess);
+
+        await fixture.Presentation.Received(questions).ChooseFolderActionAsync(Folder, OtherFolder);
+        fixture.Processes.Received(2).Start(Arg.Any<ProcessStartInfo>());
+        await fixture.Folders.DidNotReceive().UseAsync(Arg.Any<DolphinFolder>(), Arg.Any<string?>());
+    }
+
+    [Fact]
+    public async Task NoOtherFolder_StartsAsBefore()
+    {
+        var fixture = CreateWithUnusableFolder(DolphinFolderAction.Cancel);
+        fixture.Folders.FindInsteadOf(Folder).Returns((DolphinFolder?)null);
+
+        Assert.True((await fixture.Service.LaunchDolphin()).IsSuccess);
+
+        fixture.Processes.Received(1).Start(Arg.Any<ProcessStartInfo>());
+    }
+
     private sealed class Fixture
     {
         public IProcessLauncher Processes { get; } = Substitute.For<IProcessLauncher>();
         public IUnixProcessService LinuxProcesses { get; } = Substitute.For<IUnixProcessService>();
         public IDolphinVersionService Versions { get; } = Substitute.For<IDolphinVersionService>();
+        public IDolphinFolderService Folders { get; } = Substitute.For<IDolphinFolderService>();
         public ILinuxDolphinInstaller Installer { get; } = Substitute.For<ILinuxDolphinInstaller>();
         public IDolphinLaunchPresentation Presentation { get; } = Substitute.For<IDolphinLaunchPresentation>();
         public WhWzSetting<string> GamePath { get; } = new("GamePath", "/game.iso");
+        public WhWzSetting<string> AcceptedFolder { get; } = new("DolphinFolderAccepted", "");
         public DolphinLaunchService Service { get; }
 
         public Fixture(bool windows = false, string command = "dolphin-emu")
@@ -171,6 +253,9 @@ public class DolphinLaunchServiceTests
             var settings = Substitute.For<ISettingsManager>();
             settings.GAME_LOCATION.Returns(GamePath);
             settings.Get<string>(GamePath).Returns(_ => (string)GamePath.Get());
+            settings.DOLPHIN_FOLDER_ACCEPTED.Returns(AcceptedFolder);
+            settings.Get<string>(AcceptedFolder).Returns(_ => (string)AcceptedFolder.Get());
+            settings.Set(AcceptedFolder, Arg.Any<string>()).Returns(call => AcceptedFolder.Set(call.ArgAt<string>(1), skipSave: true));
             var paths = Substitute.For<IDolphinPaths>();
             var user = windows ? @"C:\Dolphin User" : "/dolphin-user";
             paths.UserFolderPath.Returns(user);
@@ -180,7 +265,20 @@ public class DolphinLaunchServiceTests
             distribution.RootFolderPath.Returns("/distribution");
             distribution.LaunchJsonFilePath.Returns("/distribution/RR.json");
             Versions.CheckConfiguredDolphin().Returns((DolphinVersionStatus.Supported, "2606a"));
-            Service = new(settings, paths, distribution, fs, environment, Processes, LinuxProcesses, Versions, Installer, Presentation);
+            Folders.CanSave(Arg.Any<string>()).Returns(true);
+            Service = new(
+                settings,
+                paths,
+                distribution,
+                fs,
+                environment,
+                Processes,
+                LinuxProcesses,
+                Versions,
+                Folders,
+                Installer,
+                Presentation
+            );
         }
     }
 }

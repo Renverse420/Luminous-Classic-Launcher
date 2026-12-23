@@ -55,9 +55,7 @@ public class ToolTipBubbleBehaviorTests
         window.MouseMove(new Point(1, 1));
         Dispatcher.UIThread.RunJobs();
         Assert.Contains("BubbleAnimateOut", tip.Classes);
-        await Task.Delay(80);
-        Dispatcher.UIThread.RunJobs();
-        Assert.False(ToolTip.GetIsOpen(target));
+        Assert.True(await UiTestWait.UntilAsync(() => !ToolTip.GetIsOpen(target)), "Tooltip should close after its animation");
     }
 
     [AvaloniaFact]

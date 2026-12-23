@@ -749,8 +749,7 @@ public class SharedControlTests
         await Task.Delay(100);
         dropdown.IsDropDownOpen = false;
         Assert.True(popup.IsOpen);
-        await Task.Delay(100);
-        Assert.False(popup.IsOpen);
+        Assert.True(await UiTestWait.UntilAsync(() => !popup.IsOpen), "Menu should close after its animation");
 
         dropdown.IsDropDownOpen = true;
         dropdown.IsDropDownOpen = false;

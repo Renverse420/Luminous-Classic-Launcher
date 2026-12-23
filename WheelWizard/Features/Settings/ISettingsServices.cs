@@ -27,6 +27,9 @@ public interface ISettingsProperties
     Setting<string> DOLPHIN_LOCATION { get; }
     Setting<string> GAME_LOCATION { get; }
     Setting<bool> DOLPHIN_MANAGED { get; }
+
+    /// <summary>A Dolphin folder the launcher can't save in, but where the player says Dolphin can.</summary>
+    Setting<string> DOLPHIN_FOLDER_ACCEPTED { get; }
     Setting<bool> ONBOARDING_COMPLETED { get; }
 
     Setting<bool> ONBOARDING_STARTED { get; }

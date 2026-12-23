@@ -8,6 +8,7 @@ using WheelWizard.DiscImages;
 using WheelWizard.Dolphin.Discovery;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.DolphinInstaller;
+using WheelWizard.Launching.Presentation;
 using WheelWizard.Models.Enums;
 using WheelWizard.Onboarding;
 using WheelWizard.Settings;
@@ -47,6 +48,8 @@ public partial class WhWzSettings : UserControl
 
     private IManagedDolphinService ManagedDolphin { get; }
 
+    private IDolphinFolderService DolphinFolders { get; }
+
     private IServiceProvider Services { get; }
 
     private IApplicationDataRelocation DataRelocation { get; }
@@ -62,12 +65,14 @@ public partial class WhWzSettings : UserControl
         IApplicationDataLocation applicationData,
         IDiscImageService discImages,
         IManagedDolphinService managedDolphin,
+        IDolphinFolderService dolphinFolders,
         IServiceProvider services
     )
     {
         this.fileSystem = fileSystem;
         DiscImages = discImages;
         ManagedDolphin = managedDolphin;
+        DolphinFolders = dolphinFolders;
         Services = services;
         FilePicker = filePicker;
         DolphinPaths = dolphinPaths;
@@ -282,43 +287,72 @@ public partial class WhWzSettings : UserControl
 
             if (result)
             {
-                await ApplyLocationSettingAsync(SettingsService.USER_FOLDER_PATH, folderPath);
+                if (!await TryUseUserFolderAsync(folderPath))
+                    await PickUserFolderAsync();
                 return;
             }
         }
-        else
+        else if (DolphinFolders.FindInsteadOf(null) is { } newFolder)
         {
-            await MessageTranslationHelper.AwaitMessageAsync(MessageTranslation.Warning_DolphinNotFound);
-        }
-
-        var currentFolder = (string)SettingsService.USER_FOLDER_PATH.Get();
-        var topLevel = TopLevel.GetTopLevel(this);
-        // If a current folder exists and is valid, suggest it as the starting location
-        if (!string.IsNullOrEmpty(currentFolder) && fileSystem.Directory.Exists(currentFolder))
-        {
-            var folder = await topLevel!.StorageProvider.TryGetFolderFromPathAsync(currentFolder);
-            var folders = await FilePicker.SelectFolderAsync("Select Dolphin User Path", folder);
-
-            if (folders != null && folders.Count >= 1)
+            // Asked for a folder that isn't there, people pick the one with Dolphin.exe.
+            var question = DolphinFolderQuestion.Create(DolphinFolders, null, newFolder, t("onboarding.data_change"));
+            if (await question.AwaitAnswer())
             {
-                var resolvedFolder = await ResolveSelectedFolderPathAsync(folders[0]);
-                if (!string.IsNullOrWhiteSpace(resolvedFolder))
-                    await ApplyLocationSettingAsync(SettingsService.USER_FOLDER_PATH, resolvedFolder);
+                await UseUserFolderAsync(newFolder, insteadOf: null);
+                return;
             }
-            return;
+            if (!question.NoButtonClicked)
+                return;
         }
-        else
-        {
-            // Let the user manually select a folder
-            var manualFolders = await FilePicker.SelectFolderAsync("Select Dolphin User Path");
 
-            if (manualFolders != null && manualFolders.Count >= 1)
-            {
-                var resolvedFolder = await ResolveSelectedFolderPathAsync(manualFolders[0]);
-                if (!string.IsNullOrWhiteSpace(resolvedFolder))
-                    await ApplyLocationSettingAsync(SettingsService.USER_FOLDER_PATH, resolvedFolder);
-            }
+        await PickUserFolderAsync();
+    }
+
+    private async Task PickUserFolderAsync()
+    {
+        while (true)
+        {
+            // If a current folder exists and is valid, suggest it as the starting location
+            var currentFolder = SettingsService.Get<string>(SettingsService.USER_FOLDER_PATH);
+            var start =
+                !string.IsNullOrEmpty(currentFolder) && fileSystem.Directory.Exists(currentFolder)
+                    ? await TopLevel.GetTopLevel(this)!.StorageProvider.TryGetFolderFromPathAsync(currentFolder)
+                    : null;
+            var folders = await FilePicker.SelectFolderAsync("Select Dolphin User Path", start);
+            if (folders is not { Count: >= 1 })
+                return;
+
+            var folder = await ResolveSelectedFolderPathAsync(folders[0]);
+            if (string.IsNullOrWhiteSpace(folder) || await TryUseUserFolderAsync(folder))
+                return;
         }
+    }
+
+    /// <summary>Sets the folder, or asks about a better one. False when the player wants to choose again.</summary>
+    private async Task<bool> TryUseUserFolderAsync(string folder)
+    {
+        var works = DolphinFolders.CanSave(folder) && !DolphinFolders.IsProgramFolder(folder);
+        if (works || DolphinFolders.FindInsteadOf(folder) is not { } other)
+        {
+            await ApplyLocationSettingAsync(SettingsService.USER_FOLDER_PATH, folder);
+            return true;
+        }
+
+        var question = DolphinFolderQuestion.Create(DolphinFolders, folder, other, t("onboarding.data_change"));
+        if (!await question.AwaitAnswer())
+            return !question.NoButtonClicked;
+        await UseUserFolderAsync(other, insteadOf: folder);
+        return true;
+    }
+
+    private async Task UseUserFolderAsync(DolphinFolder folder, string? insteadOf)
+    {
+        var result = await DolphinFolders.UseAsync(folder, insteadOf);
+        UpdateLocationRows();
+        if (result.IsFailure)
+            MessageTranslationHelper.ShowMessage(result.Error);
+        else
+            await MessageTranslationHelper.AwaitMessageAsync(MessageTranslation.Success_PathSettingsSaved);
     }
 
     private async Task<bool> ApplyLocationSettingAsync(Setting<string> setting, string path)
@@ -408,6 +442,9 @@ public partial class WhWzSettings : UserControl
             DolphinExecutableOpenButton.IsVisible && CanOpenContainingFolder(DolphinPaths.ExecutablePath);
         GameLocationOpenButton.IsEnabled = CanOpenContainingFolder(SettingsService.Get<string>(SettingsService.GAME_LOCATION));
         UpdateGameFileDetails();
+        DolphinUserFolderValueText.Text = DolphinPaths.ConfiguredUserFolderPath is { Length: > 0 } userFolder
+            ? userFolder
+            : t("helper_text.dolphin_user_folder");
         DolphinUserFolderOpenButton.IsEnabled = (
             !string.IsNullOrWhiteSpace(DolphinPaths.UserFolderPath) && fileSystem.Directory.Exists(DolphinPaths.UserFolderPath)
         );

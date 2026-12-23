@@ -14,8 +14,10 @@ namespace WheelWizard.Launching;
 public interface IDolphinLaunchService
 {
     void KillDolphin();
-    Task<OperationResult> PreflightDolphinVersionAsync();
-    Task<OperationResult> LaunchDolphin(string arguments = "", bool shellExecute = false, OperationResult? versionPreflightResult = null);
+
+    /// <summary>Whether this Dolphin should start: its version, and whether it can save in its folder. Asks the player when not.</summary>
+    Task<OperationResult> PreflightDolphinAsync();
+    Task<OperationResult> LaunchDolphin(string arguments = "", bool shellExecute = false, OperationResult? preflightResult = null);
 }
 
 public sealed class DolphinLaunchService(
@@ -27,6 +29,7 @@ public sealed class DolphinLaunchService(
     IProcessLauncher processes,
     IUnixProcessService linuxProcesses,
     IDolphinVersionService versions,
+    IDolphinFolderService folders,
     ILinuxDolphinInstaller installer,
     IDolphinLaunchPresentation presentation
 ) : IDolphinLaunchService
@@ -37,7 +40,32 @@ public sealed class DolphinLaunchService(
 
     public void KillDolphin() => processes.KillByName(fileSystem.Path.GetFileNameWithoutExtension(paths.ExecutablePath));
 
-    public async Task<OperationResult> PreflightDolphinVersionAsync()
+    public async Task<OperationResult> PreflightDolphinAsync()
+    {
+        var version = await PreflightVersionAsync();
+        return version.IsFailure ? version : await PreflightFolderAsync();
+    }
+
+    private async Task<OperationResult> PreflightFolderAsync()
+    {
+        var folder = paths.UserFolderPath;
+        if (await Task.Run(() => folders.CanSave(folder)))
+            return Ok();
+        if (settings.Get(settings.DOLPHIN_FOLDER_ACCEPTED) == folder || folders.FindInsteadOf(folder) is not { } other)
+            return Ok();
+
+        var choice = await presentation.ChooseFolderActionAsync(folder, other);
+        if (choice == DolphinFolderAction.UseOther)
+            return await folders.UseAsync(other, folder);
+        if (choice == DolphinFolderAction.Cancel)
+            return Fail("Dolphin launch was cancelled.");
+        // Dolphin did save here, so an antivirus may well let it where it doesn't let the launcher.
+        if (folders.HasData(folder))
+            settings.Set(settings.DOLPHIN_FOLDER_ACCEPTED, folder);
+        return Ok();
+    }
+
+    private async Task<OperationResult> PreflightVersionAsync()
     {
         var (status, version) = await Task.Run(versions.CheckConfiguredDolphin);
         if (status == DolphinVersionStatus.Supported)
@@ -153,12 +181,12 @@ public sealed class DolphinLaunchService(
     public async Task<OperationResult> LaunchDolphin(
         string arguments = "",
         bool shellExecute = false,
-        OperationResult? versionPreflightResult = null
+        OperationResult? preflightResult = null
     )
     {
-        versionPreflightResult ??= await PreflightDolphinVersionAsync();
-        if (versionPreflightResult.IsFailure)
-            return versionPreflightResult;
+        preflightResult ??= await PreflightDolphinAsync();
+        if (preflightResult.IsFailure)
+            return preflightResult;
 
         try
         {

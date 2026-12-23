@@ -10,6 +10,7 @@ public static class DolphinInstallerExtensions
         services.AddSingleton<IDolphinVersionService, DolphinVersionService>();
         services.AddSingleton<IDolphinReleaseClient, DolphinReleaseClient>();
         services.AddSingleton<IManagedDolphinService, ManagedDolphinService>();
+        services.AddSingleton<IDolphinFolderService, DolphinFolderService>();
         return services;
     }
 }
