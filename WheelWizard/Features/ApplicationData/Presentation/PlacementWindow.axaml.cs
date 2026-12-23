@@ -82,6 +82,8 @@ public partial class PlacementWindow : ModalContent
     {
         ErrorText.Text = message;
         ErrorText.IsVisible = message is not null;
+        // What would happen is of no use where it can't.
+        NoteText.IsVisible = message is null;
         ConvertButton.IsEnabled = message is null;
     }
 
