@@ -36,22 +36,27 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      # Both kinds on this one machine, as release.yml does it
+      # Both kinds on this one machine, as release.yml does it, but at the same time: each in its own copy of the source
       - name: Build this version and an older one
         run: |
-          for arch in x64 arm64; do
+          build() {
+            local arch=$1 file=$2 version options
             for version in new 1.0.0; do
               options=()
               [ "$version" = new ] || options=("-p:Version=$version")
-              dotnet publish WheelWizard/WheelWizard.csproj --runtime "linux-$arch" --configuration Release \
-                --output "publish/$arch-$version" --self-contained true /p:UseAppHost=true /p:PublishSingleFile=true \
-                /p:IncludeNativeLibrariesForSelfExtract=true /p:EnableCompressionInSingleFile=true "${options[@]}"
-              mkdir -p "programs/$version"
-              file=LuminousClassicLauncher_Linux
-              [ "$arch" = x64 ] || file=LuminousClassicLauncher_arm64_Linux
-              cp "publish/$arch-$version/WheelWizard" "programs/$version/$file"
+              dotnet publish "../$arch/WheelWizard/WheelWizard.csproj" --runtime "linux-$arch" --configuration Release \
+                --output "../$arch/publish/$version" --self-contained true /p:UseAppHost=true /p:PublishSingleFile=true \
+                /p:IncludeNativeLibrariesForSelfExtract=true /p:EnableCompressionInSingleFile=true "${options[@]}" || return 1
+              cp "../$arch/publish/$version/WheelWizard" "programs/$version/$file" || return 1
             done
-          done
+          }
+          mkdir -p programs/new programs/1.0.0
+          cp -r . ../x64
+          cp -r . ../arm64
+          build arm64 LuminousClassicLauncher_arm64_Linux >arm64.txt 2>&1 &
+          other=$!
+          build x64 LuminousClassicLauncher_Linux
+          wait "$other" || { cat arm64.txt; exit 1; }
           ls -l programs/*
 
       - name: Keep the programs
@@ -96,8 +101,13 @@ jobs:
             xdg-utils xdg-desktop-portal xdg-desktop-portal-gtk pcmanfm dosfstools polkitd pkexec
           xdg-mime default pcmanfm.desktop inode/directory
           # The launcher installs Flatpak through the system's "enter your password" window; here that says yes by itself.
-          echo 'polkit.addRule((action, who) => action.id == "org.freedesktop.policykit.exec" && who.user == "'"$(id -un)"'" ? polkit.Result.YES : polkit.Result.NOT_HANDLED);' |
-            sudo tee /etc/polkit-1/rules.d/49-tour.rules >/dev/null
+          sudo tee /etc/polkit-1/rules.d/49-tour.rules >/dev/null <<'RULES'
+          polkit.addRule(function(action, subject) {
+              if (action.id == "org.freedesktop.policykit.exec" && subject.user == "runner") return polkit.Result.YES;
+          });
+          RULES
+          sleep 2
+          pkexec true
           ln -s "$PWD/linux/tour-ui.py" "$RUNNER_TEMP/check-ui"
 
       - name: Take the tour
@@ -113,6 +123,92 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tour-${{ matrix.name }}
+          path: checks
+          if-no-files-found: ignore
+          overwrite: true
+
+  wayland:
+    name: Start on Wayland
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Get the programs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: programs
+          path: programs
+
+      - name: Set up a small desktop
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends sway grim jq dbus
+
+      - name: Start the program
+        run: linux/wayland.sh programs/new/LuminousClassicLauncher_Linux checks/wayland
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tour-wayland
+          path: checks
+          if-no-files-found: ignore
+          overwrite: true
+
+  distributions:
+    name: Start on ${{ matrix.system }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: fedora:latest
+            install: dnf -y -q install xorg-x11-server-Xvfb xdotool ImageMagick libX11 libICE libSM libXrandr libXi libXcursor fontconfig libicu openssl
+          - system: archlinux:latest
+            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb xdotool imagemagick libx11 libice libsm libxrandr libxi libxcursor fontconfig icu openssl
+          - system: debian:stable
+            install: apt-get update -q && apt-get install -y -q --no-install-recommends xvfb xdotool imagemagick libx11-6 libice6 libsm6 libxrandr2 libxi6 libxcursor1 libfontconfig1 openssl ca-certificates "$(apt-cache search --names-only '^libicu[0-9]+$' | cut -d' ' -f1 | tail -n 1)"
+          - system: opensuse/tumbleweed:latest
+            install: zypper --non-interactive --quiet install xorg-x11-server-Xvfb xdotool ImageMagick libX11-6 libICE6 libSM6 libXrandr2 libXi6 libXcursor1 fontconfig libicu-devel openssl gawk tar gzip
+          - system: ubuntu:22.04
+            install: apt-get update -q && apt-get install -y -q --no-install-recommends xvfb xdotool imagemagick libx11-6 libice6 libsm6 libxrandr2 libxi6 libxcursor1 libfontconfig1 openssl ca-certificates libicu70
+    runs-on: ubuntu-latest
+    container: ${{ matrix.system }}
+    timeout-minutes: 10
+    steps:
+      - name: Install what a desktop has
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: ${{ matrix.install }}
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Get the programs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: programs
+          path: programs
+
+      - name: Start the program
+        shell: bash
+        run: |
+          bash linux/starts.sh programs/new/LuminousClassicLauncher_Linux checks
+          echo "NAME=$(echo "${{ matrix.system }}" | tr '/:' '--')" >>"$GITHUB_ENV"
+
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tour-${{ env.NAME || strategy.job-index }}
           path: checks
           if-no-files-found: ignore
           overwrite: true

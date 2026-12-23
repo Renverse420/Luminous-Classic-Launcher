@@ -46,7 +46,16 @@ quit_app() {
 
 # The launcher installs Flatpak when there is none, then Dolphin for this user: some 700 MB.
 install_dolphin() {
-    go 600 "Download and manage Dolphin for me" "Select your game"
+    local end=$((SECONDS + 600))
+    look click "$(launcher_id)" "Download and manage Dolphin for me" mouse
+    until look has "$(launcher_id)" "Select your game" >/dev/null 2>&1; do
+        if [ "$SECONDS" -ge "$end" ] || look has "$(launcher_id)" Retry >/dev/null 2>&1; then
+            wrong "Dolphin was not installed: $(look tree "$(launcher_id)" | grep "could not")"
+            exit 1 # nothing after it could work
+        fi
+        sleep 2
+    done
+    echo "ok      Dolphin is installed ($SECONDS s)"
     flatpak --version
     flatpak list --app --columns=application,version,origin,installation
     echo "Still running after the setup: $(pgrep -af dolphin-emu || echo nothing)"
