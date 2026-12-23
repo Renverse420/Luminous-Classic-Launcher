@@ -184,7 +184,7 @@
                                               Click="RemoveManagedDolphin_OnClick" />
                 </StackPanel>
 
-                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" Margin="0,3,0,0">
+                <Border x:Name="AppDataLocationRow" Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" Margin="0,3,0,0">
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto" MinHeight="40">
                         <StackPanel Grid.Column="0"
                                     Margin="0,0,16,0"
@@ -243,6 +243,10 @@
                         <components1:ActionButton Grid.Column="1" x:Name="MakePortableButton" Tone="Secondary" Size="Compact"
                                                   Text="{loc:T portable.action}" IconData="{StaticResource Folder}"
                                                   VerticalAlignment="Center" Click="MakePortable_OnClick" />
+                        <components1:ActionButton Grid.Column="1" x:Name="PortableOpenButton" Tone="Secondary" Size="Compact"
+                                                  Text="" IconData="{StaticResource Folder}"
+                                                  ToolTip.Tip="{loc:T action.open}" ToolTip.Placement="Top" ToolTip.ShowDelay="50"
+                                                  VerticalAlignment="Center" Click="PortableOpen_OnClick" />
                     </Grid>
                 </Border>
             </StackPanel>
