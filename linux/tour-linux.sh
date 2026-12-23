@@ -275,6 +275,8 @@ update_as_installed() {
     local version file old_id end
     [ -n "$older" ] || return 0
     version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$here/../WheelWizard/WheelWizard.csproj")
+    # A release's own files (linux/release.txt) can be newer than this branch
+    [ ! -s "$here/../linux/release.txt" ] || version=$(sed 's/^v\([^ ]*\) .*/\1/' "$here/../linux/release.txt")
     put_app "$older"
     file=$(basename "$image")
     cp "$image" "$server/$file"
