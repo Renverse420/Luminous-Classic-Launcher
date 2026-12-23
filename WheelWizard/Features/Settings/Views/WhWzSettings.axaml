@@ -233,6 +233,18 @@
                                                 Click="AppDataLocationReset_OnClick" />
                     </Grid>
                 </Border>
+
+                <Border x:Name="PortableRow" Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" Margin="0,3,0,0">
+                    <Grid ColumnDefinitions="*,Auto" MinHeight="40">
+                        <StackPanel Margin="0,0,16,0" Spacing="3" VerticalAlignment="Center">
+                            <components1:FormFieldLabel Text="{loc:T portable.option}" />
+                            <SelectableTextBlock x:Name="PortableStatusText" Classes="TinyText" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <components1:ActionButton Grid.Column="1" x:Name="MakePortableButton" Tone="Secondary" Size="Compact"
+                                                  Text="{loc:T portable.action}" IconData="{StaticResource Folder}"
+                                                  VerticalAlignment="Center" Click="MakePortable_OnClick" />
+                    </Grid>
+                </Border>
             </StackPanel>
     
             <Border Classes="SettingsBottomSpacer" />
