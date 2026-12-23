@@ -52,7 +52,7 @@ public class WindowCompositionTests
                 )!;
             var partsType = Nullable.GetUnderlyingType(update.GetParameters()[0].ParameterType)!;
             var parts = Enum.Parse(partsType, decorationParts);
-            update.Invoke(host, [parts, WindowState.Normal, theme]);
+            update.Invoke(host, [parts, WindowState.Normal, false, theme]);
             popup.UpdateLayout();
             Dispatcher.UIThread.RunJobs();
             var buttons = ((Visual)host)
