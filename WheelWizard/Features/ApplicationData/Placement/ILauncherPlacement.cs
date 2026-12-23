@@ -37,6 +37,9 @@ public interface ILauncherPlacement
 
     bool CanMakeDesktopShortcut { get; }
 
+    /// <summary>The launcher was installed and has shortcuts, which go when it becomes portable.</summary>
+    bool HasShortcuts { get; }
+
     string SuggestFolder(LauncherPlacementMode mode);
 
     /// <summary>The folder to use when <paramref name="picked"/> was picked: a new one inside it, unless it is empty or the launcher's own.</summary>

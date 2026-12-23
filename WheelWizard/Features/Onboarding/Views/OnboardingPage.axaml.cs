@@ -305,7 +305,6 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
     {
         _placementFolder = folder;
         PlacementFolderText.Text = FolderDisplay.Breakable(folder);
-        AutomationProperties.SetName(PlacementFolderText, folder);
         ShowFreeSpace(PlacementFreeSpaceText, folder);
         PlacementHintText.IsVisible = _placement.CopiesProgramTo(folder);
         ShowPlacementError(_placement.Check(folder) is { IsFailure: true } check ? check.Error.Message : null, canPlace: false);

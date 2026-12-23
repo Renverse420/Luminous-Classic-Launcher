@@ -272,7 +272,7 @@ en:
     note_in_place: "Everything is in this folder already, so nothing is moved."
     note_shortcuts: "The launcher's shortcuts are removed, because they would stop working when the folder is moved."
     note_start: "From then on, start the launcher from this folder."
-    note_own_files: "The game file, and Dolphin if you use your own, stay where they are."
+    note_own_files: "The game file stays where it is, and so does a Dolphin of your own."
     moving: "Making the launcher portable…"
     failed: "The launcher could not be made portable"
     close_game: "Close the game and Dolphin first, then try again."

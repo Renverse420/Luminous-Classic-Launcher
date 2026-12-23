@@ -256,7 +256,7 @@ public class LauncherPlacementTests
         Assert.True(fixture.Files.File.Exists(Downloaded));
         Assert.Equal("settings", fixture.Files.File.ReadAllText(folder + @"\Data\config.json"));
         Assert.False(fixture.Files.Directory.Exists(AppData));
-        fixture.Shortcuts.DidNotReceive().Remove();
+        fixture.Shortcuts.Received(1).Remove();
         // Nothing had to be copied: it is the same drive.
         transfer.DidNotReceiveWithAnyArgs().MoveContents(null!, null!);
     }
@@ -348,6 +348,25 @@ public class LauncherPlacementTests
         Assert.Contains("\nExec=\"/home/player/My \\\\$ 100%%/LuminousClassicLauncher\"\n", entry);
         Assert.StartsWith("[Desktop Entry]\n", entry);
         Assert.DoesNotContain('\r', entry);
+    }
+
+    [Fact]
+    public void WindowsShortcuts_AreFoundAndRemoved()
+    {
+        var fixture = new Fixture();
+        fixture.Environment.GetFolderPath(System.Environment.SpecialFolder.Programs).Returns(@"C:\Start menu");
+        fixture.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory).Returns(@"C:\Desktop");
+        fixture.Files.Directory.CreateDirectory(@"C:\Desktop");
+        var shortcuts = new WindowsLauncherShortcuts(fixture.Files, fixture.Environment);
+        Assert.False(shortcuts.Exist);
+        Assert.True(shortcuts.Remove().IsSuccess);
+
+        fixture.Files.File.WriteAllText(@"C:\Desktop\Luminous & Classic Launcher.lnk", "");
+        fixture.Files.File.WriteAllText(@"C:\Desktop\Mario Kart.lnk", "");
+        Assert.True(shortcuts.Exist);
+        Assert.True(shortcuts.Remove().IsSuccess);
+        Assert.False(shortcuts.Exist);
+        Assert.True(fixture.Files.File.Exists(@"C:\Desktop\Mario Kart.lnk"));
     }
 
     [WindowsFact]

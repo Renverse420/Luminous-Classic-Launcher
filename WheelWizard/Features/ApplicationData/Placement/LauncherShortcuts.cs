@@ -10,6 +10,9 @@ public interface ILauncherShortcuts
 {
     OperationResult Create(string programPath, bool onDesktop);
 
+    /// <summary>There is one that <see cref="Create"/> made.</summary>
+    bool Exist { get; }
+
     /// <summary>Deletes the ones that <see cref="Create"/> made.</summary>
     OperationResult Remove();
 }
@@ -37,15 +40,16 @@ public sealed class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnv
     public OperationResult Remove() =>
         TryCatch(() =>
         {
-            foreach (
-                var place in (Environment.SpecialFolder[])[Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory]
-            )
-            {
-                var shortcut = fileSystem.Path.Combine(environment.GetFolderPath(place), FileName);
-                if (fileSystem.File.Exists(shortcut))
-                    fileSystem.File.Delete(shortcut);
-            }
+            foreach (var shortcut in Made)
+                fileSystem.File.Delete(shortcut);
         });
+
+    public bool Exist => Made.Any();
+
+    private IEnumerable<string> Made =>
+        ((Environment.SpecialFolder[])[Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory])
+            .Select(place => fileSystem.Path.Combine(environment.GetFolderPath(place), FileName))
+            .Where(fileSystem.File.Exists);
 }
 
 /// <summary>An entry in the desktop's app menu, as the freedesktop.org specifications describe it.</summary>
@@ -77,6 +81,8 @@ public class LinuxLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment 
                 if (fileSystem.File.Exists(file))
                     fileSystem.File.Delete(file);
         });
+
+    public bool Exist => fileSystem.File.Exists(EntryPath);
 
     protected virtual Stream OpenIcon() => AssetLoader.Open(new Uri("avares://WheelWizard/Resources/Images/AppIcon.png"));
 

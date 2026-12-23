@@ -42,6 +42,8 @@ public sealed class LauncherPlacement(
 
     public bool CanMakeDesktopShortcut => environment.IsWindows;
 
+    public bool HasShortcuts => shortcuts.Exist;
+
     // On a Mac the app is installed by dragging it to Applications, and a Flatpak has its place already. A program that a
     // Store app started has a registry and an AppData of its own: what it installs is not there for the next start.
     private bool CanBePlaced =>
@@ -240,7 +242,8 @@ public sealed class LauncherPlacement(
             {
                 fileSystem.File.Move(unfinishedMarker, marker, overwrite: true);
                 ForgetDataFolder(data);
-                if (replaced is not null && shortcuts.Remove() is { IsFailure: true } kept)
+                // They would open a launcher without its data.
+                if (shortcuts.Remove() is { IsFailure: true } kept)
                     logger.LogWarning("The shortcuts of the installed launcher stay: {Message}", kept.Error.Message);
                 return new PlacedLauncher(program, null)
                 {
