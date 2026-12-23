@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Everything a player does with the launcher on a Mac, with screenshots: opening the downloaded disk image, macOS's question
-# about it, the first start with Dolphin's download, installing a (stand-in) pack, Play, copying to an SD card, every page.
+# about it, the first start with Dolphin's download, installing a (stand-in) pack, Play, copying to an SD card, every page;
+# and whether any program crashed on the way.
 # A one-time look for a test run, not a check for every commit: it needs the internet and presses buttons by their texts.
 # A step that fails doesn't end it, so that one run shows as much as possible.
 #
@@ -60,7 +61,7 @@ is() { # is <what> <command...>
 section() { echo "== $* ($SECONDS s)"; }
 
 # What differs between a Mac and the rehearsal on Windows: look (tour-ui.swift, ui.ps1), get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
-# stop_dolphin, app_menu, update_as_installed.
+# stop_dolphin, play_with_log, app_menu, update_as_installed, crashes.
 . "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
 
 section "Getting the app"
@@ -98,6 +99,7 @@ first_half() {
     sleep 6
     picture play-later
     stop_dolphin
+    play_with_log
 
     section "Pages"
     page=0
@@ -106,6 +108,12 @@ first_half() {
         look click "$(launcher_id)" "#$page" mouse
         sleep 4
         picture "page-$tab"
+        [ "$tab" = rooms ] || continue
+        for list in "All Retro WFC" "Direct Connection"; do
+            look click "$(launcher_id)" "$list" mouse
+            sleep 3
+            picture "page-rooms-${list%% *}"
+        done
     done
     app_menu
     quit_app
@@ -148,5 +156,6 @@ check_log
 
 section "An older version, installed as a player installs it, updates itself"
 update_as_installed
+crashes
 section "Done: $bad failed"
 [ "$bad" = 0 ]
