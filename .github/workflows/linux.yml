@@ -36,21 +36,34 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # With two versions in linux/release.txt ("v1.0.8 v1.0.7") a release's own files are tried, and the older ones update to them.
+      - name: Get a release's programs
+        if: hashFiles('linux/release.txt') != ''
+        run: |
+          mkdir -p programs/new programs/older
+          read -r new older <linux/release.txt
+          for file in LuminousClassicLauncher_Linux LuminousClassicLauncher_arm64_Linux; do
+            curl -fsSL --retry 3 -o "programs/new/$file" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$new/$file"
+            curl -fsSL --retry 3 -o "programs/older/$file" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$older/$file"
+          done
+          sha256sum programs/*/*
+
       # Both kinds on this one machine, as release.yml does it, but at the same time: each in its own copy of the source
       - name: Build this version and an older one
+        if: hashFiles('linux/release.txt') == ''
         run: |
           build() {
             local arch=$1 file=$2 version options
-            for version in new 1.0.0; do
+            for version in new older; do
               options=()
-              [ "$version" = new ] || options=("-p:Version=$version")
+              [ "$version" = new ] || options=("-p:Version=1.0.0")
               dotnet publish "../$arch/WheelWizard/WheelWizard.csproj" --runtime "linux-$arch" --configuration Release \
                 --output "../$arch/publish/$version" --self-contained true /p:UseAppHost=true /p:PublishSingleFile=true \
                 /p:IncludeNativeLibrariesForSelfExtract=true /p:EnableCompressionInSingleFile=true "${options[@]}" || return 1
               cp "../$arch/publish/$version/WheelWizard" "programs/$version/$file" || return 1
             done
           }
-          mkdir -p programs/new programs/1.0.0
+          mkdir -p programs/new programs/older
           cp -r . ../x64
           cp -r . ../arm64
           build arm64 LuminousClassicLauncher_arm64_Linux >arm64.txt 2>&1 &
@@ -118,7 +131,7 @@ jobs:
           DESKTOP_LOG: checks/desktop.txt
         run: >
           linux/desktop.sh bash macos/tour/tour.sh macos
-          "programs/new/${{ matrix.file }}" checks/tour "programs/1.0.0/${{ matrix.file }}"
+          "programs/new/${{ matrix.file }}" checks/tour "programs/older/${{ matrix.file }}"
 
       - name: Keep the pictures
         if: always()
