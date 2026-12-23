@@ -1,8 +1,12 @@
-"""Stand-ins for the tour: a tiny pack as GitHub would list it, and a file that passes for a Mario Kart Wii disc.
+"""Stand-ins for the tour: a tiny pack as GitHub would list it, and a disc of our own that passes for Mario Kart Wii (tourgame.py).
 
 tour-files.py <folder the server serves> <the server's address> <disc file to make>
 """
-import hashlib, io, json, sys, zipfile
+import hashlib, io, json, os, sys, zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # not there by itself with -I
+sys.dont_write_bytecode = True
+import tourgame
 
 folder, address, disc = sys.argv[1:]
 xml = """<wiidisc version="1">
@@ -14,11 +18,15 @@ xml = """<wiidisc version="1">
       </option>
     </section>
   </options>
-  <patch id="tour"><savegame external="/riivolution/save/RetroWFC_NoVR/{$__gameid}{$__region}"/></patch>
+  <patch id="tour">
+    <memory valuefile="/LumReduxBETA/Binaries/Picture.bin" offset="PICTURE"/>
+    <savegame external="/riivolution/save/RetroWFC_NoVR/{$__gameid}{$__region}"/>
+  </patch>
 </wiidisc>
-"""
+""".replace("PICTURE", hex(tourgame.PICTURE))
 files = {
     "LumReduxBETA/Binaries/Version.txt": "1\nBeta 1\n",
+    "LumReduxBETA/Binaries/Picture.bin": tourgame.picture(tourgame.GREEN, "LUMINOUS", "BETA 1"),
     "LumReduxBETA/Tracks/0.szs": "track " * 5000,
     "Riivolution/LuminousReduxBETA.xml": xml,
     "apps/LuminousLauncher/boot.dol": "launcher",
@@ -37,7 +45,5 @@ asset = {"name": name, "browser_download_url": f"{address}/{name}", "size": len(
 with open(f"{folder}/packs", "w") as out:
     json.dump([{"tag_name": "luminous-beta-1", "draft": False, "prerelease": True, "assets": [asset]}], out)
 
-header = bytearray(1 << 20)
-header[0:6], header[0x18:0x1C], header[0x20:0x2E] = b"RMCP01", b"\x5D\x1C\x9E\xA3", b"MARIO KART WII"
 with open(disc, "wb") as out:
-    out.write(header)
+    out.write(tourgame.disc())

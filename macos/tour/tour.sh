@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Everything a player does with the launcher on a Mac, with screenshots: opening the downloaded disk image, macOS's question
-# about it, the first start with Dolphin's download, installing a (stand-in) pack, Play, copying to an SD card, every page;
+# about it, the first start with Dolphin's download, installing a (stand-in) pack, Play (a program of our own that shows
+# whether the pack is there: tourgame.py), copying to an SD card, every page;
 # and whether any program crashed on the way.
 # A one-time look for a test run, not a check for every commit: it needs the internet and presses buttons by their texts.
 # A step that fails doesn't end it, so that one run shows as much as possible.

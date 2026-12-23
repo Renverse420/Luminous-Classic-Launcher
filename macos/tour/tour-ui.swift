@@ -7,6 +7,8 @@
 //   tour-ui type     <program> <n> <text>            the same with the keyboard
 //   tour-ui key      <key code>                      36 = Return
 //   tour-ui programs                                 every program that shows a window
+//   tour-ui titles   <program>                       its windows' titles
+//   tour-ui green    <picture>                       how many percent of it are the green of the tour's pack in Dolphin
 import AppKit
 
 func attribute(_ name: String, of element: AXUIElement) -> CFTypeRef? {
@@ -95,10 +97,26 @@ if arguments.first == "key", let code = arguments.dropFirst().first.flatMap({ CG
     print("Pressed key \(code)")
     exit(0)
 }
+if arguments.first == "green" {
+    guard let data = FileManager.default.contents(atPath: arguments[1]), let picture = NSBitmapImageRep(data: data) else { fail("No picture") }
+    var (green, all) = (0, 0)
+    for y in stride(from: 0, to: picture.pixelsHigh, by: 4) {
+        for x in stride(from: 0, to: picture.pixelsWide, by: 4) {
+            all += 1
+            if let color = picture.colorAt(x: x, y: y), color.greenComponent > 0.7, color.redComponent < 0.5, color.blueComponent < 0.4 { green += 1 }
+        }
+    }
+    print(green * 100 / all)
+    exit(0)
+}
 if arguments.count < 2 { fail("tour-ui tree|has|click|fill|type <program> ...") }
 let program = arguments[1]
 guard let id = pid_t(program) ?? running.first(where: { $0.localizedName == program })?.processIdentifier else {
     fail("Not running: \(program)")
+}
+if arguments[0] == "titles" {
+    print(windows(of: id).compactMap { attribute(kAXTitleAttribute, of: $0) as? String }.joined(separator: "\n"))
+    exit(0)
 }
 let things = windows(of: id).flatMap { contents(of: $0) }
 

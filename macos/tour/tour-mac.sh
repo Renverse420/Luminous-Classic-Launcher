@@ -169,46 +169,71 @@ watch_dolphin() {
     watcher=$!
 }
 
-stop_dolphin() {
+# What macOS and Dolphin itself ask at a start; Dolphin's own question: may it report to its developers?
+answer_dolphin() {
     answer_macos
     look tree Dolphin | grep -E "StaticText|Button" | head -n 12
-    look click Dolphin No press # may it report to its developers?
-    sleep 6
+    look click Dolphin No press
+}
+
+# The last picture has to show the pack's own green (see tourgame.py) in Dolphin's window.
+the_pack_runs() {
+    local green
+    green=$(look green "$results/$(printf %02d "$shot")-"*.png)
+    echo "Dolphin's window: $(look titles Dolphin 2>&1)"
+    is "the pack runs in Dolphin (${green:-0} % of the picture are its green)" [ "${green:-0}" -ge 10 ]
+}
+
+end_dolphin() { pkill -9 -f "Dolphin.app/Contents/MacOS/Dolphin" || echo "Dolphin had already ended"; }
+
+stop_dolphin() {
+    answer_dolphin
+    sleep 8
     picture play-goes-on
-    look tree Dolphin | grep -E "StaticText|Button" | head -n 12
+    the_pack_runs
     pkill -P "$watcher" || true
     kill "$watcher" || true
-    pkill -9 -f "Dolphin.app/Contents/MacOS/Dolphin" || echo "Dolphin had already ended"
+    end_dolphin
     cat "$results/dolphin.txt"
     echo "Dolphin's renderer: $(grep -i backend "$data/Dolphin/User/Config/Dolphin.ini" || echo "none named, so its own choice")"
     is "Dolphin was started with the pack" grep -q -- " -e " "$results/dolphin.txt"
     find "$data/Dolphin/User" -maxdepth 2 | head -n 40
 }
 
-# Dolphin says nothing about why a start ended (the tour's disc has only a header, so it has to end). It can write a log;
-# only from the second start on, because the first one has to be like a player's. A third one, without the launcher,
-# shows the number it ends with: 0 = by itself, 137 = still running after 15 s (stopped here), others = a crash.
+# Dolphin can write a log, but only from the second start on: the first one has to be like a player's. When the pack does
+# not run there either, Dolphin is started without the launcher, to see what it ends with: 137 = still running when it was
+# stopped here, 0 = by itself, others = a crash; and once more without graphics.
 play_with_log() {
-    local user=$data/Dolphin/User dolphin=$data/Dolphin/App/Dolphin.app id
+    local user=$data/Dolphin/User dolphin=$data/Dolphin/App/Dolphin.app graphics id
     [ -d "$user/Config" ] || return 0
     is "Dolphin's signature is whole" codesign --verify --deep --strict "$dolphin"
     spctl --assess --type execute -vv "$dolphin"
     codesign -d --entitlements - "$dolphin" 2>&1 | grep -E "Key|Bool" | paste -sd " " -
     printf '%s = True\n' "[Logs]" BOOT COMMON CORE DIO MASTER Video "Host GPU" | sed '1s/ = True//' >"$user/Config/Logger.ini"
     printf '%s\n' "[Options]" "WriteToFile = True" "Verbosity = 4" >>"$user/Config/Logger.ini"
+    open "$app" &
+    sleep 2
     look click "$(launcher_id)" Play mouse
-    sleep 10
-    answer_macos
+    sleep 8
+    answer_dolphin
+    sleep 6
     picture play-again
-    pkill -9 -f "Dolphin.app/Contents/MacOS/Dolphin" || echo "Dolphin had already ended"
-    cp "$user/Logs/dolphin.log" "$results/dolphin-2.log" && head -n 60 "$user/Logs/dolphin.log" | cut -c1-220
-    "$dolphin/Contents/MacOS/Dolphin" -b -e "$data/Luminous.json" -u "$user" &
-    id=$!
-    (sleep 15; kill -9 "$id") 2>/dev/null &
-    wait "$id"
-    echo "Dolphin ended with $? on its own"
-    cp "$user/Logs/dolphin.log" "$results/dolphin-3.log"
-    perl -e 'alarm 60; exec @ARGV' log show --last 3m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceMicrophone"' | tail -n 12 | cut -c1-400
+    the_pack_runs && graphics=fine
+    end_dolphin
+    cp "$user/Logs/dolphin.log" "$results/dolphin.log" && head -n 60 "$user/Logs/dolphin.log" | cut -c1-220
+    [ -z "${graphics:-}" ] || return 0
+    for graphics in "" Null; do
+        "$dolphin/Contents/MacOS/Dolphin" -b -e "$data/Luminous.json" -u "$user" ${graphics:+"--config=Dolphin.Core.GFXBackend=$graphics"} &
+        id=$!
+        sleep 8
+        answer_dolphin
+        sleep 6
+        picture "by-hand-$graphics"
+        kill -9 "$id"
+        wait "$id"
+        echo "Started by hand (graphics: ${graphics:-its own choice}), Dolphin ended with $?"
+        cp "$user/Logs/dolphin.log" "$results/dolphin-by-hand-$graphics.log"
+    done
 }
 
 # macOS's own reports about programs that crashed since the tour began; a program that is told to stop leaves none.
