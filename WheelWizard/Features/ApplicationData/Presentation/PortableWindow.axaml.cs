@@ -1,5 +1,4 @@
 using System.IO.Abstractions;
-using Avalonia.Automation;
 using Avalonia.Interactivity;
 using WheelWizard.ApplicationData.Placement;
 using WheelWizard.Shared.Desktop.Storage;
@@ -38,7 +37,6 @@ public partial class PortableWindow : ModalContent
     {
         _folder = folder;
         FolderText.Text = FolderDisplay.Breakable(folder);
-        AutomationProperties.SetName(FolderText, folder);
         FreeSpaceText.Text = FolderDisplay.FreeSpace(_fileSystem, folder);
         FreeSpaceText.IsVisible = FreeSpaceText.Text is not null;
         NoteText.Text = string.Join(" ", Notes(folder));
@@ -48,9 +46,9 @@ public partial class PortableWindow : ModalContent
     private IEnumerable<string> Notes(string folder)
     {
         yield return _placement.MovesDataTo(folder) ? t("portable.note_moves") : t("portable.note_in_place");
-        if (_placement.IsPlaced)
+        if (_placement.HasShortcuts)
             yield return t("portable.note_shortcuts");
-        else if (_placement.CopiesProgramTo(folder))
+        if (!_placement.IsPlaced && _placement.CopiesProgramTo(folder))
             yield return t("portable.note_start");
         yield return t("portable.note_own_files");
     }

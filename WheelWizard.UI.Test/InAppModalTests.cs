@@ -77,6 +77,7 @@ public class InAppModalTests
         placement.SuggestFolder(LauncherPlacementMode.Portable).Returns(@"C:\Programs\launcher");
         placement.Check(Arg.Any<string>()).Returns(OperationResult.Ok());
         placement.IsPlaced.Returns(true);
+        placement.HasShortcuts.Returns(true);
         using var owner = new ModalTestWindow();
         owner.Show();
         var window = new PortableWindow(placement, Substitute.For<IFilePickerService>(), new MockFileSystem());
