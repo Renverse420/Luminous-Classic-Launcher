@@ -111,8 +111,11 @@ first_half() {
     look click "$(launcher_id)" Play mouse
     sleep 6
     picture play
+    # The Intel version's Dolphin is translated first on Apple silicon: that took over 20 seconds.
+    waited=$SECONDS
+    until [ -f "${dolphin_config:-$data/Dolphin/User/Config}/Dolphin.ini" ] || [ $((SECONDS - waited)) -ge "${dolphin_start:-10}" ]; do sleep 1; done
     is "Dolphin set up its folder" test -f "${dolphin_config:-$data/Dolphin/User/Config}/Dolphin.ini"
-    sleep 6
+    sleep "$((6 + (SECONDS - waited) / 2))"
     picture play-later
     stop_dolphin
     play_with_log
