@@ -18,6 +18,7 @@ using WheelWizard.Views.Shell.Navigation;
 using WheelWizard.Views.Shell.Presentation;
 using WheelWizard.Views.Shell.Startup;
 using WheelWizard.Views.Shell.ViewModels;
+using WheelWizard.Views.Themes;
 
 namespace WheelWizard.Views.Shell;
 
@@ -44,6 +45,7 @@ public static class PresentationExtensions
         services.AddSingleton<Func<Layout>>(provider => () => provider.GetRequiredService<Layout>());
         services.AddSingleton<IMainWindowService, MainWindowService>();
         services.AddSingleton<WindowAppearance>();
+        services.AddSingleton<PackAppearance>();
         services.AddSingleton<IDesktopStartup, DesktopStartup>();
         services.AddSingleton<IManagedDolphinUpdatePrompt, ManagedDolphinUpdatePrompt>();
         services.AddTransient<AvaloniaLoggerAdapter>();

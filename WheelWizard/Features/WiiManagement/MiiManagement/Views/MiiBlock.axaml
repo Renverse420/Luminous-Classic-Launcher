@@ -5,115 +5,77 @@
         xmlns:miiImages="clr-namespace:WheelWizard.MiiImages.Views">
     <Design.PreviewWith>
         <StackPanel Spacing="13" Background="{StaticResource Neutral950}">
-            <miis:MiiBlock Width="90" Height="90" IsGlobal="True"/>
-            <miis:MiiBlock Width="90" Height="90" IsChecked="True" />
-            <miis:MiiBlock Width="90" Height="90" />
-            <miis:MiiBlock Width="90" Height="90" IsFavorite="True" />
+            <miis:MiiBlock Width="108" Height="134" IsGlobal="True"/>
+            <miis:MiiBlock Width="108" Height="134" IsChecked="True" />
+            <miis:MiiBlock Width="108" Height="134" />
+            <miis:MiiBlock Width="108" Height="134" IsFavorite="True" />
         </StackPanel>
     </Design.PreviewWith>
 
+    <!-- A Mii's photo with the name under it; without a Mii the tile to make a new one -->
     <Style Selector="miis|MiiBlock">
-        <!-- Set Defaults -->
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Background" Value="{DynamicResource CardSurface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
+        <Setter Property="Foreground" Value="{DynamicResource Neutral300}" />
         <Setter Property="Template">
             <ControlTemplate>
-                <Grid x:Name="PART_ParentGrid" ClipToBounds="False">
-                    <Border CornerRadius="{StaticResource GlobalCornerRadius}" BorderThickness="1"
-                            x:Name="PART_MainBorder" ClipToBounds="True"
-                            Background="{StaticResource Neutral900}" BorderBrush="{StaticResource Neutral600}">
-                        <Grid>
-                            <Border CornerRadius="99999" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Opacity="0.7" IsVisible="False" x:Name="PART_BackgroundBlur"
-                                    Height="70" Width="50" Effect="blur(130)">
-                                <Border.Styles>
-                                    <Style Selector="Border">
-                                        <Style.Animations>
-                                            <Animation Duration="0:0:8" IterationCount="INFINITE">
-                                                <KeyFrame Cue="0%">
-                                                    <Setter Property="RotateTransform.Angle" Value="0" />
-                                                </KeyFrame>
-                                                <KeyFrame Cue="100%">
-                                                    <Setter Property="RotateTransform.Angle" Value="360" />
-                                                </KeyFrame>
-                                            </Animation>
-                                        </Style.Animations>
-                                    </Style>
-                                </Border.Styles>
-                            </Border>
+                <Border x:Name="PART_MainBorder" CornerRadius="{StaticResource CardCornerRadius}" BorderThickness="1" ClipToBounds="True"
+                        Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                    <Border.Transitions>
+                        <Transitions>
+                            <BrushTransition Property="BorderBrush" Duration="{DynamicResource ControlAnimationDuration}" />
+                        </Transitions>
+                    </Border.Transitions>
+                    <Grid RowDefinitions="*,Auto">
+                        <PathIcon Data="{StaticResource PlusMark}" x:Name="PART_AddIcon" Width="26" Height="26"
+                                  IsVisible="{TemplateBinding Mii, Converter={x:Static ObjectConverters.IsNull}}"
+                                  Foreground="{TemplateBinding Foreground}" />
 
-                            <PathIcon Data="{StaticResource PlusMark}" Height="35" x:Name="PART_AddIcon"
-                                      IsVisible="{TemplateBinding Mii, Converter={x:Static ObjectConverters.IsNull} }"
-                                      Width="1000" Foreground="{StaticResource Neutral500}" />
-                            
-                            <miiImages:MiiImageLoader x:Name="PART_MiiImageLoader" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                                        IsVisible="{TemplateBinding Mii, Converter={x:Static ObjectConverters.IsNotNull} }"
-                                                                        Mii="{TemplateBinding Mii}" ImageOnlyMargin="-4,-9,-4,0"
-                                                                        FallBackColor="{StaticResource Neutral500}"
-                                                                        LoadingColor="{StaticResource Neutral950}"
-                                                                        ImageVariant="{x:Static miiVars:MiiImageVariants.MiiListTile}"
-                                                                        HoverVariant="{x:Static miiVars:MiiImageVariants.MiiListTileHover}"
-                                                                        ReloadMethod="KeepAllUntilNew" />
-                            
-                            <PathIcon Data="{StaticResource StarIcon}" Height="17"
-                                      IsVisible="{TemplateBinding IsFavorite}" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                      Margin="6" Width="17" Foreground="{StaticResource Warning400}" />
-                               
-                            <StackPanel HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Width="17" Spacing="6">
-                                <PathIcon Data="{StaticResource Global}" Height="17" Width="17"
-                                          IsVisible="{TemplateBinding IsGlobal}" Foreground="DeepSkyBlue" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-                    <Border HorizontalAlignment="Center" Background="{StaticResource Black}" VerticalAlignment="Bottom"
-                            Margin="0,0,0,-10"
-                            CornerRadius="{StaticResource GlobalCornerRadius}" Opacity="0" x:Name="PART_NameBorder"
-                            IsVisible="{TemplateBinding MiiName, Converter={x:Static StringConverters.IsNotNullOrEmpty} }">
-                        <TextBlock Classes="TinyText" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Margin="5,3"
-                                   Text="{TemplateBinding MiiName}" />
-                    </Border>
-                </Grid>
+                        <Border CornerRadius="11,11,0,0" ClipToBounds="True"
+                                IsVisible="{TemplateBinding Mii, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <Panel Background="{DynamicResource PortraitFill}">
+                                <Border x:Name="PART_Glow" IsVisible="False" Width="170" Height="150" CornerRadius="9999" Background="{DynamicResource PortraitGlow}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="-40,0,-40,-75" />
+                                <miiImages:MiiImageLoader x:Name="PART_MiiImageLoader" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                          Mii="{TemplateBinding Mii}" ImageOnlyMargin="-4,-10,-4,0"
+                                                          FallBackColor="{DynamicResource Neutral600}"
+                                                          LoadingColor="{DynamicResource Neutral700}"
+                                                          ImageVariant="{x:Static miiVars:MiiImageVariants.MiiListTile}"
+                                                          HoverVariant="{x:Static miiVars:MiiImageVariants.MiiListTileHover}"
+                                                          ReloadMethod="KeepAllUntilNew" />
+                                <PathIcon Data="{StaticResource StarIcon}" Height="15" Width="15" Margin="7"
+                                          IsVisible="{TemplateBinding IsFavorite}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                          Foreground="{StaticResource Warning400}" />
+                                <PathIcon Data="{StaticResource Global}" Height="13" Width="13" Margin="8"
+                                          IsVisible="{TemplateBinding IsGlobal}" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                          Foreground="{DynamicResource Neutral400}" Opacity="0.7" />
+                            </Panel>
+                        </Border>
+
+                        <TextBlock Grid.Row="1" x:Name="PART_Name" Text="{TemplateBinding MiiName}" Margin="8,5,8,6"
+                                   FontSize="12" FontWeight="Medium" Foreground="{TemplateBinding Foreground}"
+                                   HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   IsVisible="{TemplateBinding Mii, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Grid>
+                </Border>
             </ControlTemplate>
         </Setter>
 
-        <Style Selector="^:pointerover /template/ Border#PART_MainBorder">
-            <Setter Property="BorderBrush" Value="{StaticResource Neutral500}" />
-            <Setter Property="Background" Value="{StaticResource Neutral700}" />
-            <Style Selector="^ PathIcon#PART_AddIcon">
-                <Setter Property="Foreground" Value="{StaticResource Neutral400}" />
-            </Style>
+        <Style Selector="^:pointerover, ^:focus-visible">
+            <Setter Property="Background" Value="{DynamicResource CardHoverSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardHoverEdge}" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
         </Style>
-        
-        <Style Selector="^:pointerover /template/ Border#PART_NameBorder">
-            <Setter Property="Opacity" Value="1" />
-        </Style>
-        
         <Style Selector="^:pointerover /template/ miiImages|MiiImageLoader#PART_MiiImageLoader">
             <Setter Property="IsHovered" Value="True" />
         </Style>
-        
-        <Style Selector="^[IsFavorite=True] /template/ Border#PART_MainBorder">
-            <Setter Property="BorderBrush" Value="{StaticResource Warning500}"></Setter>
-            <Style Selector="^ PathIcon#PART_AddIcon">
-                <Setter Property="Foreground" Value="{StaticResource Warning500}" />
-            </Style>
-            <Style Selector="^ Border#PART_BackgroundBlur">
-                <Setter Property="IsVisible" Value="True" />
-                <Setter Property="Background" Value="{StaticResource Warning300}" />
-            </Style>
-        </Style>
-        
-        <Style Selector="^[IsChecked=True] /template/ Border#PART_MainBorder">
-            <Setter Property="BorderBrush" Value="{StaticResource Brand400}"></Setter>
-            <Style Selector="^ PathIcon#PART_AddIcon">
-                <Setter Property="Foreground" Value="{StaticResource Brand400}" />
-            </Style>
-            <Style Selector="^ Border#PART_BackgroundBlur">
-                <Setter Property="IsVisible" Value="True" />
-                <Setter Property="Background" Value="{StaticResource Brand200}" />
-            </Style>
-        </Style>
-        <Style Selector="^:pointerover[IsChecked=True] /template/ Border#PART_MainBorder">
-            <Setter Property="Background" Value="{StaticResource Neutral800}"></Setter>
+
+        <Style Selector="^[IsChecked=True]">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColor}" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
+            <Style Selector="^ /template/ Border#PART_Glow"><Setter Property="IsVisible" Value="True" /></Style>
         </Style>
     </Style>
 </Styles>

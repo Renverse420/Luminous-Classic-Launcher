@@ -2,7 +2,7 @@
 
 A PC launcher for two Mario Kart Wii packs: **Luminous Redux** and **CTGP Classic**.
 
-- **One switch for both packs.** The home page toggles between Luminous Redux and CTGP Classic; each has its own Install, Update and Play.
+- **One switch for both packs.** The two pictures at the top of the sidebar switch between Luminous Redux and CTGP Classic from every page; each has its own Install, Update and Play. The whole launcher takes on the look of the pack that is chosen: a moonlit mountain night for Luminous Redux, the black and orange of its Wii loader for CTGP Classic.
 - **Install and update.** Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small "Mini" or "Beta A to Beta N" zips when a chain of them reaches the newest beta, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
 - **Your files stay yours.** Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
 - **Save choice.** Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
@@ -28,6 +28,7 @@ This launcher is a modified version of [Wheel Wizard](https://github.com/TeamWhe
 
 - Its distribution and its PC port are taken out; Luminous Redux and CTGP Classic are installed instead (`WheelWizard/Features/CustomDistributions/Packs`, `PackDistribution.cs`, `SdCardInstaller.cs`).
 - Its mod manager, leaderboards, badges, crash-report uploads and its own online services are taken out.
+- It has a look of its own, one for each pack (`WheelWizard/Views/Themes`, `PackAppearance`, `WheelWizard/Resources/Packs`).
 - It keeps its own data folder (`%APPDATA%\LuminousClassicLauncher`; on a Mac `~/Library/Application Support/LuminousClassicLauncher`), so it never touches an installed Wheel Wizard.
 - The macOS version has its own app, disk image and self-update (`macos`, `MacUpdatePlatform.cs`).
 
@@ -64,4 +65,4 @@ For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of p
 
 GNU General Public License v3.0, see [LICENSE](LICENSE). You are free to use, modify and distribute this software, provided any derivative works are also licensed under the GPL v3.0.
 
-Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Roboto font under the SIL Open Font License 1.1.
+Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Fonts under the SIL Open Font License 1.1: Inter in the launcher, Roboto in the picture of the Mac disk image.

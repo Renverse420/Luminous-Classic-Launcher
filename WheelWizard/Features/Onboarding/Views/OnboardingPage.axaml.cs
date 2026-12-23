@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -27,7 +28,7 @@ namespace WheelWizard.Onboarding.Views;
 /// The first-run setup: where the launcher keeps its files, which pack to start with, a Dolphin and the game. The pack
 /// itself is installed from Home. Until it finishes, the rest of the app stays out of reach.
 /// </summary>
-public partial class OnboardingPage : UserControl, IBlockingPage
+public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
 {
     private enum Step
     {
@@ -95,8 +96,10 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         InitializeComponent();
 
         GameDropZone.AddHandler(DragDrop.DropEvent, GameDropZone_OnDrop);
+        GameDropZone.AddHandler(DragDrop.DragEnterEvent, (_, _) => GameDropZone.Classes.Set("Over", true));
+        GameDropZone.AddHandler(DragDrop.DragLeaveEvent, (_, _) => GameDropZone.Classes.Set("Over", false));
         EnterCommandButton.IsVisible = OperatingSystem.IsLinux();
-        ManagedDescriptionText.Text =
+        ManagedTile.Detail =
             _managedDolphin.Kind == ManagedDolphinKind.Flatpak
                 ? t("onboarding.dolphin_managed_description_flatpak")
                 : t("onboarding.dolphin_managed_description");
@@ -120,7 +123,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
     {
         _step = step;
         DataLocationPanel.IsVisible = step == Step.DataLocation;
-        ChoicePanel.IsVisible = step == Step.Choice;
+        ChoicePanel.IsVisible = ChoiceHintText.IsVisible = step == Step.Choice;
         DetectedPanel.IsVisible = step == Step.DolphinDetected;
         SourcePanel.IsVisible = step == Step.DolphinSource;
         MissingExtensionPanel.IsVisible = step == Step.DolphinMissingExtension;
@@ -146,12 +149,29 @@ public partial class OnboardingPage : UserControl, IBlockingPage
             _ => (string.Empty, string.Empty),
         };
         BodyText.IsVisible = !string.IsNullOrEmpty(BodyText.Text);
+        ShowPart(step);
 
         if (step == Step.DataLocation)
             ShowDataLocation();
         if (step == Step.GameFile)
             ShowGameFile(_gameFile ?? ExistingGameFile());
         UpdateBackButton();
+    }
+
+    // The setup has four parts: the files' folder, the pack, Dolphin (in one or more steps) and the game.
+    private void ShowPart(Step step)
+    {
+        var number = step switch
+        {
+            Step.DataLocation => 1,
+            Step.Choice => 2,
+            Step.GameFile => 4,
+            _ => 3,
+        };
+        for (var i = 0; i < StepBars.Children.Count; i++)
+            StepBars.Children[i].Classes.Set("Reached", i < number);
+        StepText.Text = t("onboarding.step", new { number, total = StepBars.Children.Count });
+        AutomationProperties.SetName(StepBars, StepText.Text);
     }
 
     // An install is backed out of by cancelling it; other work (detecting, importing, copying) is short.
@@ -538,6 +558,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
 
     private void GameDropZone_OnDrop(object? sender, DragEventArgs e)
     {
+        GameDropZone.Classes.Set("Over", false);
         var file = e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrEmpty(file))
             ShowGameFile(file);
@@ -556,7 +577,7 @@ public partial class OnboardingPage : UserControl, IBlockingPage
         var check = _onboarding.CheckGameFile(file);
         GameResult.IsVisible = true;
         GameResultIcon.Data = Resource<Geometry>(check.IsValid ? "SuccessTip" : "ErrorTip");
-        GameResultIcon.Foreground = new SolidColorBrush(Resource<Color>(check.IsValid ? "Brand300" : "Danger400"));
+        GameResultIcon.Foreground = new SolidColorBrush(Resource<Color>(check.IsValid ? "Success400" : "Danger400"));
         GameResultText.Text = check.IsValid ? $"{check.Message}\n{_fileSystem.Path.GetFileName(file)}" : check.Message;
         GameContinueButton.IsEnabled = check.IsValid;
     }

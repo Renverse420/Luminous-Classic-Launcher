@@ -21,8 +21,8 @@ public class RrPlayer : IEquatable<RrPlayer>
 
     public Mii? FirstMii => Mii;
 
-    public string VrDisplay => Vr?.ToString() ?? "--";
-    public string BrDisplay => Br?.ToString() ?? "--";
+    public string VrDisplay => Vr?.ToString("N0") ?? "--";
+    public string BrDisplay => Br?.ToString("N0") ?? "--";
 
     public bool Equals(RrPlayer? other)
     {

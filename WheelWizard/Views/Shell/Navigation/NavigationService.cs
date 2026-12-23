@@ -36,6 +36,9 @@ public interface ILockedSidebarPage;
 /// <summary>A page that has to be finished first: the sidebar is also greyed out and cannot be used.</summary>
 public interface IBlockingPage : ILockedSidebarPage;
 
+/// <summary>A page that is part of the pack's scene: it has the whole space beside the sidebar, without the panel other pages stand on.</summary>
+public interface IScenePage;
+
 public sealed class NavigationService(IPageFactory pages) : INavigationService
 {
     private int _generation;

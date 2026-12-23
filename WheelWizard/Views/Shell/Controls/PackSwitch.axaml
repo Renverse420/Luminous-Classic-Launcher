@@ -1,0 +1,96 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls">
+    <Design.PreviewWith>
+        <Border Padding="20" Width="260" Background="{StaticResource Neutral950}">
+            <StackPanel Spacing="20">
+                <shellControls:PackSwitch SelectedIndex="0" />
+                <shellControls:PackSwitch SelectedIndex="1" IsCompact="True" HorizontalAlignment="Left" />
+            </StackPanel>
+        </Border>
+    </Design.PreviewWith>
+
+    <Style Selector="shellControls|PackSwitch">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="SelectionMode" Value="Single,AlwaysSelected" />
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="ItemsPanel">
+            <ItemsPanelTemplate><UniformGrid Rows="1" ColumnSpacing="8" ClipToBounds="False" /></ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" /></ControlTemplate>
+        </Setter>
+        <Style Selector="^[IsCompact=True]">
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate><UniformGrid Columns="1" RowSpacing="6" ClipToBounds="False" /></ItemsPanelTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="^:disabled"><Setter Property="Opacity" Value="0.55" /></Style>
+    </Style>
+
+    <Style Selector="shellControls|PackTile">
+        <!-- As high side by side as above each other: nothing below moves when the sidebar folds -->
+        <Setter Property="Height" Value="78" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="ClipToBounds" Value="False" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ThemeVariantScope RequestedThemeVariant="{TemplateBinding Look}">
+                    <Panel>
+                        <!-- The glow stands on its own: a clipped border would cut it off -->
+                        <Border Name="PART_Glow" CornerRadius="{TemplateBinding CornerRadius}" Background="{DynamicResource BackgroundColor}" />
+                        <Border CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+                            <Panel>
+                                <shellControls:PackPicture Name="PART_Picture" Kind="Tile" Stretch="UniformToFill" Opacity="0.42">
+                                    <shellControls:PackPicture.Transitions>
+                                        <Transitions><DoubleTransition Property="Opacity" Duration="{DynamicResource ControlAnimationDuration}" /></Transitions>
+                                    </shellControls:PackPicture.Transitions>
+                                </shellControls:PackPicture>
+                                <Border Name="PART_Shade">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0%,30%" EndPoint="0%,100%">
+                                            <GradientStop Offset="0" Color="#00000000" />
+                                            <GradientStop Offset="1" Color="#E6000000" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <TextBlock Name="PART_Title" Text="{TemplateBinding Title}" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Neutral300}" TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="3,0,3,8" />
+                            </Panel>
+                        </Border>
+                        <Border Name="PART_Edge" CornerRadius="{TemplateBinding CornerRadius}" BorderThickness="1"
+                                BorderBrush="{DynamicResource CardEdge}" IsHitTestVisible="False" />
+                    </Panel>
+                </ThemeVariantScope>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ shellControls|PackPicture#PART_Picture"><Setter Property="Opacity" Value="0.75" /></Style>
+        <Style Selector="^:pointerover /template/ TextBlock#PART_Title"><Setter Property="Foreground" Value="{DynamicResource Neutral50}" /></Style>
+        <Style Selector="^:pointerover /template/ Border#PART_Edge"><Setter Property="BorderBrush" Value="{DynamicResource CardHoverEdge}" /></Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Edge"><Setter Property="BorderBrush" Value="{DynamicResource Neutral50}" /></Style>
+        <Style Selector="^:selected /template/ shellControls|PackPicture#PART_Picture"><Setter Property="Opacity" Value="1" /></Style>
+        <Style Selector="^:selected /template/ TextBlock#PART_Title"><Setter Property="Foreground" Value="White" /></Style>
+        <Style Selector="^:selected /template/ Border#PART_Glow"><Setter Property="BoxShadow" Value="{DynamicResource AccentGlow}" /></Style>
+        <Style Selector="^:selected /template/ Border#PART_Edge">
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentColor}" />
+        </Style>
+    </Style>
+
+    <Style Selector="shellControls|PackSwitch[IsCompact=True] shellControls|PackTile">
+        <Setter Property="Width" Value="36" />
+        <Setter Property="Height" Value="36" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="ToolTip.Tip" Value="{Binding Title, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="ToolTip.Placement" Value="Right" />
+        <Setter Property="ToolTip.ShowDelay" Value="100" />
+        <Style Selector="^ /template/ Border#PART_Shade"><Setter Property="IsVisible" Value="False" /></Style>
+        <Style Selector="^ /template/ TextBlock#PART_Title"><Setter Property="IsVisible" Value="False" /></Style>
+    </Style>
+</Styles>

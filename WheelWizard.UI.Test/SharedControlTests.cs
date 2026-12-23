@@ -300,11 +300,11 @@ public class SharedControlTests
         segments.HasBorder = false;
         Assert.Equal(new Thickness(0), segments.BorderThickness);
         segments.Variant = SegmentedControlVariant.Light;
-        Assert.Equal((Color)window.FindResource("Neutral900")!, Assert.IsAssignableFrom<ISolidColorBrush>(segments.Background).Color);
+        Assert.Equal(BrushColor(window, "CardSurface"), Assert.IsAssignableFrom<ISolidColorBrush>(segments.Background).Color);
         segments.Orientation = Avalonia.Layout.Orientation.Vertical;
         window.Height = 240;
         window.UpdateLayout();
-        Assert.Equal((Color)window.FindResource("Neutral950")!, Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color);
+        Assert.Equal(BrushColor(window, "AccentSoftSurface"), Assert.IsAssignableFrom<ISolidColorBrush>(indicator.Background).Color);
         Assert.Equal(PlacementMode.Right, ToolTip.GetPlacement(first));
         Assert.Equal(first.Bounds.Height, second.Bounds.Height);
         Assert.Equal(second.Bounds.Height, third.Bounds.Height);
@@ -321,6 +321,9 @@ public class SharedControlTests
         Assert.Equal(1, segments.SelectedIndex);
         Assert.True(((TranslateTransform)indicator.RenderTransform!).Y > 0);
     }
+
+    private static Color BrushColor(Window window, string key) =>
+        Assert.IsAssignableFrom<ISolidColorBrush>(window.FindResource(window.ActualThemeVariant, key)).Color;
 
     [AvaloniaFact]
     public void InputField_OutsideClickClearsFocusWithoutConsumingTheClick()

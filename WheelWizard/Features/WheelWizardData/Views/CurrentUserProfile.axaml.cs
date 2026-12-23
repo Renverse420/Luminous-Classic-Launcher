@@ -49,6 +49,7 @@ public partial class CurrentUserProfile : UserControl
 
     public void DisplayProfile(string name, string friendCode, Mii? mii)
     {
+        var hasLicense = name != SettingValues.NoLicense;
         if (name == SettingValues.NoName)
             name = t("state.no_name");
         if (name == SettingValues.NoLicense)
@@ -56,8 +57,8 @@ public partial class CurrentUserProfile : UserControl
 
         UserName = name;
         FriendCode = friendCode;
-        // A license without a Mii shows the locked one.
-        Mii = LockedMii.For(mii);
+        // A license without a Mii shows the locked one; without a license there is nobody to show.
+        Mii = hasLicense ? LockedMii.For(mii) : null;
     }
 
     public event EventHandler? ProfileRequested;

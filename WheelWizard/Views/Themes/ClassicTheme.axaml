@@ -1,0 +1,116 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- CTGP Classic: the screen of its Wii loader. Greys running from black, silver lettering, the orange line. -->
+    <!-- Every key here is also in LuminousTheme.axaml (PackLookTests checks it). Use them with DynamicResource only. -->
+
+    <!-- Neutral Scale -->
+    <Color x:Key="Neutral50">#F9F9FA</Color>
+    <Color x:Key="Neutral100">#EEEEF1</Color>
+    <Color x:Key="Neutral200">#D9D9DF</Color>
+    <Color x:Key="Neutral300">#BDBDC6</Color>
+    <Color x:Key="Neutral400">#A1A1AC</Color>
+    <Color x:Key="Neutral500">#7B7B87</Color>
+    <Color x:Key="Neutral600">#53535D</Color>
+    <Color x:Key="Neutral700">#3B3B43</Color>
+    <Color x:Key="Neutral800">#2A2A30</Color>
+    <Color x:Key="Neutral900">#1E1E22</Color>
+    <Color x:Key="Neutral950">#141416</Color>
+    <Color x:Key="Black">#080809</Color>
+
+    <!-- Brand Scale -->
+    <Color x:Key="Brand50">#FFF5ED</Color>
+    <Color x:Key="Brand100">#FFE8D3</Color>
+    <Color x:Key="Brand200">#FFCDA5</Color>
+    <Color x:Key="Brand300">#FFAE72</Color>
+    <Color x:Key="Brand400">#FF8A3D</Color>
+    <Color x:Key="Brand500">#F96A16</Color>
+    <Color x:Key="Brand600">#E2500B</Color>
+    <Color x:Key="Brand700">#BB3B0C</Color>
+    <Color x:Key="Brand800">#953011</Color>
+    <Color x:Key="Brand900">#782911</Color>
+    <Color x:Key="Brand950">#411206</Color>
+
+    <!-- Window: the pack's backdrop shows through the sidebar and the page panel -->
+    <SolidColorBrush x:Key="BackgroundColor" Color="{StaticResource Neutral950}" />
+    <SolidColorBrush x:Key="FrameColor" Color="{StaticResource Neutral900}" />
+    <SolidColorBrush x:Key="SidebarSurface" Color="#A8070708" />
+    <SolidColorBrush x:Key="SidebarEdge" Color="#17FFFFFF" />
+    <SolidColorBrush x:Key="PanelSurface" Color="#E0151517" />
+    <SolidColorBrush x:Key="PanelEdge" Color="#21FFFFFF" />
+    <SolidColorBrush x:Key="BackgroundLineColor" Color="#21FFFFFF" />
+
+    <!-- Cards, rows and fields on the panel -->
+    <SolidColorBrush x:Key="CardSurface" Color="#12F2F2F8" />
+    <SolidColorBrush x:Key="CardHoverSurface" Color="#20F2F2F8" />
+    <SolidColorBrush x:Key="CardPressedSurface" Color="#2CF2F2F8" />
+    <SolidColorBrush x:Key="CardEdge" Color="#1AFFFFFF" />
+    <SolidColorBrush x:Key="CardHoverEdge" Color="#45FFFFFF" />
+    <SolidColorBrush x:Key="FieldSurface" Color="#66000000" />
+    <SolidColorBrush x:Key="FieldEdge" Color="#30FFFFFF" />
+    <SolidColorBrush x:Key="FieldHoverEdge" Color="#6BFFFFFF" />
+    <!-- Controls that stand on the scene itself instead of on a panel -->
+    <SolidColorBrush x:Key="SceneControlSurface" Color="#B8161618" />
+    <SolidColorBrush x:Key="ThumbSurface" Color="#24F4F4FA" />
+    <SolidColorBrush x:Key="PopupSurface" Color="{StaticResource Neutral900}" />
+    <SolidColorBrush x:Key="PopupEdge" Color="{StaticResource Neutral700}" />
+    <SolidColorBrush x:Key="NeutralSoftSurface" Color="{StaticResource Neutral100}" Opacity="0.1" />
+
+    <!-- The pack's accent: filled buttons, the selected page, links -->
+    <LinearGradientBrush x:Key="AccentFill" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#D24705" />
+        <GradientStop Offset="1" Color="#B83A02" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AccentHoverFill" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#DE500B" />
+        <GradientStop Offset="1" Color="#C44405" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="AccentPressedFill" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#BF4104" />
+        <GradientStop Offset="1" Color="#A23302" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ProgressFill" StartPoint="0%,0%" EndPoint="100%,0%">
+        <GradientStop Offset="0" Color="{StaticResource Brand600}" />
+        <GradientStop Offset="1" Color="{StaticResource Brand400}" />
+    </LinearGradientBrush>
+    <!-- The light over a dialog's title -->
+    <LinearGradientBrush x:Key="ModalAccentTint" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="{StaticResource Brand500}" />
+        <GradientStop Offset="1" Color="#00F96A16" />
+    </LinearGradientBrush>
+    <!-- Behind a Mii's portrait, and the light around one that is online -->
+    <LinearGradientBrush x:Key="PortraitFill" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="#26262B" />
+        <GradientStop Offset="1" Color="#484850" />
+    </LinearGradientBrush>
+    <RadialGradientBrush x:Key="PortraitGlow">
+        <GradientStop Offset="0" Color="#80FF7A2A" />
+        <GradientStop Offset="0.5" Color="#2BFF7A2A" />
+        <GradientStop Offset="1" Color="#00FF7A2A" />
+    </RadialGradientBrush>
+    <SolidColorBrush x:Key="AccentText" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentColor" Color="{StaticResource Brand300}" />
+    <SolidColorBrush x:Key="AccentSoftSurface" Color="{StaticResource Brand400}" Opacity="0.16" />
+    <SolidColorBrush x:Key="AccentSoftEdge" Color="{StaticResource Brand400}" Opacity="0.4" />
+    <!-- Switches, checks and radio buttons that are on, and the mark on them -->
+    <SolidColorBrush x:Key="ToggleFill" Color="{StaticResource Brand600}" />
+    <SolidColorBrush x:Key="ToggleHoverFill" Color="#F0600F" />
+    <SolidColorBrush x:Key="ToggleMark" Color="#FFFFFF" />
+    <BoxShadows x:Key="AccentGlow">0 4 22 0 #59F9631A</BoxShadows>
+    <BoxShadows x:Key="AccentHoverGlow">0 4 34 2 #8CF9631A</BoxShadows>
+
+    <!-- Text Brushes -->
+    <SolidColorBrush x:Key="BodyTextColor" Color="{StaticResource Neutral300}" />
+    <SolidColorBrush x:Key="MutedTextColor" Color="{StaticResource Neutral400}" />
+    <SolidColorBrush x:Key="TitleTextColor" Color="{StaticResource Neutral50}" />
+    <SolidColorBrush x:Key="FormFieldLabelColor" Color="{StaticResource Neutral100}" />
+
+    <!-- Fluent's plain Button -->
+    <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource Neutral700}" />
+    <SolidColorBrush x:Key="ButtonForeground" Color="{StaticResource Neutral200}" />
+    <SolidColorBrush x:Key="ButtonPointerOverBackground" Color="{StaticResource Neutral600}" />
+    <SolidColorBrush x:Key="ButtonPointerOverForeground" Color="{StaticResource Neutral50}" />
+    <SolidColorBrush x:Key="ButtonPressedBackground" Color="{StaticResource Neutral500}" />
+    <SolidColorBrush x:Key="ButtonPressedForeground" Color="{StaticResource Neutral50}" />
+    <SolidColorBrush x:Key="ButtonDisabledBackground" Color="{StaticResource Neutral800}" />
+    <SolidColorBrush x:Key="ButtonDisabledForeground" Color="{StaticResource Neutral500}" />
+</ResourceDictionary>

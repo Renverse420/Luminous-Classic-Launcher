@@ -9,7 +9,7 @@
     </Design.PreviewWith>
 
     <Style Selector="components|FormFieldLabel">
-        <Setter Property="Foreground" Value="{StaticResource FormFieldLabelColor}"/>
+        <Setter Property="Foreground" Value="{DynamicResource FormFieldLabelColor}"/>
         <Setter Property="ToolTip.Placement" Value="TopEdgeAlignedLeft"/>
         
         <Setter Property="Template">
@@ -17,7 +17,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
                     
                     <SelectableTextBlock Text="{TemplateBinding Text}"
-                                         VerticalAlignment="Center" FontSize="14" FontWeight="Bold"
+                                         VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold"
                                          Foreground="{TemplateBinding Foreground}"
                                          Margin="0,2,5,2"/>
                     

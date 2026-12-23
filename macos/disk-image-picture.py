@@ -9,8 +9,8 @@ FONT = os.path.join(FOLDER, "..", "WheelWizard", "Resources", "Fonts", "Roboto-R
 # Taller than the window, whose height includes its title bar on some systems and not on others.
 SIZE = (660, 480)
 
-# The launcher's own colors (Constants.axaml: Neutral950, 900, 500 and 200).
-BACKGROUND, PANEL, PLATE, TEXT = "#24252D", "#363944", "#6C7389", "#D7D9E0"
+# The launcher's own colors (LuminousTheme.axaml: Neutral950, 900, 500 and 200).
+BACKGROUND, PANEL, PLATE, TEXT = "#0B0E18", "#151A28", "#6B7690", "#CED6E4"
 STEPS = [
     "Drag the launcher to Applications and open it there.",
     "macOS blocks it, because it can't check the app. Press Done, not Move to Trash.",

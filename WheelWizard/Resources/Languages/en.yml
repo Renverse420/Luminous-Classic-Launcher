@@ -144,7 +144,26 @@ en:
     v_sync: Synchronizes the game's frame rate with your display to prevent screen tearing.
     wh_wz_language: Changes the language used by the launcher, not the in-game language.
     wheel_wizard_data_folder: Choose where the launcher stores its files and the packs. Moving may take a while.
-    launch_on_startup: Starts the pack selected on the home page when the launcher opens.
+    launch_on_startup: Starts the selected pack when the launcher opens.
+  home:
+    friends_online:
+      none: No friends online
+      one: 1 friend online
+      other: '%{count} friends online'
+    friends_total:
+      none: Add them in the game
+      one: 1 friend on your list
+      other: '%{count} friends on your list'
+    in_rooms:
+      none: Start the first room
+      one: in 1 room
+      other: in %{count} rooms
+    join_discord: Join the Discord
+    play_with: Play with
+    players_online:
+      none: Nobody online yet
+      one: 1 player online
+      other: '%{count} players online'
   hover:
     friends_online:
       none: There are currently no friends online
@@ -239,6 +258,7 @@ en:
           Unable to update the launcher. Please ensure the application is located in a folder that can be written to.
           Could not find current folder.
   onboarding:
+    step: "Step %{number} of %{total}"
     data_title: "Where should the launcher keep its files?"
     data_body: "Luminous Redux and CTGP Classic are installed into this folder: Luminous needs about 3 GB of free space while it installs, Classic about 1.5 GB. You can change this later in Settings too."
     data_free_space: "%{size} free on %{drive}"
@@ -269,7 +289,7 @@ en:
     dolphin_missing_extension_title: "Dolphin extension missing"
     dolphin_missing_extension_body: "This Flatpak needs its Dolphin extension. Run this command, then restart the launcher:"
     import_title: "Use your Dolphin data?"
-    import_body: "We found Dolphin data on this computer. the launcher can copy your Miis, saves and controller settings into the new Dolphin. Your existing Dolphin stays untouched."
+    import_body: "We found Dolphin data on this computer. The launcher can copy your Miis, saves and controller settings into the new Dolphin. Your existing Dolphin stays untouched."
     import_use: "Copy my data"
     import_fresh: "Start fresh"
     import_failed: "Your Dolphin data could not be copied."
@@ -283,7 +303,7 @@ en:
     dolphin_update_later: "Later"
     managed_dolphin_label: "Managed by the launcher"
     managed_dolphin_switch: "Let the launcher manage Dolphin"
-    managed_dolphin_switch_question: "the launcher will install its own Dolphin and copy your Miis, saves and controller settings into it. Your current Dolphin stays untouched."
+    managed_dolphin_switch_question: "The launcher will install its own Dolphin and copy your Miis, saves and controller settings into it. Your current Dolphin stays untouched."
     managed_dolphin_remove: "Remove managed Dolphin"
     managed_dolphin_remove_question: "This deletes the Dolphin the launcher installed, including its Miis and saves (%{size}). Your own Dolphin is not affected."
     repair_dolphin: "The launcher can't find Dolphin. It may have been moved or removed."
@@ -291,9 +311,7 @@ en:
     repair_game: "The launcher can't find your game file. Is the drive it's on connected?"
     repair_action: "Fix in Settings"
     pack_title: Which pack do you want to start with?
-    pack_body: You can switch between them on the home page at any time.
-    pack_luminous_description: Install, update and play Luminous Redux.
-    pack_classic_description: Install, update and play CTGP Classic.
+    pack_body: You can switch between them at the top left at any time.
     pack_switch_hint: Both packs can be installed side by side.
   option:
     dolphin_emulator_exe: Dolphin Emulator executable
@@ -461,7 +479,7 @@ en:
       other: "%{count} days"
     hours:
       one: 1 hour
-      other: "%{count}  hours"
+      other: "%{count} hours"
     minutes:
       one: 1 minute
       other: "%{count} minutes"
