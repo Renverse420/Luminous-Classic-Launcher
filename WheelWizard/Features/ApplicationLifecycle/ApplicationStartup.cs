@@ -1,9 +1,11 @@
 using Microsoft.Extensions.Logging;
+using WheelWizard.ApplicationData;
 using WheelWizard.AutoUpdating;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Launching;
 using WheelWizard.Models.Enums;
 using WheelWizard.Settings;
+using WheelWizard.Shared.Processes;
 
 namespace WheelWizard.ApplicationLifecycle;
 
@@ -11,7 +13,7 @@ public interface IApplicationStartup
 {
     Task RunAsync(StartupOptions options, CancellationToken cancellationToken = default);
 
-    /// <summary>Handles a later launch's <c>--launch</c> that was handed to this running instance.</summary>
+    /// <summary>Handles a later launch's <c>--launch</c> or <c>--uninstall</c> that was handed to this running instance.</summary>
     Task HandleActivationAsync(StartupOptions options, CancellationToken cancellationToken = default);
 }
 
@@ -21,6 +23,8 @@ public sealed class ApplicationStartup(
     ISettingsManager settings,
     ICustomDistributionPaths paths,
     ILauncherProvider launchers,
+    IUninstallPrompt uninstall,
+    IApplicationProcess application,
     ILogger<ApplicationStartup> logger
 ) : IApplicationStartup
 {
@@ -29,6 +33,13 @@ public sealed class ApplicationStartup(
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (options.Uninstall)
+            {
+                // Started for nothing else, so it closes again when the launcher stays.
+                await uninstall.RunAsync();
+                application.Exit(0);
+                return;
+            }
             await updates.CheckForUpdatesAsync().WaitAsync(cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             liveUpdates.Start();
@@ -49,7 +60,9 @@ public sealed class ApplicationStartup(
     {
         try
         {
-            if (options.LaunchPack is { } pack)
+            if (options.Uninstall)
+                await uninstall.RunAsync();
+            else if (options.LaunchPack is { } pack)
                 await LaunchOnStartupAsync(pack, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }

@@ -12,6 +12,9 @@ public interface IBundleExtractionCleanupService
     /// This runs in the background and never throws.
     /// </summary>
     Task CleanupStaleExtractionsAsync();
+
+    /// <summary>The folder with the libraries of the running program, or <see langword="null"/> when it has none.</summary>
+    string? CurrentExtractionDirectory { get; }
 }
 
 /// <summary>
@@ -38,6 +41,9 @@ public class BundleExtractionCleanupService(
     /// Name of the folder the .NET host creates its extraction folders in.
     /// </summary>
     internal const string ExtractionRootName = ".net";
+
+    public string? CurrentExtractionDirectory =>
+        ResolveExtractionDirectory(application.ExecutablePath, application.NativeLibrarySearchDirectories);
 
     public Task CleanupStaleExtractionsAsync()
     {
