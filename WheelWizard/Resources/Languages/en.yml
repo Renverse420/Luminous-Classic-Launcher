@@ -112,6 +112,10 @@ en:
       remove: Remove %{option}
       search_placeholder: Search...
   empty_content:
+    direct_rooms_unreachable: The room server did not answer. The launcher keeps trying.
+    direct_rooms_unreachable_title: Can't reach the room list
+    no_direct_rooms: Start a worldwide on Direct Connection in the game, and your room shows up here. Friend rooms are private and never listed.
+    no_direct_rooms_title: Nobody is on Direct Connection
     no_friends: You can add friends in-game
     no_friends_title: No friends yet!
     no_miis: We can't read the Mii data from your system. Make sure you started the game at least once

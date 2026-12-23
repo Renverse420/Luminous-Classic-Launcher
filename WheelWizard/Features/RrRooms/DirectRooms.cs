@@ -139,8 +139,8 @@ public class DirectRoomsService(
 
     public DirectRoomsResponse Current { get; private set; } = new();
 
-    /// <summary>Whether the last request reached the server; the page says so when it didn't.</summary>
-    public bool IsReachable { get; private set; }
+    /// <summary>Whether the last request reached the server; the page says so when it didn't. Assumed until the first answer.</summary>
+    public bool IsReachable { get; private set; } = true;
 
     public int PlayerCount => Current.Rooms.Sum(room => room.Players) + Current.Searching.Sum(entry => entry.Count);
 
