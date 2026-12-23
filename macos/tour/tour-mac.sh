@@ -144,6 +144,13 @@ get_app() {
     install_like_a_player "$image"
 }
 
+# On a Mac the app is in Applications already; only its files' folder can be chosen.
+choose_place() {
+    go 20 - "Where should the launcher keep its files?"
+    picture files
+    go 20 Continue "Which pack do you want to start with?"
+}
+
 install_dolphin() { go 240 "Download and manage Dolphin for me" "Select your game"; }
 
 pick_file() {

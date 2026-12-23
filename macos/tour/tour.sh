@@ -62,7 +62,7 @@ is() { # is <what> <command...>
 }
 section() { echo "== $* ($SECONDS s)"; }
 
-# What differs between a Mac, Linux and the rehearsal on Windows: look (tour-ui.swift, tour-ui.py, ui.ps1), get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
+# What differs between a Mac, Linux and the rehearsal on Windows: look (tour-ui.swift, tour-ui.py, ui.ps1), get_app, choose_place, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
 # stop_dolphin, play_with_log, app_menu, update_as_installed, crashes.
 . "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
 
@@ -75,9 +75,7 @@ python3 "$tour/tour-files.py" "$server" "$address" "$disc"
 first_half() {
     section "The first start"
     start_app
-    go 20 - "Where should the launcher keep its files?"
-    picture files
-    go 20 Continue "Which pack do you want to start with?"
+    choose_place
     picture pack
     go 20 "Luminous Redux" "Download and manage Dolphin for me"
     picture dolphin

@@ -5,7 +5,7 @@ The same commands as tour-ui.swift, and check-ui.swift's "window" and "press". <
 tour-ui.py window   <program>                    the tallest window's size, as 656x876
 tour-ui.py titles   <program>                    its windows' titles
 tour-ui.py tree     <program>                    everything in its windows
-tour-ui.py has      <program> <text>             fails when nothing with this text can be used; <text> may end in *
+tour-ui.py has      <program> <text>             fails when nothing with this text can be used; <text> may end in *, and ^ before it means the last one
 tour-ui.py click    <program> <text> mouse|press with the mouse, or a button through AT-SPI; #<n> = the n-th page of the sidebar
 tour-ui.py press    <program> <text> <another>   the button, only when the other one is there too
 tour-ui.py programs                              every program that shows a window
@@ -71,6 +71,8 @@ def contents(element):
 
 def find(text, things, buttons_only=False):
     usable = [thing for thing in things if thing.on and (not buttons_only or thing.role in BUTTONS)]
+    if text.startswith("^"):  # a window inside the window comes after the page below it
+        return find(text[1:], usable[::-1])
     if text.startswith("#"):
         # By place: a page can have radio buttons of its own (My Miis).
         pages = [thing for thing in usable if thing.role == "radio button" and thing.wide]
