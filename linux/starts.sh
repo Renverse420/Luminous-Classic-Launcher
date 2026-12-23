@@ -2,11 +2,13 @@
 # Does the finished program start on this distribution, and does it show its window? For a container: no desktop, only a
 # screen in memory.
 #
-#   starts.sh <program> <folder for the picture>
+#   starts.sh <program> <folder for the picture> [<text>]
+# With a text the system lacks something, and the launcher has to end by itself with this text in what it says.
 set -euo pipefail
 program=$(realpath "$1")
 mkdir -p "$2"
 results=$(realpath "$2")
+reason=${3:-}
 . /etc/os-release
 echo "$PRETTY_NAME, $(ldd --version 2>&1 | head -n 1), OpenSSL: $(openssl version 2>/dev/null || echo "no program")"
 
@@ -37,6 +39,10 @@ until [ "${size##*x}" -ge 400 ] 2>/dev/null; do
     if ! kill -0 "$id" 2>/dev/null; then
         code=0
         wait "$id" || code=$?
+        if [ -n "$reason" ] && [ "$code" != 0 ] && grep -qiE "$reason" "$results/launcher-says.txt"; then
+            echo "ok      it can't start here and says why ($code)"
+            exit 0
+        fi
         fail "the launcher closed by itself with $code; fonts here: $(fc-list | wc -l)"
     fi
     [ "$SECONDS" -lt "$end" ] || fail "the launcher did not show its window"
@@ -48,6 +54,7 @@ done
 sleep 5
 import -window root "$results/started.png"
 kill -0 "$id" 2>/dev/null || fail "the launcher closed by itself"
+[ -z "$reason" ] || fail "the launcher started, but was not expected to"
 echo "ok      it shows its window ($size)"
 kill "$id"
 grep -hE "Application start|\[(WRN|ERR|FTL)\]" "$logs"/*.txt

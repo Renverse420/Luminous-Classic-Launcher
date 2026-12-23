@@ -164,7 +164,7 @@ jobs:
           overwrite: true
 
   distributions:
-    name: Start on ${{ matrix.system }}
+    name: Start on ${{ matrix.system }}${{ matrix.reason && ' without fonts' || '' }}
     needs: build
     strategy:
       fail-fast: false
@@ -174,6 +174,9 @@ jobs:
             install: dnf -y -q install xorg-x11-server-Xvfb xdotool ImageMagick libX11 libICE libSM libXrandr libXi libXcursor fontconfig libicu openssl
           - system: archlinux:latest
             install: pacman -Syu --noconfirm --quiet xorg-server-xvfb xdotool imagemagick libx11 libice libsm libxrandr libxi libxcursor fontconfig icu openssl ttf-dejavu
+          - system: archlinux:latest
+            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb xdotool imagemagick libx11 libice libsm libxrandr libxi libxcursor fontconfig icu openssl
+            reason: font
           - system: debian:stable
             install: apt-get update -q && apt-get install -y -q --no-install-recommends xvfb xdotool imagemagick libx11-6 libice6 libsm6 libxrandr2 libxi6 libxcursor1 libfontconfig1 openssl ca-certificates "$(apt-cache search --names-only '^libicu[0-9]+$' | cut -d' ' -f1 | tail -n 1)"
           - system: opensuse/tumbleweed:latest
@@ -203,8 +206,8 @@ jobs:
       - name: Start the program
         shell: bash
         run: |
-          bash linux/starts.sh programs/new/LuminousClassicLauncher_Linux checks
-          echo "NAME=$(echo "${{ matrix.system }}" | tr '/:' '--')" >>"$GITHUB_ENV"
+          echo "NAME=$(echo "${{ matrix.system }}${{ matrix.reason && '-without-fonts' || '' }}" | tr '/:' '--')" >>"$GITHUB_ENV"
+          bash linux/starts.sh programs/new/LuminousClassicLauncher_Linux checks "${{ matrix.reason }}"
 
       - name: Keep the picture
         if: always()
