@@ -33,6 +33,64 @@ get_app() {
     put_app "$image"
 }
 
+placed=$HOME/.local/share/LuminousClassicLauncher
+saved=${XDG_CONFIG_HOME:-$HOME/.config}/luminous-classic-launcher-appdata-location
+entry=$HOME/.local/share/applications/luminous-classic-launcher.desktop
+
+# The launcher installs itself, starts from there and has an entry in the app menu.
+choose_place() {
+    local first=$data
+    go 20 - "Install it or keep it portable?"
+    picture question
+    go 20 "Install on this PC" "Where should it be installed?"
+    picture install-folder
+    look click "$(launcher_id)" Install mouse
+    app=$placed/LuminousClassicLauncher
+    data=$placed/Data
+    wait_for 60 "The installed launcher did not show its window" has_window
+    go 20 - "Which pack do you want to start with?"
+    is "the program and its data are in $placed" test -x "$app" -a -f "$data/config.json"
+    is "its folder is saved" grep -qx "$data" "$saved"
+    is "nothing is left in $first" test ! -e "$first"
+    cat "$entry"
+    is "the entry has a picture" test -s "$HOME/.local/share/icons/hicolor/256x256/apps/luminous-classic-launcher.png"
+    quit_app
+    LCL_GITHUB_API_URL=$address LCL_RELEASES_URL=$address/packs gio launch "$entry" >>"$results/launcher-says.txt" 2>&1 &
+    wait_for 60 "The app menu's entry did not start it" has_window
+    go 20 - "Which pack do you want to start with?"
+}
+
+# Settings make the installed launcher portable where it is.
+become_portable() {
+    local old_id end
+    python3 -c 'import json, sys
+settings = json.load(open(sys.argv[1]))
+settings["OnboardingCompleted"] = True
+json.dump(settings, open(sys.argv[1], "w"))' "$data/config.json"
+    echo '[]' >"$server/repos/Renverse420/Luminous-Classic-Launcher/releases"
+    start_app
+    go 20 "Config Not Finished" "Make it portable"
+    picture settings-launcher
+    go 20 "Make it portable" Cancel
+    picture portable-window
+    old_id=$(launcher_id)
+    look click "$old_id" "^Make it portable" mouse
+    end=$((SECONDS + 60))
+    until [ -n "$(launcher_id)" ] && [ "$(launcher_id)" != "$old_id" ] && has_window; do
+        if [ "$SECONDS" -ge "$end" ]; then
+            wrong "The portable launcher did not start"
+            return
+        fi
+        sleep 1
+    done
+    sleep 4
+    picture portable
+    is "it is portable now" test -f "$placed/portable-lcl.txt" -a -f "$data/config.json"
+    is "its folder is not saved elsewhere" test ! -e "$saved"
+    is "the app menu's entry is gone" test ! -e "$entry"
+    quit_app
+}
+
 start_app() {
     LCL_GITHUB_API_URL=$address LCL_RELEASES_URL=$address/packs nohup "$app" >>"$results/launcher-says.txt" 2>&1 &
     wait_for 60 "The launcher did not show its window" has_window
@@ -207,4 +265,5 @@ update_as_installed() {
     is "it is version $version now" cmp "$image" "$app"
     is "nothing of the update is left over" test -z "$(find "$(dirname "$app")" -name '*_new' -o -name update.sh)"
     quit_app
+    become_portable
 }

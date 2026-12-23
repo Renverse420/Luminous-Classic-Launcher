@@ -1,0 +1,253 @@
+# Installing the launcher, making it portable and moving it, as a player does it: placement.ps1 <folder with the program> <folder for pictures> first|settings
+# Only for GitHub's machines: it uses the real AppData, registry, Start menu and Downloads of the user it runs as.
+param([Parameter(Mandatory)][string]$Programs, [Parameter(Mandatory)][string]$Pictures, [Parameter(Mandatory)][ValidateSet('first', 'settings')][string]$Part)
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This would change the launcher that is installed here.' }
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+$ae = [Windows.Automation.AutomationElement]; $all = [Windows.Automation.Condition]::TrueCondition
+$name = 'LuminousClassicLauncher'; $appData = "$env:APPDATA\$name"; $installed = "$env:LOCALAPPDATA\Programs\$name"; $key = 'HKCU:\Software\LuminousClassicLauncher'
+$downloads = "$env:USERPROFILE\Downloads"; $downloaded = "$downloads\LuminousClassicLauncher.exe"; $portable = "$downloads\$name"
+$links = "$([Environment]::GetFolderPath('Programs'))\Luminous & Classic Launcher.lnk", "$([Environment]::GetFolderPath('DesktopDirectory'))\Luminous & Classic Launcher.lnk"
+$clock = [Diagnostics.Stopwatch]::StartNew(); $script:bad = 0; $script:shots = 0; $script:p = $null
+New-Item -ItemType Directory -Force $Pictures, $downloads | Out-Null
+
+function Write-Section($text) { "== $text ($([int]$clock.Elapsed.TotalSeconds) s)" }
+function Save-Picture($what) {
+    $script:shots++; $b = [Windows.Forms.SystemInformation]::VirtualScreen; $image = New-Object Drawing.Bitmap $b.Width, $b.Height
+    try { [Drawing.Graphics]::FromImage($image).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $image.Save(("$Pictures\{0:00}-$what.png" -f $script:shots)) } catch { "no picture: $_" }
+}
+function Test-That($what, $value) { if ($value) { "ok      $what" } else { $script:bad++; "FAILED  $what"; Save-Picture 'FAILED' } }
+function Get-Elements { @($ae::RootElement.FindAll('Children', (New-Object Windows.Automation.PropertyCondition($ae::ProcessIdProperty, $script:p.Id))) | ForEach-Object { $_.FindAll('Descendants', $all) }) }
+function Wait-Element($what, [scriptblock]$match, $seconds = 25) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.Elapsed.TotalSeconds -lt $seconds) {
+        try { $found = @(Get-Elements | Where-Object $match)[0]; if ($found) { return $found } } catch { }
+        Start-Sleep -Milliseconds 300
+    }
+    Save-Picture 'missing'
+    $seen = try { (Get-Elements | Where-Object { $_.Current.Name } | ForEach-Object { "$($_.Current.Name)[$($_.Current.AutomationId)]" } | Select-Object -Unique -First 60) -join ' | ' } catch { "$_" }
+    throw "'$what' did not come. On screen: $seen"
+}
+function Wait-Text($text) { [void](Wait-Element $text { $_.Current.Name -like $text }); "ok      on screen: $text" }
+function Test-Text($text) { [bool]@(try { Get-Elements | Where-Object { $_.Current.Name -like $text } } catch { }) }
+function Push-Button($id) {
+    for ($n = 1; ; $n++) {
+        $button = Wait-Element $id { $_.Current.AutomationId -eq $id -and $_.Current.IsEnabled }
+        try { $button.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); "        press $id"; return } catch { if ($n -ge 5) { throw }; Start-Sleep -Milliseconds 500 }
+    }
+}
+function Get-Folder($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).Current.Name }
+# The launcher that runs from this program, once it shows a window
+function Wait-Launcher($program, $not = 0) {
+    $t = [Diagnostics.Stopwatch]::StartNew()
+    while ($t.Elapsed.TotalSeconds -lt 60) {
+        $found = @(Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $program -and $_.Id -ne $not -and $_.MainWindowHandle -ne 0 })[0]
+        if ($found) { $script:p = $found; "ok      runs: $program ($([int]$t.Elapsed.TotalSeconds) s)"; return }
+        Start-Sleep -Milliseconds 300
+    }
+    Save-Picture 'not-running'
+    throw "no launcher runs from $program; running: $((Get-Process $name -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Path) window $($_.MainWindowHandle)" }) -join ', ')"
+}
+function Start-Launcher($program) { Start-Process $program; Wait-Launcher ($program -replace '.*\.lnk$', "$installed\$name.exe") }
+function Stop-Launcher { [void]$script:p.CloseMainWindow(); if (-not $script:p.WaitForExit(15000)) { $script:bad++; 'FAILED  it did not close'; $script:p.Kill(); $script:p.WaitForExit() } }
+function Get-Saved { (Get-ItemProperty $key -ErrorAction SilentlyContinue).AppDataLocation }
+function Test-NothingElsewhere {
+    Test-That 'nothing in AppData' (-not (Test-Path $appData))
+    Test-That "nothing in the registry ($(Get-Saved))" (-not (Get-Saved))
+}
+function Get-Config($folder) { Get-Content "$folder\config.json" -Raw | ConvertFrom-Json }
+function Set-Config($folder, [hashtable]$values) {
+    $file = "$folder\config.json"; $config = if (Test-Path $file) { Get-Config $folder } else { New-Object PSObject }
+    foreach ($k in $values.Keys) { $config | Add-Member -Force -NotePropertyName $k -NotePropertyValue $values[$k] }
+    New-Item -ItemType Directory -Force $folder | Out-Null; [IO.File]::WriteAllText($file, ($config | ConvertTo-Json -Depth 20))
+}
+# What a pack leaves in the data folder, in small
+function Add-Pack($folder) {
+    New-Item -ItemType Directory -Force "$folder\Packs\Luminous\LumReduxBETA\Binaries" | Out-Null
+    Set-Content "$folder\Packs\Luminous\LumReduxBETA\Binaries\Version.txt" "148`nBeta 148"
+    foreach ($i in 1..40) { [IO.File]::WriteAllBytes("$folder\Packs\Luminous\LumReduxBETA\$i.szs", (New-Object byte[] 2000000)) }
+}
+function Test-Pack($folder) { Test-That "the pack is in $folder" (@(Get-ChildItem "$folder\Packs\Luminous\LumReduxBETA" -Filter *.szs -ErrorAction SilentlyContinue).Count -eq 40) }
+function Install-Launcher([switch]$Look) {
+    Start-Launcher $downloaded
+    Wait-Text 'Install it or keep it portable?'
+    if ($Look) { Save-Picture 'question' }
+    Push-Button 'InstallTile'
+    $folder = Get-Folder 'PlacementFolderText'
+    Test-That "it suggests $folder" ($folder -eq $installed)
+    if ($Look) { Start-Sleep 1; Save-Picture 'install-folder' }
+    Push-Button 'PlaceButton'
+    Wait-Launcher "$installed\$name.exe"
+    Wait-Text 'Which pack do you want to start with?'
+}
+function Open-Portable {
+    (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Push-Button 'MakePortableButton'
+    [void](Wait-Element 'ConvertButton' { $_.Current.AutomationId -eq 'ConvertButton' }); Start-Sleep 1
+}
+
+Copy-Item "$Programs\LuminousClassicLauncher.exe" $downloaded
+Set-Content "$downloads\holiday.txt" 'another file'
+Set-Content -LiteralPath $downloaded -Stream Zone.Identifier "[ZoneTransfer]`r`nZoneId=3" # as a browser leaves it; Unblock is what "Run anyway" comes to
+Test-That 'this machine has no launcher yet' (-not (Test-Path $appData) -and -not (Test-Path $installed) -and -not (Get-Saved))
+$env:SEE_MASK_NOZONECHECKS = '1' # Windows' own question about a downloaded file, which nobody could answer here
+
+try {
+if ($Part -eq 'first') {
+    Write-Section 'Install'
+    Install-Launcher -Look
+    Start-Sleep 1; Save-Picture 'installed'
+    Test-That 'the data is next to it' (Test-Path "$installed\Data\config.json")
+    Test-That "the registry names it ($(Get-Saved))" ((Get-Saved) -eq "$installed\Data")
+    Test-That 'nothing in AppData' (-not (Test-Path $appData))
+    Test-That 'it has no "downloaded" mark' (-not (Get-Item "$installed\$name.exe" -Stream Zone.Identifier -ErrorAction SilentlyContinue))
+    Test-That 'it is not portable' (-not (Test-Path "$installed\portable-lcl.txt"))
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($link in $links) { Test-That "the shortcut $link" ((Test-Path $link) -and $shell.CreateShortcut($link).TargetPath -eq "$installed\$name.exe") }
+    Get-ChildItem $installed -Recurse -File | ForEach-Object { "        $($_.FullName.Substring($installed.Length + 1)) $($_.Length)" } | Select-Object -First 15
+    Stop-Launcher
+
+    Write-Section 'From the Start menu'
+    Start-Launcher $links[0]
+    Wait-Text 'Which pack do you want to start with?'
+    Stop-Launcher
+    Test-That 'still nothing in AppData' (-not (Test-Path $appData))
+
+    Write-Section 'It updates itself'
+    New-Item -ItemType Directory -Force C:\server | Out-Null
+    $new = "C:\server\LuminousClassicLauncher.exe"; Copy-Item "$Programs\LuminousClassicLauncher.exe" $new
+    $end = [IO.File]::Open($new, 'Append'); $end.WriteByte(0); $end.Close() # to tell it from the old one
+    $server = Start-Process python -ArgumentList '-I', "$PSScriptRoot\fake_github.py", 8765, 9.9.9, $new -PassThru -WindowStyle Hidden
+    $env:LCL_GITHUB_API_URL = 'http://127.0.0.1:8765'
+    Start-Launcher "$installed\$name.exe"
+    $old = $script:p.Id
+    Push-Button 'YesButton'
+    Wait-Launcher "$installed\$name.exe" $old
+    Test-That 'the program is the new one' ((Get-FileHash "$installed\$name.exe").Hash -eq (Get-FileHash $new).Hash)
+    Test-That 'its data stayed' (Test-Path "$installed\Data\config.json")
+    Stop-Launcher
+    $env:LCL_GITHUB_API_URL = $null; Stop-Process -Id $server.Id
+
+    Write-Section 'Deleted by hand, then portable'
+    Remove-Item $installed -Recurse -Force
+    Remove-Item $links
+    Start-Launcher $downloaded
+    Wait-Text 'Install it or keep it portable?'
+    Push-Button 'PortableTile'
+    $folder = Get-Folder 'PlacementFolderText'
+    Test-That "it suggests $folder" ($folder -eq $portable)
+    Start-Sleep 1; Save-Picture 'portable-folder'
+    Push-Button 'PlaceButton'
+    Wait-Launcher "$portable\$name.exe"
+    Wait-Text 'Which pack do you want to start with?'
+    Test-That 'the marker and the data are there' ((Test-Path "$portable\portable-lcl.txt") -and (Test-Path "$portable\Data\config.json"))
+    Test-That 'no shortcuts' (-not (Test-Path $links[0]) -and -not (Test-Path $links[1]))
+    Test-NothingElsewhere
+    Stop-Launcher
+
+    Write-Section 'On a stick, with another drive letter each time'
+    New-Item -ItemType Directory C:\stick, "$portable\Games", 'C:\elsewhere' | Out-Null
+    Set-Content "$portable\Games\game.iso" 'x'
+    Set-Config "$portable\Data" @{ OnboardingCompleted = $true; GameLocation = "$portable\Games\game.iso" }
+    Move-Item $portable C:\stick\
+    foreach ($letter in 'X:', 'Y:') {
+        subst $letter C:\stick
+        Start-Launcher "$letter\$name\$name.exe"
+        Start-Sleep 4
+        Save-Picture "stick-$($letter[0])"
+        Stop-Launcher
+        $config = Get-Config "$letter\$name\Data"
+        Test-That "the game file moved along: $($config.GameLocation)" ($config.GameLocation -eq "$letter\$name\Games\game.iso")
+        subst $letter /D
+    }
+    Test-NothingElsewhere
+}
+else {
+    Write-Section 'A launcher in use before there was a choice: no question'
+    Set-Config $appData @{ OnboardingCompleted = $true }
+    Add-Pack $appData
+    Start-Launcher $downloaded
+    Start-Sleep 4
+    Save-Picture 'used'
+    Test-That 'it asks nothing' (-not (Test-Text 'Install it or keep it portable?'))
+
+    Write-Section 'It becomes portable'
+    Open-Portable
+    Save-Picture 'window-used'
+    $folder = Get-Folder 'FolderText'
+    Test-That "it suggests $folder" ($folder -eq $portable)
+    $before = $clock.Elapsed.TotalSeconds
+    Push-Button 'ConvertButton'
+    Wait-Launcher "$portable\$name.exe"
+    "        after $([int]($clock.Elapsed.TotalSeconds - $before)) s"
+    Start-Sleep 4; Save-Picture 'portable-now'
+    Test-That 'it asks nothing' (-not (Test-Text 'Install it or keep it portable?'))
+    Test-Pack "$portable\Data"
+    Test-NothingElsewhere
+    Test-That 'the downloaded file stays' (Test-Path $downloaded)
+    Stop-Launcher
+    Remove-Item $portable -Recurse -Force
+
+    Write-Section 'An installed one becomes portable where it is'
+    Install-Launcher
+    Stop-Launcher
+    Set-Config "$installed\Data" @{ OnboardingCompleted = $true }
+    Add-Pack "$installed\Data"
+    Start-Launcher $links[1]
+    Open-Portable
+    Save-Picture 'window-installed'
+    $folder = Get-Folder 'FolderText'
+    Test-That "it suggests $folder" ($folder -eq $installed)
+    $old = $script:p.Id
+    Push-Button 'ConvertButton'
+    Wait-Launcher "$installed\$name.exe" $old
+    Test-That 'the marker is there' (Test-Path "$installed\portable-lcl.txt")
+    Test-Pack "$installed\Data"
+    Test-NothingElsewhere
+    Test-That 'the shortcuts are gone' (-not (Test-Path $links[0]) -and -not (Test-Path $links[1]))
+    (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Wait-Text "Everything is in $installed.*"
+    Start-Sleep 1; Save-Picture 'settings-portable'
+    Test-That 'it is not offered again' (-not @(Get-Elements | Where-Object { $_.Current.AutomationId -eq 'MakePortableButton' }))
+    Stop-Launcher
+    Remove-Item $installed -Recurse -Force
+
+    Write-Section 'An installed one moves to another drive'
+    New-Item -ItemType Directory C:\stick | Out-Null; subst X: C:\stick
+    Install-Launcher
+    Stop-Launcher
+    Set-Config "$installed\Data" @{ OnboardingCompleted = $true }
+    Add-Pack "$installed\Data"
+    Start-Launcher $links[0]
+    Open-Portable
+    Push-Button 'ChangeButton'
+    # Windows' own window for folders
+    $picker = $null; $t = [Diagnostics.Stopwatch]::StartNew()
+    while (-not $picker -and $t.Elapsed.TotalSeconds -lt 20) { Start-Sleep -Milliseconds 500; $picker = @(Get-Elements | Where-Object { $_.Current.AutomationId -eq '1152' })[0] }
+    Save-Picture 'picker'
+    $picker.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('X:\')
+    Start-Sleep 1
+    (Wait-Element 'Select Folder' { $_.Current.AutomationId -eq '1' -and $_.Current.ClassName -eq 'Button' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep 2
+    Save-Picture 'window-stick'
+    $folder = Get-Folder 'FolderText'
+    Test-That "it uses $folder" ($folder -eq "X:\$name")
+    Push-Button 'ConvertButton'
+    Start-Sleep -Milliseconds 300; Save-Picture 'moving'
+    Wait-Launcher "X:\$name\$name.exe"
+    Start-Sleep 4; Save-Picture 'on-the-stick'
+    Test-Pack "X:\$name\Data"
+    Test-NothingElsewhere
+    Test-That 'the shortcuts are gone' (-not (Test-Path $links[0]) -and -not (Test-Path $links[1]))
+    Test-That 'the installed program is gone' (-not (Test-Path $installed))
+    Stop-Launcher
+    subst X: /D
+}
+}
+catch { $script:bad++; "FAILED  $_"; $_.ScriptStackTrace; Save-Picture 'FAILED' }
+finally {
+    Get-Process $name -ErrorAction SilentlyContinue | ForEach-Object { $_.Kill() }
+    foreach ($d in $appData, "$installed\Data", "$portable\Data", "C:\stick\$name\Data") { if (Test-Path "$d\logs") { New-Item -ItemType Directory -Force "$Pictures\logs" | Out-Null; Get-ChildItem "$d\logs" -File | ForEach-Object { Copy-Item $_.FullName ("$Pictures\logs\" + ($d -replace '[:\\]', '_') + "_$($_.Name)") } } }
+}
+Write-Section "Done: $($script:bad) failed"
+exit [int]($script:bad -gt 0)
