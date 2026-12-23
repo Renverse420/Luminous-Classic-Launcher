@@ -602,10 +602,22 @@ public partial class WhWzSettings : UserControl
     private void UpdatePortableRow()
     {
         var folder = ApplicationData.PortableFolderPath;
-        PortableStatusText.Text = folder is null ? t("portable.description") : t("portable.active", new { path = folder });
+        PortableStatusText.Text =
+            folder is null ? t("portable.description")
+            : ApplicationData.IsCustom ? t("portable.data_elsewhere", new { path = folder })
+            : t("portable.active", new { path = folder });
+        PortableOpenButton.IsVisible = folder is not null;
+        // A portable launcher keeps its files with it. Only where they were put elsewhere earlier, this leads back.
+        AppDataLocationRow.IsVisible = folder is null || ApplicationData.IsCustom;
         MakePortableButton.IsVisible = Placement.CanMakePortable;
         MakePortableButton.IsEnabled = !_isMovingAppData;
         PortableRow.IsVisible = folder is not null || Placement.CanMakePortable;
+    }
+
+    private void PortableOpen_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (ApplicationData.PortableFolderPath is { } folder)
+            FilePicker.OpenFolder(folder);
     }
 
     private async void MakePortable_OnClick(object sender, RoutedEventArgs e)
