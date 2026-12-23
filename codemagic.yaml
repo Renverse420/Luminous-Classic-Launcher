@@ -72,6 +72,23 @@ workflows:
     artifacts:
       - checks
 
+  # Only the way to the setup's second page, with the released version and this one in turn (macos/tour/first-page.sh)
+  first-page:
+    name: The setup's first page
+    instance_type: mac_mini_m2
+    max_build_duration: 35
+    environment: *environment
+    scripts:
+      - *this-mac
+      - *dotnet
+      - *build
+      - name: Get the released version
+        script: curl --silent --show-error --fail --location --output released.dmg https://github.com/Renverse420/Luminous-Classic-Launcher/releases/download/v1.2.0/LuminousClassicLauncher_macOS_arm64.dmg
+      - name: Go to the second page again and again
+        script: AT_DESKTOP_SECONDS=1500 bash macos/tour/at-desktop.sh bash macos/tour/first-page.sh macos checks/first-page 1250 released=released.dmg new=artifacts/LuminousClassicLauncher_macOS_arm64.dmg
+    artifacts:
+      - checks
+
   # The version for Intel Macs, on the same Mac through Apple's Rosetta: Codemagic has no Intel Macs in the free plan.
   tour-intel:
     name: Tour of the macOS app for Intel
