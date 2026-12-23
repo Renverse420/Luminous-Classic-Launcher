@@ -61,9 +61,25 @@ is() { # is <what> <command...>
     fi
 }
 section() { echo "== $* ($SECONDS s)"; }
+# Requests that nobody answers kept a closed launcher running for half a minute (before 1.2.0).
+ends_soon() {
+    local from
+    ask_to_quit
+    from=$SECONDS
+    until is_gone; do
+        if [ $((SECONDS - from)) -ge 40 ]; then
+            echo "It still runs after 40 s"
+            kill -9 "$(launcher_id)"
+            return 1
+        fi
+        sleep 0.2
+    done
+    echo "It ended after $((SECONDS - from)) s"
+    [ $((SECONDS - from)) -le 5 ]
+}
 
 # What differs between a Mac, Linux and the rehearsal on Windows: look (tour-ui.swift, tour-ui.py, ui.ps1), get_app, choose_place, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
-# stop_dolphin, play_with_log, app_menu, update_as_installed, crashes.
+# stop_dolphin, play_with_log, app_menu, start_silent and ask_to_quit with closes_after, update_as_installed, crashes.
 . "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
 
 section "Getting the app"
@@ -153,6 +169,20 @@ done
 eject_card
 quit_app
 check_log
+
+section "Closing it while the internet doesn't answer"
+silent=http://127.0.0.1:8766
+python3 -c 'import socket, time
+quiet = socket.create_server(("127.0.0.1", 8766), backlog=100)
+time.sleep(150)' &
+silent_id=$!
+for seconds in ${closes_after:-}; do
+    start_silent
+    sleep "$seconds"
+    picture "silent-$seconds"
+    is "It ends at once when it is closed after $seconds seconds" ends_soon
+done
+kill "$silent_id"
 
 section "An older version, installed as a player installs it, updates itself"
 update_as_installed
