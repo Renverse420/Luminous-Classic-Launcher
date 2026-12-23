@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [first, settings]
+        part: [first, settings, uninstall, back]
     runs-on: windows-latest
     timeout-minutes: 12
     steps:

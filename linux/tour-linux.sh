@@ -89,6 +89,37 @@ json.dump(settings, open(sys.argv[1], "w"))' "$data/config.json"
     is "its folder is not saved elsewhere" test ! -e "$saved"
     is "the app menu's entry is gone" test ! -e "$entry"
     quit_app
+    become_installed
+}
+
+# Taken along to another folder, and installed on this computer from there.
+become_installed() {
+    local stick="$HOME/my stick/launcher" end
+    mkdir -p "$(dirname "$stick")"
+    mv "$placed" "$stick"
+    app=$stick/LuminousClassicLauncher
+    start_app
+    go 20 "Config Not Finished" "Install on this PC"
+    picture settings-portable
+    go 20 "Install on this PC" Cancel
+    picture install-window
+    look click "$(launcher_id)" "^Install" mouse
+    app=$placed/LuminousClassicLauncher
+    end=$((SECONDS + 60))
+    until [ -n "$(launcher_id)" ] && has_window; do
+        if [ "$SECONDS" -ge "$end" ]; then
+            wrong "The installed launcher did not start"
+            return
+        fi
+        sleep 1
+    done
+    sleep 4
+    picture installed-again
+    is "it is installed now" test -x "$app" -a -f "$data/config.json" -a ! -e "$placed/portable-lcl.txt"
+    is "its folder is saved" grep -qx "$data" "$saved"
+    is "the app menu has it again" grep -q "$app" "$entry"
+    is "the portable folder is gone" test ! -e "$stick"
+    quit_app
 }
 
 start_app() {
