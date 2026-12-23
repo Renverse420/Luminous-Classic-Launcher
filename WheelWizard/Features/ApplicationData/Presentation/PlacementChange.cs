@@ -7,36 +7,47 @@ using WheelWizard.Views.Shell;
 
 namespace WheelWizard.ApplicationData.Presentation;
 
-public sealed class PortableConversion(ILauncherPlacement placement, IModalFactory modals, IApplicationProcess application)
-    : IPortableConversion
+public sealed class PlacementChange(ILauncherPlacement placement, IModalFactory modals, IApplicationProcess application) : IPlacementChange
 {
-    public async Task RunAsync(Action<bool>? setBusy = null)
+    public async Task RunAsync(LauncherPlacementMode mode, Action<bool>? setBusy = null)
     {
-        if (await modals.Create<PortableWindow>().ChooseFolderAsync() is not { } folder)
+        if (await modals.Create<PlacementWindow>().ChooseAsync(mode) is not { } choice)
             return;
 
+        var isPortable = mode == LauncherPlacementMode.Portable;
         setBusy?.Invoke(true);
         // Closing halfway would leave a part of the files in the new folder.
         var layout = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow as Layout;
         layout?.SetCloseBlocked(true);
         try
         {
-            var window = new ProgressWindow(t("portable.moving")).SetExtraText(folder).SetGoal(t("portable.moving"));
+            var moving = isPortable ? t("portable.moving") : t("installed.moving");
+            var window = new ProgressWindow(moving).SetExtraText(choice.Folder).SetGoal(moving);
             window.Show();
             var progress = new Progress<double>(value => window.UpdateProgress((int)Math.Clamp(Math.Round(value * 100), 0, 100)));
-            var result = await placement.PlaceAsync(LauncherPlacementMode.Portable, folder, desktopShortcut: false, progress);
+            var result = await placement.PlaceAsync(mode, choice.Folder, choice.DesktopShortcut, progress);
             window.Close();
             if (result.IsFailure)
             {
-                await ShowAsync(MessageBoxWindow.MessageType.Error, t("portable.failed"), result.Error.Message);
+                await ShowAsync(
+                    MessageBoxWindow.MessageType.Error,
+                    isPortable ? t("portable.failed") : t("installed.failed"),
+                    result.Error.Message
+                );
                 return;
             }
 
             if (result.Value.LeftBehind is { } earlier)
                 await ShowAsync(
                     MessageBoxWindow.MessageType.Warning,
-                    t("portable.left_behind.title"),
+                    isPortable ? t("portable.left_behind.title") : t("installed.left_behind"),
                     t("portable.left_behind.extra", new { path = earlier })
+                );
+            if (result.Value.ShortcutError is not null)
+                await ShowAsync(
+                    MessageBoxWindow.MessageType.Warning,
+                    t("onboarding.place_no_shortcut.title"),
+                    t("onboarding.place_no_shortcut.extra", new { path = result.Value.ProgramPath })
                 );
             var restarted = placement.Restart(result.Value);
             if (restarted.IsFailure)

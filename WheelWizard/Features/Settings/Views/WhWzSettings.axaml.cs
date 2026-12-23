@@ -57,13 +57,13 @@ public partial class WhWzSettings : UserControl
 
     private ILauncherPlacement Placement { get; }
 
-    private IPortableConversion PortableConversion { get; }
+    private IPlacementChange PlacementChange { get; }
 
     public WhWzSettings(
         IFileSystem fileSystem,
         IApplicationDataRelocation dataRelocation,
         ILauncherPlacement placement,
-        IPortableConversion portableConversion,
+        IPlacementChange placementChange,
         IFilePickerService filePicker,
         IDolphinPaths dolphinPaths,
         ISettingsManager settingsService,
@@ -89,7 +89,7 @@ public partial class WhWzSettings : UserControl
         ApplicationData = applicationData;
         DataRelocation = dataRelocation;
         Placement = placement;
-        PortableConversion = portableConversion;
+        PlacementChange = placementChange;
         InitializeComponent();
         ConfigureLocationFieldsForActiveFrontend();
         UpdateLocationRows();
@@ -614,6 +614,8 @@ public partial class WhWzSettings : UserControl
         AppDataLocationRow.IsVisible = folder is null || ApplicationData.IsCustom;
         MakePortableButton.IsVisible = Placement.CanMakePortable;
         MakePortableButton.IsEnabled = !_isMovingAppData;
+        InstallButton.IsVisible = Placement.CanInstall;
+        InstallButton.IsEnabled = !_isMovingAppData;
         PortableRow.IsVisible = folder is not null || Placement.CanMakePortable;
     }
 
@@ -623,17 +625,22 @@ public partial class WhWzSettings : UserControl
             FilePicker.OpenFolder(folder);
     }
 
-    private async void MakePortable_OnClick(object sender, RoutedEventArgs e)
+    private void MakePortable_OnClick(object sender, RoutedEventArgs e) => ChangePlacement(LauncherPlacementMode.Portable);
+
+    private void Install_OnClick(object sender, RoutedEventArgs e) => ChangePlacement(LauncherPlacementMode.Installed);
+
+    private async void ChangePlacement(LauncherPlacementMode mode)
     {
         if (_isMovingAppData)
             return;
-        await PortableConversion.RunAsync(SetAppDataLocationBusyState);
+        await PlacementChange.RunAsync(mode, SetAppDataLocationBusyState);
         UpdateAppDataLocationUi();
     }
 
     private void SetAppDataLocationBusyState(bool isBusy)
     {
         MakePortableButton.IsEnabled = !isBusy;
+        InstallButton.IsEnabled = !isBusy;
         _isMovingAppData = isBusy;
         AppDataLocationChangeButton.IsEnabled = !isBusy;
         AppDataLocationResetButton.IsEnabled = !isBusy && CanResetAppData;

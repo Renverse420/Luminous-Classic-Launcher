@@ -21,10 +21,11 @@ public sealed class ApplicationDataDirectories
     /// <summary>The folder a portable program keeps everything in, otherwise <see langword="null"/>.</summary>
     public string? PortableFolderPath { get; }
 
-    public ApplicationDataDirectories(IFileSystem fileSystem, IRuntimeEnvironment environment)
+    /// <param name="ignorePortable">The folders of a launcher that is not portable, although this one may be.</param>
+    public ApplicationDataDirectories(IFileSystem fileSystem, IRuntimeEnvironment environment, bool ignorePortable = false)
     {
         var sandboxed = environment.IsFlatpakSandboxed(fileSystem);
-        var portable = !sandboxed && fileSystem.File.Exists(PortableMarkerName);
+        var portable = !ignorePortable && !sandboxed && fileSystem.File.Exists(PortableMarkerName);
         PortableFolderPath = portable ? fileSystem.Path.NormalizePath(".") : null;
         var baseDirectory = PortableFolderPath ?? environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         DefaultDirectoryPath = portable
@@ -39,6 +40,10 @@ public sealed class ApplicationDataDirectories
         var earlier = fileSystem.Path.Combine(programFolder, FolderName);
         var isEarlier =
             fileSystem.Directory.Exists(earlier) && fileSystem.File.Exists(fileSystem.Path.Combine(programFolder, PortableMarkerName));
-        return isEarlier ? earlier : fileSystem.Path.Combine(programFolder, PlacedDataFolderName);
+        return isEarlier ? earlier : InstalledDataFolder(fileSystem, programFolder);
     }
+
+    /// <summary>The same for an installed program, which never has the earlier name.</summary>
+    public static string InstalledDataFolder(IFileSystem fileSystem, string programFolder) =>
+        fileSystem.Path.Combine(programFolder, PlacedDataFolderName);
 }

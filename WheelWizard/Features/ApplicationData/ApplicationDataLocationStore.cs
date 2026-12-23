@@ -44,8 +44,16 @@ public sealed class WindowsApplicationDataLocationStore : IApplicationDataLocati
             throw new PlatformNotSupportedException();
         if (location is null)
         {
-            using var key = Registry.CurrentUser.OpenSubKey(KeyPath, writable: true);
-            key?.DeleteValue(ValueName, throwOnMissingValue: false);
+            using (var key = Registry.CurrentUser.OpenSubKey(KeyPath, writable: true))
+            {
+                if (key is null)
+                    return;
+                key.DeleteValue(ValueName, throwOnMissingValue: false);
+                if (key.ValueCount > 0 || key.SubKeyCount > 0)
+                    return;
+            }
+            // Nothing stays behind when the launcher was uninstalled or is portable now.
+            Registry.CurrentUser.DeleteSubKey(KeyPath, throwOnMissingSubKey: false);
         }
         else
         {
