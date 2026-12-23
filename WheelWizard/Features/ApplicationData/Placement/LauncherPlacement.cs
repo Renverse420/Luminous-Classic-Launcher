@@ -20,6 +20,7 @@ public sealed class LauncherPlacement(
     ISettingsManager settings,
     IApplicationLogFiles logFiles,
     ILauncherShortcuts shortcuts,
+    IPortablePaths paths,
     ILogger<LauncherPlacement> logger
 ) : ILauncherPlacement
 {
@@ -224,6 +225,7 @@ public sealed class LauncherPlacement(
             logger.LogInformation("The launcher gets its place: {Mode} in {Folder}", mode, folder);
             // The log files are moved too. They stay closed after that: this program ends now, and must not make its old folder again.
             pausedLogs = logFiles.Pause();
+            var earlierData = applicationData.DirectoryPath;
             string? leftBehind = null;
             var moved =
                 mode == LauncherPlacementMode.Portable
@@ -242,6 +244,7 @@ public sealed class LauncherPlacement(
             {
                 fileSystem.File.Move(unfinishedMarker, marker, overwrite: true);
                 ForgetDataFolder(data);
+                paths.Follow(earlierData, data);
                 // They would open a launcher without its data.
                 if (shortcuts.Remove() is { IsFailure: true } kept)
                     logger.LogWarning("The shortcuts of the installed launcher stay: {Message}", kept.Error.Message);
