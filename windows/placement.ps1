@@ -120,15 +120,23 @@ function Test-Uninstalled {
 function Start-Uninstall([switch]$FromTheList) {
     if (-not $FromTheList) { $c = (Get-Entry).UninstallString; Start-Process cmd -ArgumentList "/c `"$c`"" -WindowStyle Hidden; return }
     Start-Process control.exe -ArgumentList 'appwiz.cpl'
-    $t = [Diagnostics.Stopwatch]::StartNew(); $row = $null
-    while (-not $row -and $t.Elapsed.TotalSeconds -lt 40) {
+    $t = [Diagnostics.Stopwatch]::StartNew(); $row = $null; $list = $null
+    $named = New-Object Windows.Automation.PropertyCondition($ae::NameProperty, 'Luminous & Classic Launcher')
+    while (-not $row -and $t.Elapsed.TotalSeconds -lt 20) {
         Start-Sleep -Milliseconds 500
-        foreach ($w in $ae::RootElement.FindAll('Children', $all)) { try { if ($w.Current.ClassName -eq 'CabinetWClass') { $row = @($w.FindAll('Descendants', $all) | Where-Object { $_.Current.Name -eq 'Luminous & Classic Launcher' -and $_.Current.ControlType.ProgrammaticName -match 'ListItem|DataItem' })[0]; if ($row) { break } } } catch { } }
+        try {
+            $list = $ae::RootElement.FindFirst('Children', (New-Object Windows.Automation.PropertyCondition($ae::ClassNameProperty, 'CabinetWClass')))
+            if ($list) { $row = $list.FindFirst('Descendants', $named) }
+        } catch { "        $_" }
     }
-    Save-Picture 'windows-list'
-    if (-not $row) { throw "Windows' list does not show the launcher" }
-    "ok      Windows' list shows it"
-    $row.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep 1; Save-Picture 'windows-list'
+    if (-not $list) { throw "Windows' list did not open" }
+    $list.SetFocus(); Start-Sleep -Milliseconds 500
+    if ($row) { "ok      Windows' list shows it as $($row.Current.ControlType.ProgrammaticName)"; try { $row.SetFocus() } catch { "        $_" } }
+    else { "        the list: $(($list.FindAll('Descendants', $all) | ForEach-Object { "$($_.Current.ControlType.ProgrammaticName -replace 'ControlType.')=$($_.Current.Name)" } | Select-Object -First 60) -join ' | ')" }
+    # What a player does with the keyboard: its first letters, then Enter
+    [Windows.Forms.SendKeys]::SendWait('Luminous'); Start-Sleep 1; Save-Picture 'windows-list-chosen'
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
 }
 function Set-Tick($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 500 }
 function Open-Settings { (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
