@@ -13,6 +13,9 @@ namespace WheelWizard.ApplicationData.Placement;
 public interface IPortablePaths
 {
     void Follow();
+
+    /// <summary>The same right after everything was moved from <paramref name="before"/> to <paramref name="folder"/>.</summary>
+    void Follow(string before, string folder);
 }
 
 public sealed class PortablePaths(
@@ -33,13 +36,18 @@ public sealed class PortablePaths(
         if (!string.IsNullOrWhiteSpace(before))
         {
             logger.LogInformation("The portable launcher was moved from {Before} to {Folder}", before, folder);
-            // Whether a user folder is valid depends on the Dolphin it belongs to, so that one goes first.
-            Follow(settings.DOLPHIN_LOCATION, before, folder);
-            Follow(settings.USER_FOLDER_PATH, before, folder);
-            Follow(settings.GAME_LOCATION, before, folder);
+            Follow(before, folder);
         }
 
         settings.Set(settings.PORTABLE_FOLDER, folder);
+    }
+
+    public void Follow(string before, string folder)
+    {
+        // Whether a user folder is valid depends on the Dolphin it belongs to, so that one goes first.
+        Follow(settings.DOLPHIN_LOCATION, before, folder);
+        Follow(settings.USER_FOLDER_PATH, before, folder);
+        Follow(settings.GAME_LOCATION, before, folder);
     }
 
     private void Follow(Setting<string> setting, string before, string folder)
