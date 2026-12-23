@@ -103,7 +103,13 @@ public sealed class LinuxDolphinInstaller(IUnixCommandService commandEnvironment
         if (installDolphinResult.Value != 0)
             return Fail($"Dolphin installation failed with exit code {installDolphinResult.Value}.");
 
-        var launchResult = await processService.LaunchAndStopAsync("flatpak", "run org.DolphinEmu.dolphin-emu", TimeSpan.FromSeconds(4));
+        // Dolphin creates its folders at its first start. It runs in a sandbox of its own, which outlives the command that is
+        // stopped here: without the option its window would stay open, in front of this one.
+        var launchResult = await processService.LaunchAndStopAsync(
+            "flatpak",
+            "run --die-with-parent org.DolphinEmu.dolphin-emu",
+            TimeSpan.FromSeconds(4)
+        );
         return launchResult.IsFailure ? launchResult.Error : Ok();
     }
 
