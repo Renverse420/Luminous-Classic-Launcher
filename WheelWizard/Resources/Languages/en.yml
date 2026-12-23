@@ -18,6 +18,7 @@ en:
     keep_installing: Keep installing
     launch_dolphin: Launch Dolphin
     leave: Leave
+    make_folder: Make a new folder
     link:
       github: Source code
     maybe_later: Maybe Later
@@ -38,6 +39,7 @@ en:
     undo: Undo
     unfavorite: Unfavorite
     update: Update
+    use_this_folder: Use this folder
     view_custom_chars: View Custom Characters
     view_room: View Room
     'yes': 'Yes'
@@ -123,6 +125,7 @@ en:
     creator_name_less11: Creator name must be less than 11 characters long.
     name_must_between: Names must be between 3 and 10 characters long.
   helper_text:
+    dolphin_user_folder: Where Dolphin keeps its settings and saves
     enable_animations: This enables the animations in the launcher
     end_with_exe: Path must end with .exe
     end_with_x: 'Path can end with:'
@@ -344,6 +347,16 @@ en:
         If you dont know what all of this means, just click yes :)
         Dolphin Emulator folder found. Would you like to use this folder?
       title: Dolphin Emulator Folder Found
+    dolphin_folder:
+      cant_save_title: Dolphin can't save in this folder
+      cant_save: Dolphin isn't allowed to save there, so your progress and settings would be lost.
+      program_title: This is the folder of the Dolphin program
+      program: Dolphin keeps its settings and saves in another folder.
+      not_found_title: No Dolphin folder found
+      not_found: The launcher didn't find the folder where your Dolphin keeps its settings and saves.
+      use_found: Should it use this one?
+      make_new: Should the launcher make a new one?
+      make_and_copy: Should the launcher make a new one and copy your Miis, saves and controller settings into it?
     dolphin_outdated:
       extra: |-
         This version of Dolphin (%{currentVersion}) has a known security issue where malicious game files, mods, or cheating online players can infect your PC with malware.

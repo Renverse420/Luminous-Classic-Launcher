@@ -144,6 +144,9 @@
                             <StackPanel Grid.Column="1" Margin="0,0,16,0" Spacing="3" VerticalAlignment="Center">
                                 <components1:FormFieldLabel x:Name="DolphinUserFolderLabel"
                                                             Text="{loc:T option.dolphin_user_path}" />
+                                <SelectableTextBlock x:Name="DolphinUserFolderValueText"
+                                                     Classes="TinyText"
+                                                     TextWrapping="Wrap" />
                             </StackPanel>
                             <components1:ActionButton Grid.Column="2"
                                                 x:Name="DolphinUserFolderChangeButton"

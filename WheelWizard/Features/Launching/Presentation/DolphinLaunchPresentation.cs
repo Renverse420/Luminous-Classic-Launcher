@@ -6,7 +6,7 @@ using WheelWizard.Views.Shell;
 
 namespace WheelWizard.Launching.Presentation;
 
-public sealed class DolphinLaunchPresentation : IDolphinLaunchPresentation
+public sealed class DolphinLaunchPresentation(IDolphinFolderService folders) : IDolphinLaunchPresentation
 {
     public async Task ShowUnverifiedVersionAsync() =>
         await new MessageBoxWindow()
@@ -30,6 +30,14 @@ public sealed class DolphinLaunchPresentation : IDolphinLaunchPresentation
         if (await popup.AwaitAnswer())
             return DolphinVersionAction.Update;
         return popup.NoButtonClicked ? DolphinVersionAction.PlayAnyway : DolphinVersionAction.Cancel;
+    }
+
+    public async Task<DolphinFolderAction> ChooseFolderActionAsync(string folder, DolphinFolder other)
+    {
+        var question = DolphinFolderQuestion.Create(folders, folder, other, t("action.play_anyway"));
+        if (await question.AwaitAnswer())
+            return DolphinFolderAction.UseOther;
+        return question.NoButtonClicked ? DolphinFolderAction.PlayAnyway : DolphinFolderAction.Cancel;
     }
 
     public void OpenUpdateInstructions(bool bundled) =>
