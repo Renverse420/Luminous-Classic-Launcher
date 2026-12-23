@@ -90,7 +90,7 @@ public class LaunchPathTests
         fs.Directory.CreateDirectory("/packs/Luminous/Riivolution");
         fs.File.WriteAllText("/packs/Luminous/Riivolution/LuminousReduxBETA.xml", LuminousXml);
         var dolphin = Substitute.For<IDolphinLaunchService>();
-        dolphin.PreflightDolphinVersionAsync().Returns(Fail("cancelled"));
+        dolphin.PreflightDolphinAsync().Returns(Fail("cancelled"));
         var remotes = Substitute.For<IWiiRemoteConfigurationService>();
         var descriptor = Substitute.For<IPackLaunchDescriptor>();
         var paths = Substitute.For<ICustomDistributionPaths>();
