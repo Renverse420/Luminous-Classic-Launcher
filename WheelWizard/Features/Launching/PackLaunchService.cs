@@ -42,7 +42,7 @@ public sealed class PackLaunchService(
                 return Fail($"{pack.Title} is not installed.");
 
             // Check first so a blocked launch does not kill Dolphin.
-            var preflightResult = await dolphin.PreflightDolphinVersionAsync();
+            var preflightResult = await dolphin.PreflightDolphinAsync();
             if (preflightResult.IsFailure)
                 return preflightResult.Error;
 
@@ -53,7 +53,7 @@ public sealed class PackLaunchService(
             var dolphinLaunchType = settings.Get<bool>(settings.LAUNCH_WITH_DOLPHIN) ? "" : "-b";
             var dolphinLaunchResult = await dolphin.LaunchDolphin(
                 $"{dolphinLaunchType} -e {QuotePath(fileSystem.Path.GetFullPath(json))} --config=Dolphin.Core.EnableCheats=False --config=Achievements.Achievements.Enabled=False",
-                versionPreflightResult: preflightResult
+                preflightResult: preflightResult
             );
             if (dolphinLaunchResult.IsFailure)
                 return dolphinLaunchResult.Error;

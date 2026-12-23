@@ -146,7 +146,21 @@ public class HomeDolphinLaunchTests
             distribution.RootFolderPath.Returns("/distribution");
             distribution.LaunchJsonFilePath.Returns("/distribution/RR.json");
             Versions.CheckConfiguredDolphin().Returns((DolphinVersionStatus.Supported, "2606a"));
-            Service = new(settings, paths, distribution, fs, environment, Processes, LinuxProcesses, Versions, Installer, Presentation);
+            var folders = Substitute.For<IDolphinFolderService>();
+            folders.CanSave(Arg.Any<string>()).Returns(true);
+            Service = new(
+                settings,
+                paths,
+                distribution,
+                fs,
+                environment,
+                Processes,
+                LinuxProcesses,
+                Versions,
+                folders,
+                Installer,
+                Presentation
+            );
         }
     }
 }
