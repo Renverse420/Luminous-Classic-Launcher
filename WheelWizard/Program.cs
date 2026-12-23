@@ -78,6 +78,7 @@ public class Program : IDesignerEntryPoint
         }
         finally
         {
+            serviceProvider?.GetService<OutgoingRequests>()?.Cancel();
             serviceProvider?.Dispose();
             Log.CloseAndFlush();
         }
