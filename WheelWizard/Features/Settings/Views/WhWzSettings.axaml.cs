@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using WheelWizard.ApplicationData;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.DiscImages;
 using WheelWizard.Dolphin.Discovery;
 using WheelWizard.Dolphin.Paths;
@@ -54,9 +55,15 @@ public partial class WhWzSettings : UserControl
 
     private IApplicationDataRelocation DataRelocation { get; }
 
+    private ILauncherPlacement Placement { get; }
+
+    private IPortableConversion PortableConversion { get; }
+
     public WhWzSettings(
         IFileSystem fileSystem,
         IApplicationDataRelocation dataRelocation,
+        ILauncherPlacement placement,
+        IPortableConversion portableConversion,
         IFilePickerService filePicker,
         IDolphinPaths dolphinPaths,
         ISettingsManager settingsService,
@@ -81,6 +88,8 @@ public partial class WhWzSettings : UserControl
         DolphinDiscovery = dolphinDiscovery;
         ApplicationData = applicationData;
         DataRelocation = dataRelocation;
+        Placement = placement;
+        PortableConversion = portableConversion;
         InitializeComponent();
         ConfigureLocationFieldsForActiveFrontend();
         UpdateLocationRows();
@@ -586,11 +595,30 @@ public partial class WhWzSettings : UserControl
         AppDataLocationChangeButton.IsEnabled = !_isMovingAppData;
         AppDataLocationResetButton.IsEnabled = !_isMovingAppData && ApplicationData.IsCustom;
         AppDataLocationOpenButton.IsEnabled = !_isMovingAppData;
+        UpdatePortableRow();
         ToolTip.SetTip(AppDataLocationResetButton, ApplicationData.DefaultDirectoryPath);
+    }
+
+    private void UpdatePortableRow()
+    {
+        var folder = ApplicationData.PortableFolderPath;
+        PortableStatusText.Text = folder is null ? t("portable.description") : t("portable.active", new { path = folder });
+        MakePortableButton.IsVisible = Placement.CanMakePortable;
+        MakePortableButton.IsEnabled = !_isMovingAppData;
+        PortableRow.IsVisible = folder is not null || Placement.CanMakePortable;
+    }
+
+    private async void MakePortable_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (_isMovingAppData)
+            return;
+        await PortableConversion.RunAsync(SetAppDataLocationBusyState);
+        UpdateAppDataLocationUi();
     }
 
     private void SetAppDataLocationBusyState(bool isBusy)
     {
+        MakePortableButton.IsEnabled = !isBusy;
         _isMovingAppData = isBusy;
         AppDataLocationChangeButton.IsEnabled = !isBusy;
         AppDataLocationResetButton.IsEnabled = !isBusy && ApplicationData.IsCustom;
