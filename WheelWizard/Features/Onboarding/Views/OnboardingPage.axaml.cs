@@ -304,15 +304,12 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
     private void ShowPlacementFolder(string folder)
     {
         _placementFolder = folder;
-        PlacementFolderText.Text = BreakablePath(folder);
+        PlacementFolderText.Text = FolderDisplay.Breakable(folder);
         AutomationProperties.SetName(PlacementFolderText, folder);
         ShowFreeSpace(PlacementFreeSpaceText, folder);
         PlacementHintText.IsVisible = _placement.CopiesProgramTo(folder);
         ShowPlacementError(_placement.Check(folder) is { IsFailure: true } check ? check.Error.Message : null, canPlace: false);
     }
-
-    // A long path is continued after a backslash, not after the drive's colon or in the middle of a name.
-    private static string BreakablePath(string path) => path.Replace(":\\", ":\u2060\\").Replace("\\", "\\\u200B");
 
     private void ShowPlacementError(string? message, bool canPlace)
     {
@@ -389,18 +386,8 @@ public partial class OnboardingPage : UserControl, IBlockingPage, IScenePage
 
     private void ShowFreeSpace(TextBlock text, string folder)
     {
-        try
-        {
-            var drive = _fileSystem.DriveContaining(folder);
-            var size = $"{drive.AvailableFreeSpace / (1024d * 1024 * 1024):0.#} GB";
-            text.Text = t("onboarding.data_free_space", new { size, drive = drive.Name });
-            text.IsVisible = true;
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            _logger.LogDebug(exception, "Could not read the free space for {Folder}", folder);
-            text.IsVisible = false;
-        }
+        text.Text = FolderDisplay.FreeSpace(_fileSystem, folder);
+        text.IsVisible = text.Text is not null;
     }
 
     private async void DataLocationChange_OnClick(object? sender, RoutedEventArgs e)

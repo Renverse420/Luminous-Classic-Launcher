@@ -20,7 +20,8 @@ public interface IApplicationDataLocation
     bool TryReset(out string errorMessage);
 
     /// <summary>Uses a folder that holds launcher data already, from an earlier install, instead of moving the current data there.</summary>
-    bool TryUseExisting(string folderPath, out string errorMessage);
+    /// <param name="remember">Otherwise only until this program ends; what was saved before is forgotten too.</param>
+    bool TryUseExisting(string folderPath, out string errorMessage, bool remember = true);
     bool TryRevertMove(string previousPath, string newPath, out string errorMessage);
     bool TryCleanupPartialMove(string destinationPath, out string errorMessage);
     bool TryValidateTarget(
@@ -233,13 +234,21 @@ public sealed class ApplicationDataLocation : IApplicationDataLocation
 
     public bool TryReset(out string errorMessage) => TryMove(DefaultDirectoryPath, out errorMessage, out _);
 
-    public bool TryUseExisting(string folderPath, out string errorMessage)
+    public bool TryUseExisting(string folderPath, out string errorMessage, bool remember = true)
     {
         errorMessage = string.Empty;
         try
         {
             var normalized = _fileSystem.Path.NormalizePath(folderPath);
             var newOverride = _fileSystem.Path.PathsEqual(normalized, DefaultDirectoryPath) ? null : normalized;
+            if (!remember)
+            {
+                lock (_stateLock)
+                    _override = newOverride;
+                PersistLocation(null);
+                return true;
+            }
+
             // Saved first: a folder that is only used until the program closes would look like lost data at the next start.
             PersistLocation(newOverride);
             lock (_stateLock)

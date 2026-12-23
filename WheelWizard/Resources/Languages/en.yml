@@ -261,6 +261,25 @@ en:
         reason_location: |-
           Unable to update the launcher. Please ensure the application is located in a folder that can be written to.
           Could not find current folder.
+  portable:
+    option: "Portable launcher"
+    description: "Keep the launcher, both packs and your settings in one folder that you can move or take along on a USB stick."
+    active: "Everything is in %{path}. You can move this folder while the launcher is closed."
+    action: "Make it portable"
+    title: "Make the launcher portable"
+    body: "The launcher, both packs and your settings go into this folder. You can then move it or take it along on a USB stick."
+    note_moves: "Your files are moved there. On another drive that takes a few minutes."
+    note_in_place: "Everything is in this folder already, so nothing is moved."
+    note_shortcuts: "The launcher's shortcuts are removed, because they would stop working when the folder is moved."
+    note_start: "From then on, start the launcher from this folder."
+    note_own_files: "The game file, and Dolphin if you use your own, stay where they are."
+    moving: "Making the launcher portable…"
+    failed: "The launcher could not be made portable"
+    close_game: "Close the game and Dolphin first, then try again."
+    left_behind:
+      title: "The launcher is portable now"
+      extra: "Some files could not be deleted from the old folder. You can delete it yourself: %{path}"
+    not_started: "The launcher could not be opened"
   onboarding:
     step: "Step %{number} of %{total}"
     place_title: "Install it or keep it portable?"
