@@ -430,10 +430,9 @@ public class PackTests
     // A Mac calls every drive fixed; its cards are in /Volumes with a file system no Mac disk of its own has.
     [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "msdos", "FAT32", "WII")]
     [InlineData("macos", "/Volumes/WII", DriveType.Fixed, "exfat", "exFAT", "WII")]
-    [InlineData("linux", "/media/player/WII", DriveType.Removable, "vfat", "FAT32", "WII")]
     [InlineData("windows", @"E:\", DriveType.Removable, "FAT32", "FAT32", "WII (E:)")]
     [InlineData("windows", @"E:\", DriveType.Removable, "exFAT", "exFAT", "WII (E:)")]
-    public void SdCard_IsFoundOnEverySystem(string system, string path, DriveType type, string format, string formatName, string name)
+    public void SdCard_IsFoundOnWindowsAndMac(string system, string path, DriveType type, string format, string formatName, string name)
     {
         var drive = Assert.Single(FindDrives(system, path, type, format));
 
@@ -452,7 +451,6 @@ public class PackTests
     [InlineData("macos", "/", DriveType.Fixed, "apfs")]
     [InlineData("macos", "/Volumes/Backup", DriveType.Fixed, "apfs")]
     [InlineData("macos", "/private/var/folders/image", DriveType.Fixed, "msdos")]
-    [InlineData("linux", "/", DriveType.Fixed, "ext4")]
     [InlineData("windows", "C:/", DriveType.Fixed, "NTFS")]
     public void SdCard_ListLeavesOtherDrivesOut(string system, string path, DriveType type, string format) =>
         Assert.Empty(FindDrives(system, path, type, format));
@@ -470,13 +468,46 @@ public class PackTests
         drive.IsReady.Returns(true);
         var files = Substitute.For<IFileSystem>();
         files.DriveInfo.GetDrives().Returns([drive]);
-        return new Fixture().SdCard(files, isMac: system == "macos").FindDrives();
+        return new Fixture().SdCard(files, system).FindDrives();
+    }
+
+    [Fact]
+    public void SdCard_OnLinuxComesFromTheSystemsOwnList()
+    {
+        var disk = Substitute.For<IDriveInfo>();
+        disk.AvailableFreeSpace.Returns(5);
+        disk.TotalSize.Returns(8);
+        var files = Substitute.For<IFileSystem>();
+        files.File.Exists("/proc/mounts").Returns(true);
+        files
+            .File.ReadLines("/proc/mounts")
+            .Returns(
+                [
+                    "/dev/sda1 / ext4 rw,relatime 0 0",
+                    "/dev/sda15 /boot/efi vfat rw,relatime,fmask=0077,dmask=0077,codepage=437 0 0", // what the computer starts from
+                    "/dev/sdb1 /media/player/WII vfat rw,nosuid,nodev,relatime,uid=1000 0 0",
+                    @"/dev/sdc1 /run/media/player/BIG\040SD exfat rw,nosuid,nodev,relatime,uid=1000 0 0",
+                    "/dev/sdd1 /run/media/player/Backup ext4 rw,nosuid,nodev,relatime 0 0",
+                    "/dev/sde1 /media/player/PULLED vfat rw,nosuid,nodev,relatime 0 0",
+                    "/dev/sdf1 /mnt/sd vfat rw,relatime 0 0",
+                ]
+            );
+        files.DriveInfo.New(Arg.Any<string>()).Returns(disk);
+        files.DriveInfo.New("/media/player/PULLED").Returns(_ => throw new IOException("Input/output error"));
+
+        var cards = new Fixture().SdCard(files, "linux").FindDrives();
+
+        Assert.Equal(["/media/player/WII", "/run/media/player/BIG SD", "/mnt/sd"], cards.Select(card => card.RootPath));
+        Assert.Equal(["WII", "BIG SD", "sd"], cards.Select(card => card.Name));
+        Assert.Equal(["FAT32", "exFAT", "FAT32"], cards.Select(card => card.FormatName));
+        Assert.Equal([true, false, true], cards.Select(card => card.IsFat32));
+        Assert.All(cards, card => Assert.Equal((5, 8), (card.FreeBytes, card.TotalBytes)));
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task SdCard_CopyFromAMacLeavesNoSecondFiles(bool isMac)
+    [InlineData("macos", false)]
+    [InlineData("windows", true)]
+    public async Task SdCard_CopyFromAMacLeavesNoSecondFiles(string system, bool companionStays)
     {
         var fixture = new Fixture();
         fixture.Publish(("luminous-beta-142", "Luminous Redux v2 Beta 142.zip", Zip(Full(142))));
@@ -485,11 +516,11 @@ public class PackTests
         const string playersOwn = "/card/Riivolution/._other.xml";
         fixture.Write(companion, "attributes");
         fixture.Write(playersOwn, "attributes");
-        var sd = fixture.SdCard(isMac: isMac);
+        var sd = fixture.SdCard(system: system);
 
         Assert.True((await sd.CopyAsync(sd.Plan(Packs.Luminous, "/card", includeWads: false).Value, new())).IsSuccess);
 
-        Assert.Equal(!isMac, fixture.Fs.File.Exists(companion));
+        Assert.Equal(companionStays, fixture.Fs.File.Exists(companion));
         Assert.True(fixture.Fs.File.Exists(playersOwn));
     }
 
@@ -510,7 +541,7 @@ public class PackTests
             Assert.Equal(0, tools.Run("hdiutil", ["attach", "-nobrowse", image], out _, out _).Value);
             var source = files.Path.Combine(root, "pack.xml");
             files.File.WriteAllText(source, "<wiidisc/>");
-            var sd = new Fixture().SdCard(files, isMac: true);
+            var sd = new Fixture().SdCard(files, "macos");
 
             var drive = Assert.Single(sd.FindDrives(), drive => drive.RootPath == card);
             Assert.Equal(formatName, drive.FormatName);
@@ -633,10 +664,12 @@ public class PackTests
 
         public PackDistribution Distribution(PackDefinition pack) => Distributions.Get(pack);
 
-        public SdCardInstaller SdCard(IFileSystem? files = null, bool isMac = false)
+        public SdCardInstaller SdCard(IFileSystem? files = null, string system = "windows")
         {
             var environment = Substitute.For<IRuntimeEnvironment>();
-            environment.IsMacOS.Returns(isMac);
+            environment.IsWindows.Returns(system == "windows");
+            environment.IsMacOS.Returns(system == "macos");
+            environment.IsLinux.Returns(system == "linux");
             return new(files ?? Fs, Paths, Distributions, environment, NullLogger<SdCardInstaller>.Instance);
         }
 

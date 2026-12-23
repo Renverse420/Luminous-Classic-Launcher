@@ -1,3 +1,5 @@
+using System.IO.Abstractions;
+using NSubstitute;
 using Testably.Abstractions.Testing;
 using WheelWizard.Shared.IO;
 
@@ -33,6 +35,36 @@ public class DriveExtensionsTests
         var directory = files.Path.GetTempPath();
         Assert.True(files.LacksSpace(directory, long.MaxValue));
         Assert.False(files.LacksSpace(directory, 1));
+    }
+
+    [Fact]
+    public void SpaceCheckKnowsALinuxDriveWithASpaceInItsName()
+    {
+        var linux = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.Linux));
+        var (system, asListed, big) = (
+            Drive("/", 10),
+            Drive(@"/run/media/player/BIG\040DISK", 10),
+            Drive("/run/media/player/BIG DISK", 5000)
+        );
+        var files = Substitute.For<IFileSystem>();
+        files.Path.Returns(linux.Path);
+        files.DirectoryInfo.Returns(linux.DirectoryInfo);
+        files.DriveInfo.GetDrives().Returns([system, asListed]);
+        files.DriveInfo.New("/run/media/player/BIG DISK").Returns(big);
+
+        Assert.False(files.LacksSpace("/run/media/player/BIG DISK/Launcher", 4096));
+        Assert.True(files.LacksSpace("/home/player", 4096));
+
+        static IDriveInfo Drive(string place, long free)
+        {
+            var root = Substitute.For<IDirectoryInfo>();
+            root.FullName.Returns(place);
+            var drive = Substitute.For<IDriveInfo>();
+            drive.Name.Returns(place);
+            drive.RootDirectory.Returns(root);
+            drive.AvailableFreeSpace.Returns(free);
+            return drive;
+        }
     }
 
     [Theory]

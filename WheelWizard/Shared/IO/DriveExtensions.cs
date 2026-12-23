@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using Testably.Abstractions;
 using WheelWizard.Shared.MessageTranslations;
 
@@ -47,10 +48,18 @@ public static class DriveExtensions
         var withSlash = fullPath.TrimEnd('/') + "/";
         return fileSystem
                 .DriveInfo.GetDrives()
+                .Select(drive => drive.Name.Contains('\\') ? fileSystem.DriveInfo.New(UnescapeMountPoint(drive.Name)) : drive)
                 .Select(drive => (Drive: drive, Mount: drive.RootDirectory.FullName.TrimEnd('/') + "/"))
                 .Where(entry => withSlash.StartsWith(entry.Mount, StringComparison.Ordinal))
                 .OrderByDescending(entry => entry.Mount.Length)
                 .Select(entry => entry.Drive)
                 .FirstOrDefault() ?? fileSystem.DriveInfo.New(root);
     }
+
+    /// <summary>
+    /// A drive's place as Linux writes it in its own list, where a space is "\040". .NET 10.0.16 still gives drives such a
+    /// name (dotnet/runtime#123347).
+    /// </summary>
+    public static string UnescapeMountPoint(string place) =>
+        Regex.Replace(place, @"\\([0-7]{3})", code => ((char)Convert.ToInt32(code.Groups[1].Value, 8)).ToString());
 }
