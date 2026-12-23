@@ -17,7 +17,10 @@ public sealed class RuntimeEnvironment : IRuntimeEnvironment
     public bool IsMacOS => OperatingSystem.IsMacOS();
     public System.Runtime.InteropServices.Architecture OSArchitecture => System.Runtime.InteropServices.RuntimeInformation.OSArchitecture;
 
-    public string GetFolderPath(System.Environment.SpecialFolder folder) => System.Environment.GetFolderPath(folder);
+    // Also when it doesn't exist yet, as ~/.local/share on a new Linux: otherwise the answer is empty, and paths made with it
+    // lead into the program's own folder.
+    public string GetFolderPath(System.Environment.SpecialFolder folder) =>
+        System.Environment.GetFolderPath(folder, System.Environment.SpecialFolderOption.DoNotVerify);
 
     public string? GetEnvironmentVariable(string name) => System.Environment.GetEnvironmentVariable(name);
 }
