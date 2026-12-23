@@ -50,7 +50,7 @@ is_running() { [ -n "$(launcher_id)" ]; }
 # install_like_a_player <disk image>: opens the download (a browser has marked it), drags the app to Applications, opens
 # it there and allows it in System Settings. "open" waits as long as macOS asks something, so it runs in the background.
 install_like_a_player() {
-    local marked mark end
+    local marked mark end why
     rm -rf "$app" "$data" "$work/download"
     mkdir "$work/download"
     marked=$work/download/$(basename "$1")
@@ -90,20 +90,26 @@ SCRIPT
     wait_to_see 30 CoreServicesUIAgent "Open Anyway"
     picture open-anyway-question
     look click CoreServicesUIAgent "Open Anyway" press
-    wait_to_see 30 coreautha OK
-    look tree coreautha
-    look fill coreautha 1 "$admin"
-    look fill coreautha 2 "$password"
-    picture open-anyway-password
-    look key 36
-    if ! window_within 20; then
-        look type coreautha 2 "$password"
+    if wait_to_see 20 coreautha OK; then
+        look tree coreautha
+        look fill coreautha 1 "$admin"
+        look fill coreautha 2 "$password"
+        picture open-anyway-password
         look key 36
+        if ! window_within 20; then
+            look type coreautha 2 "$password"
+            look key 36
+        fi
+        why="macOS takes no presses, clicks or keys of a program there"
+        window_within 40 || true
+    else
+        # Codemagic's Macs: their list of permissions is from 2022 and doesn't know this question ("Error -60005").
+        why="it did not come up, because this Mac refuses by itself"
     fi
-    if window_within 40; then
+    if has_window; then
         echo "ok      it opened after Open Anyway ($SECONDS s)"
     else
-        echo "NOT TRIED  the password window: macOS takes no presses, clicks or keys of a program there"
+        echo "NOT TRIED  the password window: $why"
         picture open-anyway-refused
         look click coreautha Cancel press
         sleep 3

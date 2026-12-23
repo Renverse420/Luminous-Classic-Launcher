@@ -1,51 +1,77 @@
-# The Mac checks on one of Codemagic's Apple silicon Macs, for when GitHub has none free. Only on this test branch.
+# The Mac checks on one of Codemagic's Apple silicon Macs, for when GitHub has none free, and on a newer macOS than
+# GitHub's. Only on this test branch.
 # Nothing starts by itself: the free plan has 250 minutes a month. A run is started by hand or through Codemagic's API.
+# Codemagic runs scripts outside the desktop of its Macs, so everything that has a window goes through at-desktop.sh.
+definitions:
+  environment: &environment
+    xcode: latest
+    vars:
+      RUNNER_TEMP: /tmp/launcher # GitHub's Macs have such a folder, and the scripts in macos/ use it
+      DOTNET_ROOT: /tmp/dotnet
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+  cache: &cache
+    cache_paths:
+      - ~/.nuget/packages
+  scripts:
+    - &this-mac
+      name: What kind of Mac is this?
+      script: bash macos/tour/at-desktop.sh bash macos/tour/this-mac.sh checks/this-mac
+    - &dotnet
+      name: Setup .NET
+      script: |
+        #!/bin/bash
+        set -euo pipefail
+        curl --silent --show-error --fail --location --output "$RUNNER_TEMP/dotnet-install.sh" https://dot.net/v1/dotnet-install.sh
+        bash "$RUNNER_TEMP/dotnet-install.sh" --channel 10.0 --install-dir "$DOTNET_ROOT"
+        echo "PATH=$DOTNET_ROOT:$PATH" >>"$CM_ENV"
+    - &build
+      name: Build the app
+      script: macos/build-app.sh arm64 artifacts
+    - &build-older
+      name: Build an older version of it
+      script: LCL_VERSION=1.0.0 macos/build-app.sh arm64 older
+
 workflows:
+  # The same as in .github/workflows/mac.yml
   app:
     name: macOS app
     instance_type: mac_mini_m2
     max_build_duration: 30
-    environment:
-      xcode: latest
-      vars:
-        RUNNER_TEMP: /tmp/launcher # GitHub's Macs have such a folder, and the scripts in macos/ use it
-        DOTNET_ROOT: /tmp/dotnet
-        DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-        DOTNET_NOLOGO: "1"
-    cache:
-      cache_paths:
-        - ~/.nuget/packages
+    environment: *environment
+    cache: *cache
     scripts:
-      - name: What kind of Mac is this?
-        script: bash macos/tour/this-mac.sh checks/this-mac
-
-      - name: Setup .NET
-        script: |
-          #!/bin/bash
-          set -euo pipefail
-          curl --silent --show-error --fail --location --output "$RUNNER_TEMP/dotnet-install.sh" https://dot.net/v1/dotnet-install.sh
-          bash "$RUNNER_TEMP/dotnet-install.sh" --channel 10.0 --install-dir "$DOTNET_ROOT"
-          echo "PATH=$DOTNET_ROOT:$PATH" >>"$CM_ENV"
-
-      # From here on the same as in .github/workflows/mac.yml
+      - *this-mac
+      - *dotnet
       - name: Run tests
         script: |
           #!/bin/bash
           set -euo pipefail
           dotnet test WheelWizard.Test/WheelWizard.Test.csproj --configuration Release --runtime osx-arm64
           dotnet test WheelWizard.UI.Test/WheelWizard.UI.Test.csproj --configuration Release --runtime osx-arm64
-
-      - name: Build the app
-        script: macos/build-app.sh arm64 artifacts
-
-      - name: Build an older version of it
-        script: LCL_VERSION=1.0.0 macos/build-app.sh arm64 older
-
+      - *build
+      - *build-older
       - name: Start the app
-        script: macos/check-app.sh artifacts/LuminousClassicLauncher_macOS_arm64.dmg checks/start
-
+        script: bash macos/tour/at-desktop.sh macos/check-app.sh artifacts/LuminousClassicLauncher_macOS_arm64.dmg checks/start
       - name: Let the older version update itself
-        script: macos/check-update.sh older/LuminousClassicLauncher_macOS_arm64.dmg artifacts/LuminousClassicLauncher_macOS_arm64.dmg checks/update
+        script: bash macos/tour/at-desktop.sh macos/check-update.sh older/LuminousClassicLauncher_macOS_arm64.dmg artifacts/LuminousClassicLauncher_macOS_arm64.dmg checks/update
     artifacts:
       - artifacts/*.dmg
+      - checks
+
+  # The same as in .github/workflows/tour.yml
+  tour:
+    name: Tour of the macOS app
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment: *environment
+    cache: *cache
+    scripts:
+      - *this-mac
+      - *dotnet
+      - *build
+      - *build-older
+      - name: Take the tour
+        script: AT_DESKTOP_SECONDS=1500 bash macos/tour/at-desktop.sh bash macos/tour/tour.sh macos artifacts/LuminousClassicLauncher_macOS_arm64.dmg checks/tour older/LuminousClassicLauncher_macOS_arm64.dmg
+    artifacts:
       - checks
