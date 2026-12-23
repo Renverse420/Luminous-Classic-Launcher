@@ -13,6 +13,7 @@ public interface IInstalledAppEntry
     /// <summary>Adds the launcher to the list, or brings its version and size up to date.</summary>
     OperationResult Write(string programPath, long size);
 
+    /// <summary>Takes it off the list for good: this program ends after that, and what it still writes is ignored.</summary>
     OperationResult Remove();
 }
 
@@ -25,6 +26,10 @@ public sealed class WindowsInstalledAppEntry(
     public const string UninstallArgument = "--uninstall";
 
     private const string ProgramValue = "DisplayIcon";
+
+    // The size is counted in the background, and may only be known after the launcher was uninstalled.
+    private readonly Lock _lock = new();
+    private bool _removed;
 
     public string? ProgramPath
     {
@@ -49,6 +54,9 @@ public sealed class WindowsInstalledAppEntry(
         {
             if (!OperatingSystem.IsWindows())
                 throw new PlatformNotSupportedException();
+            using var written = _lock.EnterScope();
+            if (_removed)
+                return;
             using var key = Registry.CurrentUser.CreateSubKey(keyPath);
             key.SetValue("DisplayName", branding.Branding.DisplayName);
             key.SetValue("DisplayVersion", branding.Branding.Version);
@@ -68,8 +76,11 @@ public sealed class WindowsInstalledAppEntry(
     public OperationResult Remove() =>
         TryCatch(() =>
         {
-            if (OperatingSystem.IsWindows())
-                Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+            if (!OperatingSystem.IsWindows())
+                return;
+            using var removed = _lock.EnterScope();
+            _removed = true;
+            Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
         });
 }
 

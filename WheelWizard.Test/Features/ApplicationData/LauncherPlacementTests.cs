@@ -276,7 +276,7 @@ public class LauncherPlacementTests
         fixture.Files.File.WriteAllText(data + @"\config.json", """{ "OnboardingCompleted": true }""");
 
         var check = fixture.Placement.Check(LauncherPlacementMode.Installed, Installed);
-        Assert.Contains(data, check.Error.Message);
+        Assert.Contains(FolderDisplay.Breakable(data), check.Error.Message);
         Assert.True((await fixture.Placement.PlaceAsync(LauncherPlacementMode.Installed, Installed, true)).IsFailure);
         Assert.Equal(saved, fixture.Saved);
         Assert.False(fixture.Files.Directory.Exists(Installed));
