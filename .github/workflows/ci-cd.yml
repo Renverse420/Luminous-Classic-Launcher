@@ -13,10 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        os: [ubuntu-latest, windows-latest] # the Macs' tests are in mac.yml
     runs-on: ${{ matrix.os }}
-    env:
-      DefaultAppHostRuntimeIdentifier: ${{ matrix.os == 'macos-15' && 'osx-arm64' || '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -34,3 +32,7 @@ jobs:
 
       - name: Run tests
         run: dotnet test --configuration Release --no-build --verbosity normal
+
+  macos-app:
+    name: macOS app
+    uses: ./.github/workflows/mac.yml

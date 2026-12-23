@@ -1,0 +1,73 @@
+name: macOS app
+
+# Tests and builds the app and its disk image for both kinds of Macs and tries them out there: the first start, a second
+# one, and an older version that updates itself. The CI and the releases use it.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GitHub has few arm64 Macs with macOS 15 left.
+          - name: Apple silicon
+            os: macos-26
+            arch: arm64
+            image: LuminousClassicLauncher_macOS_arm64.dmg
+          - name: Intel
+            os: macos-15-intel
+            arch: x64
+            image: LuminousClassicLauncher_macOS_Intel.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: "10.0.x"
+
+      # With the target system, so that these tests see the code that gets released.
+      - name: Run tests
+        run: |
+          dotnet test WheelWizard.Test/WheelWizard.Test.csproj --configuration Release --runtime osx-${{ matrix.arch }}
+          dotnet test WheelWizard.UI.Test/WheelWizard.UI.Test.csproj --configuration Release --runtime osx-${{ matrix.arch }}
+
+      - name: Build the app
+        run: macos/build-app.sh ${{ matrix.arch }} artifacts
+
+      - name: Build an older version of it
+        run: LCL_VERSION=1.0.0 macos/build-app.sh ${{ matrix.arch }} older
+
+      - name: Start the app
+        run: macos/check-app.sh artifacts/${{ matrix.image }} checks/start
+
+      - name: Let the older version update itself
+        run: macos/check-update.sh older/${{ matrix.image }} artifacts/${{ matrix.image }} checks/update
+
+      - name: Keep the disk image
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: artifacts/${{ matrix.image }}
+          if-no-files-found: error
+          overwrite: true # by a re-run
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: checks-macos-${{ matrix.arch }}
+          path: checks
+          if-no-files-found: ignore
+          overwrite: true
