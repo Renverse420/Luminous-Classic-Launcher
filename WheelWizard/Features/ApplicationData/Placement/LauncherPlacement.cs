@@ -263,6 +263,8 @@ public sealed class LauncherPlacement(
                 return moved.Error;
             }
             undo.Clear();
+            if (!IsInUse && !fileSystem.Path.PathsEqual(earlierData, data))
+                DeleteFirstStart(earlierData);
 
             if (mode == LauncherPlacementMode.Portable)
             {
@@ -335,6 +337,30 @@ public sealed class LauncherPlacement(
             return;
         fileSystem.Directory.Move(earlier, data);
         undo.Push(() => fileSystem.Directory.Move(data, earlier));
+    }
+
+    /// <summary>
+    /// What this program wrote since its first start, when the packs and settings of an earlier launcher are used instead.
+    /// Anything else in the folder stays.
+    /// </summary>
+    private void DeleteFirstStart(string folder)
+    {
+        try
+        {
+            if (!fileSystem.Directory.Exists(folder))
+                return;
+            foreach (var name in (string[])[ConfigFileName, ConfigFileName + ".bak"])
+                fileSystem.File.Delete(fileSystem.Path.Combine(folder, name));
+            var logs = fileSystem.Path.Combine(folder, LogFileFactory.LogsFolderName);
+            if (fileSystem.Directory.Exists(logs))
+                fileSystem.Directory.Delete(logs, recursive: true);
+            if (fileSystem.IsDirectoryEmpty(folder))
+                fileSystem.Directory.Delete(folder, recursive: false);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "The first start's files stay in {Folder}", folder);
+        }
     }
 
     private void DeleteMarker(string marker)
