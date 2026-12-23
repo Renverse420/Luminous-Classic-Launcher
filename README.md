@@ -65,4 +65,4 @@ For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of p
 
 GNU General Public License v3.0, see [LICENSE](LICENSE). You are free to use, modify and distribute this software, provided any derivative works are also licensed under the GPL v3.0.
 
-Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Fonts under the SIL Open Font License 1.1: Inter in the launcher, Roboto in the picture of the Mac disk image.
+CTGP Classic's scene, with the winged shell, is based on the screen Erin drew for the pack's Wii launcher. Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Fonts under the SIL Open Font License 1.1: Inter in the launcher, Roboto in the picture of the Mac disk image.
