@@ -58,8 +58,7 @@ public sealed class LookReveal : Control
         if (TopLevel.GetTopLevel(content) is not { } host || content.Bounds.Width < 1 || content.Bounds.Height < 1)
             return;
         var scaling = host.RenderScaling;
-        var size = PixelSize.FromSize(content.Bounds.Size, scaling);
-        _before = new RenderTargetBitmap(size, new Vector(96 * scaling, 96 * scaling));
+        _before = new RenderTargetBitmap(PictureSize(content.Bounds.Size, scaling), new Vector(96 * scaling, 96 * scaling));
         _before.Render(content);
         // Live Miis are drawn by the graphics card and are missing in the picture: they stay uncovered.
         _live =
@@ -76,6 +75,13 @@ public sealed class LookReveal : Control
         _spreading = new CancellationTokenSource();
         _ = SpreadAsync(_spreading.Token);
     }
+
+    /// <summary>
+    /// How many pixels the window's picture has. Not rounded up: 1498 pixels can come out as 1498.0000000000002, and the
+    /// column too many would be empty, so the last one in the window would show the new look at once.
+    /// </summary>
+    public static PixelSize PictureSize(Size size, double scaling) =>
+        new((int)Math.Round(size.Width * scaling), (int)Math.Round(size.Height * scaling));
 
     private async Task SpreadAsync(CancellationToken cancellation)
     {
@@ -124,8 +130,7 @@ public sealed class LookReveal : Control
         Geometry uncovered = new EllipseGeometry(spread);
         foreach (var live in _live)
             uncovered = new CombinedGeometry(GeometryCombineMode.Union, uncovered, new RectangleGeometry(live));
-        // A little beyond the window: right on its edge, the last row of pixels would stay uncovered.
-        var covered = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(window.Inflate(2)), uncovered);
+        var covered = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(window), uncovered);
         using (context.PushGeometryClip(covered))
             // What is taken from the picture counts in its pixels, which a scaled screen has more of than units.
             context.DrawImage(_before, new Rect(_before.PixelSize.ToSize(1)), window);
