@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.CustomDistributions;
 using WheelWizard.MiiImages.Views;
 using WheelWizard.RrRooms.Views;
@@ -195,6 +196,21 @@ public class PackLookTests
         Assert.Empty(PageReach.FindUnreachable(shell.Window));
     }
 
+    [AvaloniaTheory]
+    [InlineData(null, false, true)]
+    [InlineData(null, true, false)]
+    [InlineData("/stick/launcher", true, true)]
+    public async Task Settings_ResetTheDataFolder_ButNotTheOneOfAnInstalledLauncher(string? portableFolder, bool placed, bool canReset)
+    {
+        using var shell = await TestShell.OpenAsync(_ => { }, portableFolder, customData: true, placed);
+        shell.Navigation.NavigateTo<SettingsPage>(typeof(WhWzSettings));
+        shell.Window.UpdateLayout();
+        var page = Assert.Single(shell.Window.GetVisualDescendants().OfType<WhWzSettings>());
+
+        Assert.Equal(canReset, page.FindControl<Control>("AppDataLocationResetButton")!.IsEnabled);
+        Assert.Equal(canReset, page.FindControl<Control>("AppDataLocationStatus")!.IsVisible);
+    }
+
     private static ResourceDictionary LoadTheme(string name) =>
         Assert.IsType<ResourceDictionary>(AvaloniaXamlLoader.Load(new Uri($"avares://WheelWizard/Views/Themes/{name}.axaml")));
 
@@ -207,7 +223,7 @@ public class PackLookTests
         public ISettingsManager Settings { get; }
         public INavigationService Navigation { get; }
 
-        private TestShell(Action<ISettingsManager> prepare, string? portableFolder, bool customData)
+        private TestShell(Action<ISettingsManager> prepare, string? portableFolder, bool customData, bool installed)
         {
             var fileSystem = new MockFileSystem();
             var directory = fileSystem.Path.Combine(fileSystem.Path.GetTempPath(), "launcher-ui-look");
@@ -219,6 +235,12 @@ public class PackLookTests
             var registrations = new ServiceCollection();
             registrations.AddWheelWizardServices(location);
             registrations.AddSingleton<IFileSystem>(fileSystem);
+            if (installed)
+            {
+                var placement = Substitute.For<ILauncherPlacement>();
+                placement.IsPlaced.Returns(true);
+                registrations.AddSingleton(placement);
+            }
             registrations.AddTransient(typeof(IApiCaller<>), typeof(ApplicationCompositionTests.OfflineApiCaller<>));
             _services = registrations.BuildServiceProvider();
             _services.GetRequiredService<ISettingsStartupInitializer>().Initialize();
@@ -237,10 +259,11 @@ public class PackLookTests
         public static async Task<TestShell> OpenAsync(
             Action<ISettingsManager> prepare,
             string? portableFolder = null,
-            bool customData = false
+            bool customData = false,
+            bool installed = false
         )
         {
-            var shell = new TestShell(prepare, portableFolder, customData);
+            var shell = new TestShell(prepare, portableFolder, customData, installed);
             shell.Window.Show();
             shell.Window.UpdateLayout();
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
