@@ -114,7 +114,7 @@ public sealed class LauncherPlacement(
                 && installedData.FindInUse() is { } other
                 && !IsCurrentData(other)
             )
-                return Fail(t("onboarding.place_error.other_launcher", new { path = other }));
+                return Fail(t("onboarding.place_error.other_launcher", new { path = FolderDisplay.Breakable(other) }));
             return IsFree(normalized) ? Ok() : Fail(t("onboarding.place_error.not_empty"));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException)

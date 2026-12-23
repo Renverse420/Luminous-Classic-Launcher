@@ -131,6 +131,8 @@ public class LauncherUninstallerTests
             }
             Assert.True(entry.Remove().IsSuccess);
             Assert.True(entry.Remove().IsSuccess);
+            // The size that was still being counted
+            Assert.True(entry.Write(Program, 6000).IsSuccess);
             Assert.Null(Registry.CurrentUser.OpenSubKey(key));
 #pragma warning restore CA1416
         }

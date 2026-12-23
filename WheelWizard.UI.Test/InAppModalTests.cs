@@ -98,6 +98,7 @@ public class InAppModalTests
         answer = window.ChooseAsync(LauncherPlacementMode.Portable);
         Assert.False(window.FindControl<ActionButton>("ConvertButton")!.IsEnabled);
         Assert.Equal("Not here", window.FindControl<TextBlock>("ErrorText")!.Text);
+        Assert.False(window.FindControl<TextBlock>("NoteText")!.IsVisible);
         Click(owner, window.FindControl<Button>("CancelButton")!);
         Assert.Null(await answer.WaitAsync(TimeSpan.FromSeconds(2)));
         await WaitFor(owner, () => !owner.Modals.HasModals);
