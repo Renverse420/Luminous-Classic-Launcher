@@ -121,10 +121,14 @@ public class LauncherPlacementTests
         fixture.Shortcuts.DidNotReceiveWithAnyArgs().Create(null!, false);
     }
 
-    [Fact]
-    public async Task InstallingAgain_KeepsThePacksAndSettingsThatAreThere()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InstallingAgain_KeepsThePacksAndSettingsThatAreThere(bool somethingElse)
     {
         var fixture = new Fixture();
+        if (somethingElse)
+            fixture.Files.File.WriteAllText(AppData + @"\mine.txt", "");
         fixture.Files.Directory.CreateDirectory(Installed + @"\Data\Packs");
         fixture.Files.File.WriteAllText(Installed + @"\Data\config.json", "my old settings");
         fixture.Files.File.WriteAllText(Installed + @"\LuminousClassicLauncher.exe", "an old program");
@@ -138,6 +142,10 @@ public class LauncherPlacementTests
         Assert.Equal("the program", fixture.Files.File.ReadAllText(Installed + @"\LuminousClassicLauncher.exe"));
         Assert.False(fixture.Files.File.Exists(Installed + @"\portable-lcl.txt"));
         Assert.Equal(Installed + @"\Data", fixture.Saved);
+        // Nothing stays of the first start, but nobody else's file goes with it.
+        Assert.Equal(somethingElse, fixture.Files.Directory.Exists(AppData));
+        Assert.Equal(somethingElse, fixture.Files.File.Exists(AppData + @"\mine.txt"));
+        Assert.False(fixture.Files.File.Exists(AppData + @"\config.json"));
     }
 
     [Theory]

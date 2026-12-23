@@ -18,7 +18,11 @@
         <Copyright>GNU v3.0</Copyright>
         <RepositoryUrl>https://github.com/Renverse420/Luminous-Classic-Launcher</RepositoryUrl>
         <Product>Luminous &amp; Classic Launcher</Product>
+        <!-- The name in Windows' Task Manager -->
+        <AssemblyTitle>Luminous &amp; Classic Launcher</AssemblyTitle>
+        <Company>Renverse420</Company>
         <ApplicationIcon>car-wheel.ico</ApplicationIcon>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
