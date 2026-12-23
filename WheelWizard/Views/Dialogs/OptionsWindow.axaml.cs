@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using WheelWizard.Views.Components;
@@ -9,11 +10,11 @@ namespace WheelWizard.Views.Dialogs;
 
 public partial class OptionsWindow : ModalContent
 {
-    private const double OptionWidth = 220;
+    private const double OptionWidth = 226;
     private const double OptionMargin = 6;
 
     // What the button's icon and padding leave
-    private const double LabelWidth = OptionWidth - 52;
+    private const double LabelWidth = OptionWidth - 60;
 
     public string? Result { get; private set; } = null;
     private TaskCompletionSource<string?>? _tcs;
@@ -37,7 +38,10 @@ public partial class OptionsWindow : ModalContent
         {
             Tone = ActionButtonTone.Secondary,
             Width = OptionWidth,
-            MinHeight = 48,
+            MinHeight = 58,
+            Padding = new Thickness(16, 10),
+            CornerRadius = new CornerRadius(12),
+            HorizontalContentAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(OptionMargin),
             IconData = icon,
             Content = new TextBlock

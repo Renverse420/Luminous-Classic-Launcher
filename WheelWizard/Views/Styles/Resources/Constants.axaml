@@ -167,126 +167,96 @@
         </Border>
     </Design.PreviewWith>
 
-    <!-- Color Resources -->
-    
-        <!-- Neutral Scale -->
-        <Color x:Key="Neutral50">#F6F7F9</Color>
-        <Color x:Key="Neutral100">#EDEDF1</Color>
-        <Color x:Key="Neutral200">#D7D9E0</Color>
-        <Color x:Key="Neutral300">#B4B8C5</Color>
-        <Color x:Key="Neutral400">#8B91A5</Color>
-        <Color x:Key="Neutral500">#6C7389</Color>
-        <Color x:Key="Neutral600">#575D72</Color>
-        <Color x:Key="Neutral700">#474B5D</Color>
-        <Color x:Key="Neutral800">#3E424E</Color>
-        <Color x:Key="Neutral900">#363944</Color>
-        <Color x:Key="Neutral950">#24252D</Color>
-        <Color x:Key="Black">#090A0C</Color>
+    <!-- The colors both looks share. The neutral and brand scales and every surface and text color belong to the pack:
+         Views/Themes/LuminousTheme.axaml and ClassicTheme.axaml. -->
 
-        <!-- Red Scale -->
-        <Color x:Key="Danger50">#FFF1F4</Color>
-        <Color x:Key="Danger100">#FFE0E6</Color>
-        <Color x:Key="Danger200">#FFC5CF</Color>
-        <Color x:Key="Danger300">#FF9DAF</Color>
-        <Color x:Key="Danger400">#FF6581</Color>
-        <Color x:Key="Danger500">#FE2048</Color>
-        <Color x:Key="Danger600">#EC163D</Color>
-        <Color x:Key="Danger700">#C70E2F</Color>
-        <Color x:Key="Danger800">#A4102B</Color>
-        <Color x:Key="Danger900">#881429</Color>
-        <Color x:Key="Danger950">#4A0511</Color>
+    <!-- Red Scale -->
+    <Color x:Key="Danger50">#FFF1F4</Color>
+    <Color x:Key="Danger100">#FFE0E6</Color>
+    <Color x:Key="Danger200">#FFC5CF</Color>
+    <Color x:Key="Danger300">#FF9DAF</Color>
+    <Color x:Key="Danger400">#FF6581</Color>
+    <Color x:Key="Danger500">#FE2048</Color>
+    <Color x:Key="Danger600">#EC163D</Color>
+    <Color x:Key="Danger700">#C70E2F</Color>
+    <Color x:Key="Danger800">#A4102B</Color>
+    <Color x:Key="Danger900">#881429</Color>
+    <Color x:Key="Danger950">#4A0511</Color>
 
-        <!-- Warning Scale -->
-        <Color x:Key="Warning50">#FFFEE7</Color>
-        <Color x:Key="Warning100">#FFFDC1</Color>
-        <Color x:Key="Warning200">#FFF686</Color>
-        <Color x:Key="Warning300">#FFE941</Color>
-        <Color x:Key="Warning400">#FFD80D</Color>
-        <Color x:Key="Warning500">#FFC800</Color>
-        <Color x:Key="Warning600">#D19200</Color>
-        <Color x:Key="Warning700">#A66802</Color>
-        <Color x:Key="Warning800">#89510A</Color>
-        <Color x:Key="Warning900">#74420F</Color>
-        <Color x:Key="Warning950">#442204</Color>
+    <!-- Warning Scale -->
+    <Color x:Key="Warning50">#FFFEE7</Color>
+    <Color x:Key="Warning100">#FFFDC1</Color>
+    <Color x:Key="Warning200">#FFF686</Color>
+    <Color x:Key="Warning300">#FFE941</Color>
+    <Color x:Key="Warning400">#FFD80D</Color>
+    <Color x:Key="Warning500">#FFC800</Color>
+    <Color x:Key="Warning600">#D19200</Color>
+    <Color x:Key="Warning700">#A66802</Color>
+    <Color x:Key="Warning800">#89510A</Color>
+    <Color x:Key="Warning900">#74420F</Color>
+    <Color x:Key="Warning950">#442204</Color>
 
-        <!-- Blue Scale -->
-        <Color x:Key="Blue50">#EDF6FF</Color>
-        <Color x:Key="Blue100">#D6EAFF</Color>
-        <Color x:Key="Blue200">#ADD6FF</Color>
-        <Color x:Key="Blue300">#79BAFF</Color>
-        <Color x:Key="Blue400">#3D96F5</Color>
-        <Color x:Key="Blue500">#1D7DE0</Color>
-        <Color x:Key="Blue600">#0E63C4</Color>
-        <Color x:Key="Blue700">#0B4E9C</Color>
-        <Color x:Key="Blue800">#0D427E</Color>
-        <Color x:Key="Blue900">#103A69</Color>
-        <Color x:Key="Blue950">#0A2547</Color>
+    <!-- Success Scale: done, online, set up. Never the brand color, which is orange in Classic -->
+    <Color x:Key="Success50">#F0FDF4</Color>
+    <Color x:Key="Success100">#DCFCE7</Color>
+    <Color x:Key="Success200">#BBF7D0</Color>
+    <Color x:Key="Success300">#86EFAC</Color>
+    <Color x:Key="Success400">#4ADE80</Color>
+    <Color x:Key="Success500">#22C55E</Color>
+    <Color x:Key="Success600">#16A34A</Color>
+    <Color x:Key="Success700">#15803D</Color>
+    <Color x:Key="Success800">#166534</Color>
+    <Color x:Key="Success900">#14532D</Color>
+    <Color x:Key="Success950">#052E16</Color>
 
-        <!-- Brand Scale -->
-        <Color x:Key="Brand50">#EEFFFA</Color>
-        <Color x:Key="Brand100">#C7FFF0</Color>
-        <Color x:Key="Brand200">#8EFFE2</Color>
-        <Color x:Key="Brand300">#34EAC5</Color>
-        <Color x:Key="Brand400">#01CBA5</Color>
-        <Color x:Key="Brand500">#00A488</Color>
-        <Color x:Key="Brand600">#00A488</Color>
-        <Color x:Key="Brand700">#03826E</Color>
-        <Color x:Key="Brand800">#08675A</Color>
-        <Color x:Key="Brand900">#0C554A</Color>
-        <Color x:Key="Brand950">#00342F</Color>
-    
-        <Color x:Key="BlackIsh">#090A0C</Color>
-    
+    <!-- Blue Scale -->
+    <Color x:Key="Blue50">#EDF6FF</Color>
+    <Color x:Key="Blue100">#D6EAFF</Color>
+    <Color x:Key="Blue200">#ADD6FF</Color>
+    <Color x:Key="Blue300">#79BAFF</Color>
+    <Color x:Key="Blue400">#3D96F5</Color>
+    <Color x:Key="Blue500">#1D7DE0</Color>
+    <Color x:Key="Blue600">#0E63C4</Color>
+    <Color x:Key="Blue700">#0B4E9C</Color>
+    <Color x:Key="Blue800">#0D427E</Color>
+    <Color x:Key="Blue900">#103A69</Color>
+    <Color x:Key="Blue950">#0A2547</Color>
 
-        <!-- IMPORTANT -->
-        <!-- Any color that is going to be re-used in different components, and should ALWAYS stay the same. they can be defined here -->
-        <!-- This is to ensure that if we ever want to change a color, we only have to change it in one place -->
-        <SolidColorBrush x:Key="BackgroundColor" Color="{StaticResource Neutral950}" />
-        <SolidColorBrush x:Key="FrameColor" Color="{StaticResource Neutral900}" />
-        <SolidColorBrush x:Key="BackgroundLineColor" Color="{StaticResource Neutral700}" />
-    
-        <!-- Text Brushes -->
-        <SolidColorBrush x:Key="BodyTextColor" Color="{StaticResource Neutral400}" />
-        <SolidColorBrush x:Key="TitleTextColor" Color="{StaticResource Neutral400}" />
-        <SolidColorBrush x:Key="TitleIconColor" Color="{StaticResource Neutral500}" />
-        <SolidColorBrush x:Key="TitleTextHoverColor" Color="{StaticResource Neutral300}" />
-        <SolidColorBrush x:Key="FormFieldLabelColor" Color="{StaticResource Neutral300}" />
-        <SolidColorBrush x:Key="IntenseTitleColor" Color="{StaticResource Neutral50}" />
-    
-        <!-- Layout Constants -->
-        <CornerRadius x:Key="GlobalCornerRadius">6</CornerRadius>
-        <CornerRadius x:Key="WindowCornerRadius">0</CornerRadius>
-        <CornerRadius x:Key="WindowCornerRadiusLeft">0,0,0,0</CornerRadius>
-        <CornerRadius x:Key="WindowCornerRadiusBottomLeft">0,0,0,0</CornerRadius>
-        <CornerRadius x:Key="WindowCornerRadiusLeftRightTwix">6,0,0,0</CornerRadius>
+    <!-- The light around a friend who hasn't added the player back -->
+    <RadialGradientBrush x:Key="PortraitWarningGlow">
+        <GradientStop Offset="0" Color="#3DFFD80D" />
+        <GradientStop Offset="0.5" Color="#14FFD80D" />
+        <GradientStop Offset="1" Color="#00FFD80D" />
+    </RadialGradientBrush>
 
-        <!-- Margins and Padding -->
-        <Thickness x:Key="EdgeGap">10</Thickness>
-        <Thickness x:Key="NegativeEdgeGap">-10</Thickness>
-        <Thickness x:Key="LeftEdgeGap">10,0,0,0</Thickness>
-        <Thickness x:Key="RightEdgeGap">0,0,10,0</Thickness>
-        <Thickness x:Key="LeftTopEdgeGap">10,10,0,0</Thickness>
-        <Thickness x:Key="SidebarSectionGap">10,20,10,0</Thickness>
+    <!-- Layout Constants -->
+    <CornerRadius x:Key="GlobalCornerRadius">8</CornerRadius>
+    <CornerRadius x:Key="CardCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="PanelCornerRadius">16</CornerRadius>
 
-        <!-- Grid Constants -->
-        <GridLength x:Key="TopRowSize">95</GridLength>
-    
-        <!-- Button Resources -->
-        <CornerRadius x:Key="ButtonCornerRadius">4</CornerRadius>
-    
-        <SolidColorBrush x:Key="ButtonBackground" Color="{StaticResource Neutral700}" />
-        <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonForeground" Color="{StaticResource Neutral300}" />
-    
-        <SolidColorBrush x:Key="ButtonPointerOverBackground" Color="{StaticResource Neutral600}" />
-        <SolidColorBrush x:Key="ButtonPointerOverBorderBrush" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonPointerOverForeground" Color="{StaticResource Neutral300}" />
-    
-        <SolidColorBrush x:Key="ButtonPressedBackground" Color="{StaticResource Neutral500}" />
-        <SolidColorBrush x:Key="ButtonPressedBorderBrush" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonPressedForeground" Color="{StaticResource Neutral300}" />
-    
-        <SolidColorBrush x:Key="ButtonDisabledBackground" Color="{StaticResource Neutral800}" />
-        <SolidColorBrush x:Key="ButtonDisabledBorderBrush" Color="Transparent" />
-        <SolidColorBrush x:Key="ButtonDisabledForeground" Color="{StaticResource Neutral950}" />
+    <!-- Margins and Padding -->
+    <!-- A dialog's header lies over the dialog's padding (ModalPadding), so its tint reaches the edges -->
+    <Thickness x:Key="ModalHeaderBleed">-20,-20,-20,0</Thickness>
+    <Thickness x:Key="ModalHeaderPadding">20,18,16,10</Thickness>
+    <Thickness x:Key="ModalPadding">20</Thickness>
+
+    <!-- Grid Constants: a page's title row -->
+    <GridLength x:Key="TopRowSize">64</GridLength>
+
+    <!-- Fluent's plain Button -->
+    <CornerRadius x:Key="ButtonCornerRadius">8</CornerRadius>
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonPointerOverBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonPressedBorderBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="ButtonDisabledBorderBrush" Color="Transparent" />
+
+    <!-- The light over a dialog's title -->
+    <LinearGradientBrush x:Key="ModalWarningTint" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="{StaticResource Warning500}" />
+        <GradientStop Offset="1" Color="#00FFC800" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ModalDangerTint" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Offset="0" Color="{StaticResource Danger500}" />
+        <GradientStop Offset="1" Color="#00FE2048" />
+    </LinearGradientBrush>
 </ResourceDictionary>

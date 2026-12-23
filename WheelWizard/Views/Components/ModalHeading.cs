@@ -34,15 +34,16 @@ public sealed class ModalHeading : ContentControl
                     Text = "",
                     IconData = heading.FindResource("XMark") as Geometry,
                     Tone = ActionButtonTone.Secondary,
-                    Variant = ActionButtonVariant.Ghost,
                     Size = ButtonSize.Compact,
-                    Width = 26,
-                    Height = 26,
+                    IsCircular = true,
+                    Width = 28,
+                    Height = 28,
                     MinHeight = 0,
-                    Padding = new Thickness(5),
+                    Padding = new Thickness(7),
                     Margin = new Thickness(8, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Top,
                 };
+                close.Classes.Add("ModalClose");
                 AutomationProperties.SetName(close, "Close");
                 close.AttachedToVisualTree += (_, _) =>
                 {

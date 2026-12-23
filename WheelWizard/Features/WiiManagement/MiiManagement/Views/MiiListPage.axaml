@@ -4,33 +4,30 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
-             mc:Ignorable="d" d:DesignWidth="456" d:DesignHeight="776"
+             mc:Ignorable="d" d:DesignWidth="826" d:DesignHeight="656"
              x:Class="WheelWizard.WiiManagement.MiiManagement.Views.MiiListPage" ClipToBounds="False"
         xmlns:miis="clr-namespace:WheelWizard.WiiManagement.MiiManagement.Views">
     <Grid x:Name="CompleteGrid" x:CompileBindings="False">
         <Grid.RowDefinitions>
             <RowDefinition Height="{StaticResource TopRowSize}" />
-            <!-- This is the total height as the (Title + infoSection) - (padding) -->
             <RowDefinition />
         </Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                VerticalAlignment="Bottom" />
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+        <Border Grid.Row="0" Classes="PageLine" />
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Left"
-                        VerticalAlignment="Bottom"
-                        Spacing="8">
+                        VerticalAlignment="Center"
+                        Spacing="12">
                 <TextBlock Text="{loc:T page_title.my_miis}"
                            Classes="PageTitleText" />
-                <components:StatusBadge Height="24" Padding="8,3" Text="0"
+                <components:StatusBadge Text="0" Variant="Gray" Margin="0,3,0,0"
                                      x:Name="ListItemCount"
                                      VerticalAlignment="Center" />
             </StackPanel>
 
             <StackPanel Grid.Column="1"
                         HorizontalAlignment="Right"
-                        VerticalAlignment="Bottom"
-                        Margin="0,0,6,10"
+                        VerticalAlignment="Center"
                         Orientation="Horizontal"
                         Spacing="6"
                         IsVisible="{Binding IsVisible, ElementName=VisibleWhenDb}">
@@ -68,16 +65,11 @@
                                    Tone="Danger" IsVisible="False"
                                    ToolTip.ShowDelay="0" ToolTip.Placement="Top"
                                    ToolTip.Tip="{loc:T action.delete}" />
-                <components:ActionButton Text="" Click="ImportMii_OnClick" x:Name="ImportMiiButton"
+                <components:ActionButton Text="{loc:T action.import}" Click="ImportMii_OnClick" x:Name="ImportMiiButton"
                                    IconData="{StaticResource FileImport}"
-                                   Tone="Secondary"
-                                   ToolTip.ShowDelay="0" ToolTip.Placement="Top"
-                                   ToolTip.Tip="{loc:T action.import}" />
+                                   Tone="Secondary" />
             </StackPanel>
         </Grid>
-        <Border Grid.Row="1" Background="{StaticResource BackgroundLineColor}" Height="1" HorizontalAlignment="Stretch"
-                VerticalAlignment="Bottom" />
-
         <components:EmptyPageInfo Grid.Row="1" x:Name="VisibleWhenNoDb"
                                   HorizontalAlignment="Center" IsVisible="False"
                                   Title="{loc:T empty_content.no_miis_title}"
@@ -90,20 +82,20 @@
                      ScrollViewer.VerticalScrollBarVisibility="Auto">
                 <ListBox.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <VirtualizingStackPanel Orientation="Vertical" />
+                        <VirtualizingStackPanel Orientation="Vertical" Margin="0,16,0,8" />
                     </ItemsPanelTemplate>
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <ItemsControl ItemsSource="{Binding Items}" HorizontalAlignment="Center">
+                        <ItemsControl ItemsSource="{Binding Items}" Margin="0,0,0,12">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <UniformGrid Columns="4" HorizontalAlignment="Center" VerticalAlignment="Top" />
+                                    <components:ColumnsPanel MinColumnWidth="102" Spacing="12" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <miis:MiiBlock Width="90" Height="90" Margin="8,10"
+                                    <miis:MiiBlock Height="134"
                                                                 Mii="{Binding Mii}" IsGlobal="{Binding IsGlobal}"
                                                                 GroupName="{Binding SelectionGroup}"
                                                                 IsChecked="{Binding IsSelected, Mode=TwoWay}"

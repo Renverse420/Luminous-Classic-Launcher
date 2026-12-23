@@ -104,13 +104,13 @@
     </ItemGroup>
 
     <ItemGroup Label="Fonts">
-        <AvaloniaResource Include="Resources\Fonts\Roboto-Regular.ttf" />
         <AvaloniaResource Include="Resources\Fonts\ctmkf.ttf" />
     </ItemGroup>
 
     <ItemGroup>
         <AvaloniaResource Include="Resources\Images\AppIcon.png" />
         <AvaloniaResource Include="Resources\Images\MiiEditorFloor.svg" />
+        <AvaloniaResource Include="Resources\Packs\*" />
     </ItemGroup>
 
     <ItemGroup Label="Mii Rendering Resources">

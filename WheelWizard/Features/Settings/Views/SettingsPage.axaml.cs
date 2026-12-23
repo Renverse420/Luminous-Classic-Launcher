@@ -10,11 +10,8 @@ using WheelWizard.Views.Shell.Navigation;
 
 namespace WheelWizard.Settings.Views;
 
-public partial class SettingsPage : UserControl, ILockedSidebarPage
+public partial class SettingsPage : UserControl
 {
-    // Reveal the navigation by clipping; keep the settings content stationary during the shell resize.
-    public void UpdateLayoutWidth(double availableWidth) => SettingsRoot.Width = availableWidth;
-
     private IModalFactory Popups { get; }
 
     private ISettingsManager SettingsService { get; }

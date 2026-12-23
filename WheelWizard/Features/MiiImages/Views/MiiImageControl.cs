@@ -3,7 +3,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Media;
 using WheelWizard.MiiImages.Domain;
-using WheelWizard.Views.Shell;
 using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
 
 namespace WheelWizard.MiiImages.Views;
@@ -29,12 +28,12 @@ public abstract class MiiImageControl : TemplatedControl
 
     public static readonly StyledProperty<IBrush> LoadingColorProperty = AvaloniaProperty.Register<MiiImageControl, IBrush>(
         nameof(LoadingColor),
-        new SolidColorBrush(ViewUtils.Colors.Neutral900)
+        Brushes.Transparent
     );
 
     public static readonly StyledProperty<IBrush> FallBackColorProperty = AvaloniaProperty.Register<MiiImageControl, IBrush>(
         nameof(FallBackColor),
-        new SolidColorBrush(ViewUtils.Colors.Neutral700)
+        Brushes.Transparent
     );
 
     public Mii? Mii

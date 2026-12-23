@@ -10,22 +10,18 @@
     <Grid RowDefinitions="Auto,*,Auto" Width="400">
         <components:ModalHeading>
             <SelectableTextBlock Classes="TitleText" x:Name="MainTextBlock"
-                                 HorizontalAlignment="Left" TextWrapping="Wrap"
-                                 Foreground="{StaticResource FormFieldLabelColor}"
+                                 HorizontalAlignment="Left" VerticalAlignment="Center" TextWrapping="Wrap"
                                  FontSize="18" />
         </components:ModalHeading>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <Grid RowDefinitions="Auto,Auto">
                 <StackPanel Grid.Row="0" HorizontalAlignment="Stretch"
-                            VerticalAlignment="Top" Margin="0,10">
-
-
+                            VerticalAlignment="Top" Margin="0,8,0,16">
                     <SelectableTextBlock Classes="BodyText" x:Name="ExtraTextBlock" FontSize="14" IsVisible="False"
-                                         TextWrapping="Wrap"
-                                         HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                         TextWrapping="Wrap" HorizontalAlignment="Left" Margin="0,0,0,8" />
 
                     <components:InputField x:Name="InputField" Placeholder="{loc:T placeholder.enter_text_here}"
-                                                  Margin="0,5,0,0" Variant="Bordered" />
+                                                  Margin="0,4,0,0" Variant="Bordered" />
                 </StackPanel>
 
                 <components:ActionButton Grid.Row="1" x:Name="CustomCharsButton"
@@ -36,15 +32,10 @@
                 <UniformGrid Columns="10" Grid.Row="1" x:Name="CustomChars" IsVisible="False" Margin="0,0,0,5">
                     <!--This will be filled with buttons of all the special chars -->
                 </UniformGrid>
-
-                <Border Grid.Row="1" Background="{StaticResource BackgroundLineColor}"
-                        Height="1" HorizontalAlignment="Stretch"
-                        VerticalAlignment="Bottom" />
-
             </Grid>
         </ScrollViewer>
         <UniformGrid Grid.Row="2" Columns="2" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                     x:Name="ButtonContainer" Margin="0,5,0,0">
+                     x:Name="ButtonContainer" Margin="0,4,0,0">
             <components:ActionButton x:Name="CancelButton"
                                IsEnabled="True" Text="{loc:T action.cancel}"
                                IconData="{StaticResource XMark}"

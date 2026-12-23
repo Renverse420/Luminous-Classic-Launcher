@@ -37,7 +37,7 @@ public sealed class MiiEditorFloor : Control
         if (_frame() is not { } frame || Bounds.Width <= 0 || Bounds.Height <= 0)
             return;
 
-        if (!this.TryFindResource("Neutral900", out var resource) || resource is not Color tileColor)
+        if (!this.TryFindResource("Neutral600", ActualThemeVariant, out var resource) || resource is not Color tileColor)
             return;
         if (Pattern.Picture is not { CullRect: { Width: > 0, Height: > 0 } } picture)
             return;

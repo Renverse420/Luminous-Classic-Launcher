@@ -22,10 +22,10 @@
             <ControlTemplate>
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                     <Border Background="Transparent"
-                            Width="150"
-                            Height="150">
+                            Width="112"
+                            Height="112">
                         <Path Data="{TemplateBinding IconData}"
-                              Fill="{StaticResource Neutral900}" 
+                              Fill="{DynamicResource Neutral700}" 
                               Stretch="Uniform" 
                               HorizontalAlignment="Center"
                               VerticalAlignment="Center"/>
@@ -33,12 +33,12 @@
                     
                     <TextBlock Text="{TemplateBinding Title}"
                                Classes="TitleText"
-                               Margin="0,10,0,0"
+                               Margin="0,16,0,0"
                                HorizontalAlignment="Center" />
                     <TextBlock Text="{TemplateBinding BodyText}"
                                Classes="BodyText"
-                               Margin="0,10,0,0"
-                               Width="190"
+                               Margin="0,8,0,0"
+                               Width="300"
                                TextAlignment="Center"
                                HorizontalAlignment="Center" />
                 </StackPanel>

@@ -1,0 +1,55 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls">
+    <Design.PreviewWith>
+        <Border Padding="20" Width="320" Background="{StaticResource Neutral950}">
+            <shellControls:InfoCard IconData="{StaticResource RoomUsers}" Title="12 players online" Detail="in 3 rooms" />
+        </Border>
+    </Design.PreviewWith>
+
+    <Style Selector="shellControls|InfoCard">
+        <Setter Property="Height" Value="76" />
+        <Setter Property="Padding" Value="16,0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+        <Setter Property="Background" Value="{DynamicResource CardSurface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="AutomationProperties.Name" Value="{Binding Title, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Card" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                        Padding="{TemplateBinding Padding}">
+                    <Border.Transitions>
+                        <Transitions>
+                            <BrushTransition Property="Background" Duration="{DynamicResource ControlAnimationDuration}" />
+                            <BrushTransition Property="BorderBrush" Duration="{DynamicResource ControlAnimationDuration}" />
+                        </Transitions>
+                    </Border.Transitions>
+                    <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                        <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource AccentSoftSurface}">
+                            <PathIcon Data="{TemplateBinding IconData}" Foreground="{DynamicResource AccentColor}" Width="19" Height="19" />
+                        </Border>
+                        <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock Name="PART_Title" Text="{TemplateBinding Title}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Neutral50}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Name="PART_Detail" Text="{TemplateBinding Detail}" FontSize="12.5"
+                                       Foreground="{DynamicResource MutedTextColor}" TextWrapping="Wrap" MaxLines="2"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <PathIcon Name="PART_Arrow" Grid.Column="2" Data="{StaticResource ArrowRight}" Width="11" Height="11"
+                                  Foreground="{DynamicResource Neutral500}" />
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover, ^:focus-visible">
+            <Setter Property="Background" Value="{DynamicResource CardHoverSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentSoftEdge}" />
+        </Style>
+        <Style Selector="^:pointerover /template/ PathIcon#PART_Arrow"><Setter Property="Foreground" Value="{DynamicResource AccentColor}" /></Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{DynamicResource CardPressedSurface}" /></Style>
+    </Style>
+</Styles>

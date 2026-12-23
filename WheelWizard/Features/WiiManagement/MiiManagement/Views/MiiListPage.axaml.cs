@@ -9,6 +9,7 @@ using WheelWizard.CustomCharacters;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.MessageTranslations;
+using WheelWizard.Views.Components;
 using WheelWizard.Views.DesignTime;
 using WheelWizard.Views.Dialogs;
 using WheelWizard.Views.Shell;
@@ -26,6 +27,12 @@ public partial class MiiListPage : UserControl
 {
     public ObservableCollection<MiiListRow> MiiRows { get; } = [];
     private readonly List<MiiListEntry> _miiEntries = [];
+
+    // The rows lay their tiles out in a ColumnsPanel with these numbers (MiiListPage.axaml).
+    private const double MinTileWidth = 102;
+    private const double TileSpacing = 12;
+
+    private int _columns = 7;
 
     private IFilePickerService FilePicker { get; }
 
@@ -60,6 +67,7 @@ public partial class MiiListPage : UserControl
         SettingsService = settingsService;
         InitializeComponent();
         DataContext = this;
+        MiiList.SizeChanged += MiiList_OnSizeChanged;
 
         var miiDbExists = MiiDbService.Exists();
         if (!miiDbExists)
@@ -150,11 +158,17 @@ public partial class MiiListPage : UserControl
     private void RebuildRows()
     {
         MiiRows.Clear();
-        for (var i = 0; i < _miiEntries.Count; i += 4)
-        {
-            var chunk = _miiEntries.Skip(i).Take(4).ToList();
+        foreach (var chunk in _miiEntries.Chunk(_columns))
             MiiRows.Add(new MiiListRow(chunk));
-        }
+    }
+
+    private void MiiList_OnSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        var columns = ColumnsPanel.CountColumns(e.NewSize.Width, MinTileWidth, TileSpacing);
+        if (columns == _columns)
+            return;
+        _columns = columns;
+        RebuildRows();
     }
 
     private void ClearSelectedEntries()
@@ -495,7 +509,7 @@ public partial class MiiListPage : UserControl
         command.Invoke(selectedMiis.Contains(mii) ? selectedMiis : [mii]);
     }
 
-    public sealed class MiiListRow(List<MiiListEntry> items)
+    public sealed class MiiListRow(IReadOnlyList<MiiListEntry> items)
     {
         public IReadOnlyList<MiiListEntry> Items { get; } = items;
     }

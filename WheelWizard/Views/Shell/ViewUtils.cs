@@ -82,59 +82,64 @@ public static class ViewUtils
 
     #region Colors
 
+    /// <summary>The palette's colors in the look the launcher has right now. Read them when drawing, don't keep them.</summary>
     public static class Colors
     {
-        public static Color Warning50 = GetColor("Warning50");
-        public static Color Warning100 = GetColor("Warning100");
-        public static Color Warning200 = GetColor("Warning200");
-        public static Color Warning300 = GetColor("Warning300");
-        public static Color Warning400 = GetColor("Warning400");
-        public static Color Warning500 = GetColor("Warning500");
-        public static Color Warning600 = GetColor("Warning600");
-        public static Color Warning700 = GetColor("Warning700");
-        public static Color Warning800 = GetColor("Warning800");
-        public static Color Warning900 = GetColor("Warning900");
-        public static Color Warning950 = GetColor("Warning950");
+        public static Color Warning50 => GetColor(nameof(Warning50));
+        public static Color Warning100 => GetColor(nameof(Warning100));
+        public static Color Warning200 => GetColor(nameof(Warning200));
+        public static Color Warning300 => GetColor(nameof(Warning300));
+        public static Color Warning400 => GetColor(nameof(Warning400));
+        public static Color Warning500 => GetColor(nameof(Warning500));
+        public static Color Warning600 => GetColor(nameof(Warning600));
+        public static Color Warning700 => GetColor(nameof(Warning700));
+        public static Color Warning800 => GetColor(nameof(Warning800));
+        public static Color Warning900 => GetColor(nameof(Warning900));
+        public static Color Warning950 => GetColor(nameof(Warning950));
 
-        public static Color Danger50 = GetColor("Danger50");
-        public static Color Danger100 = GetColor("Danger100");
-        public static Color Danger200 = GetColor("Danger200");
-        public static Color Danger300 = GetColor("Danger300");
-        public static Color Danger400 = GetColor("Danger400");
-        public static Color Danger500 = GetColor("Danger500");
-        public static Color Danger600 = GetColor("Danger600");
-        public static Color Danger700 = GetColor("Danger700");
-        public static Color Danger800 = GetColor("Danger800");
-        public static Color Danger900 = GetColor("Danger900");
-        public static Color Danger950 = GetColor("Danger950");
+        public static Color Danger50 => GetColor(nameof(Danger50));
+        public static Color Danger100 => GetColor(nameof(Danger100));
+        public static Color Danger200 => GetColor(nameof(Danger200));
+        public static Color Danger300 => GetColor(nameof(Danger300));
+        public static Color Danger400 => GetColor(nameof(Danger400));
+        public static Color Danger500 => GetColor(nameof(Danger500));
+        public static Color Danger600 => GetColor(nameof(Danger600));
+        public static Color Danger700 => GetColor(nameof(Danger700));
+        public static Color Danger800 => GetColor(nameof(Danger800));
+        public static Color Danger900 => GetColor(nameof(Danger900));
+        public static Color Danger950 => GetColor(nameof(Danger950));
 
-        public static Color Brand50 = GetColor("Brand50");
-        public static Color Brand100 = GetColor("Brand100");
-        public static Color Brand200 = GetColor("Brand200");
-        public static Color Brand300 = GetColor("Brand300");
-        public static Color Brand400 = GetColor("Brand400");
-        public static Color Brand500 = GetColor("Brand500");
-        public static Color Brand600 = GetColor("Brand600");
-        public static Color Brand700 = GetColor("Brand700");
-        public static Color Brand800 = GetColor("Brand800");
-        public static Color Brand900 = GetColor("Brand900");
-        public static Color Brand950 = GetColor("Brand950");
+        public static Color Brand50 => GetColor(nameof(Brand50));
+        public static Color Brand100 => GetColor(nameof(Brand100));
+        public static Color Brand200 => GetColor(nameof(Brand200));
+        public static Color Brand300 => GetColor(nameof(Brand300));
+        public static Color Brand400 => GetColor(nameof(Brand400));
+        public static Color Brand500 => GetColor(nameof(Brand500));
+        public static Color Brand600 => GetColor(nameof(Brand600));
+        public static Color Brand700 => GetColor(nameof(Brand700));
+        public static Color Brand800 => GetColor(nameof(Brand800));
+        public static Color Brand900 => GetColor(nameof(Brand900));
+        public static Color Brand950 => GetColor(nameof(Brand950));
 
-        public static Color Neutral50 = GetColor("Neutral50");
-        public static Color Neutral100 = GetColor("Neutral100");
-        public static Color Neutral200 = GetColor("Neutral200");
-        public static Color Neutral300 = GetColor("Neutral300");
-        public static Color Neutral400 = GetColor("Neutral400");
-        public static Color Neutral500 = GetColor("Neutral500");
-        public static Color Neutral600 = GetColor("Neutral600");
-        public static Color Neutral700 = GetColor("Neutral700");
-        public static Color Neutral800 = GetColor("Neutral800");
-        public static Color Neutral900 = GetColor("Neutral900");
-        public static Color Neutral950 = GetColor("Neutral950");
+        public static Color Neutral50 => GetColor(nameof(Neutral50));
+        public static Color Neutral100 => GetColor(nameof(Neutral100));
+        public static Color Neutral200 => GetColor(nameof(Neutral200));
+        public static Color Neutral300 => GetColor(nameof(Neutral300));
+        public static Color Neutral400 => GetColor(nameof(Neutral400));
+        public static Color Neutral500 => GetColor(nameof(Neutral500));
+        public static Color Neutral600 => GetColor(nameof(Neutral600));
+        public static Color Neutral700 => GetColor(nameof(Neutral700));
+        public static Color Neutral800 => GetColor(nameof(Neutral800));
+        public static Color Neutral900 => GetColor(nameof(Neutral900));
+        public static Color Neutral950 => GetColor(nameof(Neutral950));
 
-        public static Color Black = GetColor("Black");
+        public static Color Black => GetColor(nameof(Black));
 
-        private static Color GetColor(string name) => (Color)Application.Current!.FindResource(name)!;
+        private static Color GetColor(string name)
+        {
+            var application = Application.Current!;
+            return (Color)application.FindResource(application.ActualThemeVariant, name)!;
+        }
     }
 
     #endregion

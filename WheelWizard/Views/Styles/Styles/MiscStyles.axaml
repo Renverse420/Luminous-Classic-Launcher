@@ -1,6 +1,8 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:behaviors="clr-namespace:WheelWizard.Views.Behaviors">
+        xmlns:behaviors="clr-namespace:WheelWizard.Views.Behaviors"
+        xmlns:components="clr-namespace:WheelWizard.Views.Components"
+        xmlns:miiImages="clr-namespace:WheelWizard.MiiImages.Views">
     <Design.PreviewWith>
         <Border Padding="20">
             <!-- Add Controls for Previewer Here -->
@@ -9,14 +11,14 @@
 
     <Styles.Resources>
         <ControlTheme x:Key="WheelWizardScrollThumb" TargetType="Thumb">
-            <Setter Property="Background" Value="{StaticResource Neutral600}" />
+            <Setter Property="Background" Value="{DynamicResource Neutral600}" />
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border Background="{TemplateBinding Background}" CornerRadius="3" />
                 </ControlTemplate>
             </Setter>
             <Style Selector="^:pointerover, ^:pressed">
-                <Setter Property="Background" Value="{StaticResource Neutral400}" />
+                <Setter Property="Background" Value="{DynamicResource Neutral400}" />
             </Style>
         </ControlTheme>
         <ControlTheme x:Key="WheelWizardScrollBar" TargetType="ScrollBar">
@@ -76,31 +78,130 @@
         <Setter Property="Theme" Value="{StaticResource WheelWizardScrollBar}" />
     </Style>
 
+    <Style Selector=":is(miiImages|MiiImageControl)">
+        <Setter Property="LoadingColor" Value="{DynamicResource Neutral700}" />
+        <Setter Property="FallBackColor" Value="{DynamicResource Neutral600}" />
+    </Style>
+
     <Style Selector="Border.SettingsBlockStyle">
-        <Setter Property="Background" Value="{StaticResource Neutral900}" />
-        <Setter Property="CornerRadius" Value="{StaticResource GlobalCornerRadius}" />
-        <Setter Property="Margin" Value="0,0,0,7" />
-        <Setter Property="Padding" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource CardSurface}" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Padding" Value="16,14" />
         <!-- When there is an error or something, you can change the color here to something, then the edge also changes -->
-        <Setter Property="BorderBrush" Value="{StaticResource Neutral900}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
 
     <Style Selector="Border.SettingsRowStyle">
         <Setter Property="Margin" Value="0" />
-        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="Padding" Value="16,8" />
     </Style>
     <Style Selector="Border.SettingsRowTop">
-        <Setter Property="CornerRadius" Value="12,12,5,5" />
+        <Setter Property="CornerRadius" Value="12,12,4,4" />
     </Style>
     <Style Selector="Border.SettingsRowMiddle">
-        <Setter Property="CornerRadius" Value="5" />
+        <Setter Property="CornerRadius" Value="4" />
     </Style>
     <Style Selector="Border.SettingsRowBottom">
-        <Setter Property="CornerRadius" Value="5,5,12,12" />
+        <Setter Property="CornerRadius" Value="4,4,12,12" />
     </Style>
     <Style Selector="Border.SettingsRowSingle">
         <Setter Property="CornerRadius" Value="12" />
+    </Style>
+
+    <!-- Something that needs attention before the page works -->
+    <Style Selector="Border.WarningBanner">
+        <Setter Property="MinHeight" Value="44" />
+        <Setter Property="Background" Value="#1FFFC800" />
+        <Setter Property="BorderBrush" Value="{StaticResource Warning600}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+    </Style>
+
+    <!-- Under a page's title row: what scrolls ends there -->
+    <Style Selector="Border.PageLine">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Background" Value="{DynamicResource BackgroundLineColor}" />
+    </Style>
+
+    <!-- Left of a page's title: back to the page it was opened from -->
+    <Style Selector="components|ActionButton.PageBack">
+        <Setter Property="IsCircular" Value="True" />
+        <Setter Property="Tone" Value="Secondary" />
+        <Setter Property="IconData" Value="{StaticResource ArrowLeft}" />
+        <Setter Property="Margin" Value="-4,3,12,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Next to a page's title: what the page shows, as a tooltip -->
+    <Style Selector="Border.PageInfo">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Height" Value="16" />
+        <Setter Property="Margin" Value="10,3,0,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="ToolTip.ShowDelay" Value="20" />
+        <Style Selector="^ PathIcon">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Data" Value="{StaticResource InfoTip}" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral500}" />
+        </Style>
+        <Style Selector="^:pointerover PathIcon"><Setter Property="Foreground" Value="{DynamicResource Neutral300}" /></Style>
+    </Style>
+
+    <!-- A thing on a page: a room, a player, a friend. Those that open something light up under the pointer. -->
+    <Style Selector="Border.Card">
+        <Setter Property="Background" Value="{DynamicResource CardSurface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+    </Style>
+    <Style Selector="Border.Card.Opens">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="{DynamicResource ControlAnimationDuration}" />
+                <BrushTransition Property="BorderBrush" Duration="{DynamicResource ControlAnimationDuration}" />
+            </Transitions>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource CardHoverSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardHoverEdge}" />
+        </Style>
+        <Style Selector="^:pressed"><Setter Property="Background" Value="{DynamicResource CardPressedSurface}" /></Style>
+    </Style>
+    <Style Selector="ListBoxItem:focus-visible Border.Card.Opens"><Setter Property="BorderBrush" Value="{DynamicResource AccentSoftEdge}" /></Style>
+
+    <!-- One number about something, with its name above it -->
+    <Style Selector="Border.StatTile">
+        <Setter Property="Background" Value="{DynamicResource FieldSurface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="14,10" />
+        <Style Selector="^ TextBlock.StatLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextColor}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <!-- Around a name that is longer than its tile in some languages: it gets smaller instead of being cut off -->
+        <Style Selector="^ Viewbox">
+            <Setter Property="StretchDirection" Value="DownOnly" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Height" Value="15" />
+        </Style>
+        <Style Selector="^ :is(TextBlock).StatValue">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <!-- Words instead of a number -->
+        <Style Selector="^.Text :is(TextBlock).StatValue"><Setter Property="FontSize" Value="15" /></Style>
     </Style>
 
     <Style Selector="Border.SettingsBottomSpacer">
@@ -109,18 +210,18 @@
     </Style>
     
     <Style Selector="Border.AboutBlockStyle">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="CornerRadius" Value="{StaticResource GlobalCornerRadius}" />
-        <Setter Property="Margin" Value="0,0,0,7" />
-        <Setter Property="Padding" Value="10" />
+        <Setter Property="Background" Value="{DynamicResource CardSurface}" />
+        <Setter Property="CornerRadius" Value="{StaticResource CardCornerRadius}" />
+        <Setter Property="Margin" Value="0,0,0,8" />
+        <Setter Property="Padding" Value="16,12" />
         <!-- When there is an error or something, you can change the color here to something, then the edge also changes -->
-        <Setter Property="BorderBrush" Value="{StaticResource Neutral800}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CardEdge}" />
         <Setter Property="BorderThickness" Value="1" />
     </Style>
     
     <Style Selector="Border.AboutBlockLineStyle">
-        <Setter Property="Background" Value="{StaticResource Neutral800}" />
-        <Setter Property="Margin" Value="10,-10" />
+        <Setter Property="Background" Value="{DynamicResource CardEdge}" />
+        <Setter Property="Margin" Value="10,-12" />
         <Setter Property="Width" Value="1" />
         <Setter Property="VerticalAlignment" Value="Stretch"/>
         <Setter Property="BorderThickness" Value="0" />
@@ -137,23 +238,15 @@
         <Setter Property="Background" Value="Transparent"/>
     </Style>
     
-    <Style Selector="ListBoxItem Border.BoxItemBackground">
-        <Setter Property="CornerRadius" Value="6"/>
-        <Setter Property="Margin" Value="0,3"/>
-        <Setter Property="Padding" Value="7,0"/>
-        <Setter Property="Background" Value="{StaticResource Neutral900}"/>
-    </Style>
-    <Style Selector="ListBoxItem Border.BoxItemBackground:pointerover">
-        <Setter Property="Background" Value="{StaticResource Neutral700}"/>
-    </Style>
-    
     <Style Selector="Control">
         <Setter Property="ToolTip.Placement" Value="Top"/>
     </Style>
 
+    <!-- Lighter than everything it can lie on, so it needs no edge (which would show where the tail begins) -->
     <Style Selector="ToolTip">
-        <Setter Property="Background" Value="{StaticResource BlackIsh}"/>
-        <Setter Property="Foreground" Value="{StaticResource Neutral300}"/>
+        <Setter Property="Background" Value="{DynamicResource Neutral700}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Neutral100}"/>
+        <Setter Property="FontSize" Value="13"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="MaxWidth" Value="520"/>
         <Setter Property="Padding" Value="10,6"/>
@@ -241,25 +334,35 @@
         </Style.Animations>
     </Style>
     <Style Selector="ToolTip TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource Neutral300}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Neutral100}"/>
         <Setter Property="TextWrapping" Value="Wrap"/>
         <Setter Property="TextTrimming" Value="None"/>
     </Style>
 
+    <!-- The same look as a drop-down's list -->
     <Style Selector="ContextMenu">
-        <Setter Property="Background" Value="{StaticResource BlackIsh}"/>
-        <Setter Property="Foreground" Value="{StaticResource Neutral300}"/>
-        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="Background" Value="{DynamicResource PopupSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource PopupEdge}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="{StaticResource GlobalCornerRadius}"/>
+        <Setter Property="Padding" Value="4"/>
+        <Setter Property="Foreground" Value="{DynamicResource Neutral300}"/>
     </Style>
-    
+
     <Style Selector="MenuItem">
-        <Setter Property="Foreground" Value="{StaticResource Neutral300}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Neutral300}"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Padding" Value="10,8"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Style Selector="^:selected /template/ Border#PART_LayoutRoot">
+            <Setter Property="Background" Value="{DynamicResource CardHoverSurface}"/>
+        </Style>
+        <Style Selector="^:pointerover /template/ ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource Neutral50}"/>
+        </Style>
     </Style>
-    <Style Selector="MenuItem:pointerover /template/ ContentPresenter">
-        <Setter Property="Foreground" Value="{StaticResource Neutral50}"/>
-    </Style>
-    
+
     <Style Selector="ContextMenu Separator">
-        <Setter Property="Background" Value="{StaticResource Neutral900}"/>
+        <Setter Property="Background" Value="{DynamicResource PopupEdge}"/>
     </Style>
 </Styles>

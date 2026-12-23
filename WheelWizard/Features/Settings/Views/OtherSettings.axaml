@@ -9,33 +9,26 @@
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid x:Name="DolphinBorder">
-            <StackPanel Margin="0,10,0,0">
+            <StackPanel Margin="0,16,0,0">
 
-                <Grid Margin="0,-10,0,10" MinHeight="40" x:Name="DisabledWarningText">
-                    <Border Background="{StaticResource Warning600}"
-                            CornerRadius="9999"
-                            Effect="blur(150)"
-                            Opacity="0.1" />
-                    <Border Background="{StaticResource Neutral700}"
-                            BorderBrush="{StaticResource Warning500}"
-                            BorderThickness="1"
-                            CornerRadius="{StaticResource GlobalCornerRadius}">
-                        <Grid ColumnDefinitions="40,*">
+                <Grid Margin="0,0,0,14" x:Name="DisabledWarningText">
+                    <Border Classes="WarningBanner">
+                        <Grid ColumnDefinitions="44,*">
                             <PathIcon Data="{StaticResource WarningTip}"
                                       Foreground="{StaticResource Warning500}"
-                                      Width="20" />
+                                      Width="18" />
                             <SelectableTextBlock Grid.Column="1"
-                                                 Margin="0,6,10,6"
+                                                 Margin="0,9,12,9"
                                                  Classes="BodyText"
                                                  VerticalAlignment="Center"
                                                  Text="{loc:T helper_text.topbar.location_warning}"
-                                                 Foreground="{StaticResource Neutral200}" />
+                                                 Foreground="{DynamicResource Neutral200}" />
                         </Grid>
                     </Border>
                 </Grid>
 
-                <components1:FormFieldLabel Text="Starting" Margin="0,0,0,4" />
-                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" Margin="0,0,0,7">
+                <components1:FormFieldLabel Text="Starting" Margin="2,0,0,8" />
+                <Border Classes="SettingsBlockStyle SettingsRowStyle SettingsRowSingle" Margin="0,0,0,8">
                     <Grid ColumnDefinitions="*,Auto" MinHeight="40">
                         <StackPanel Grid.Column="0"
                                     Margin="0,0,16,0"
