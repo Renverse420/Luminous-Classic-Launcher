@@ -242,8 +242,8 @@ public class InAppModalTests
         {
             operation.Report(
                 new DistributionProgress(
-                    Message: string.Join("\n", Enumerable.Repeat("Downloading Retro Rewind files...", 50)),
-                    Goal: "Retro Rewind",
+                    Message: string.Join("\n", Enumerable.Repeat("Downloading Luminous Redux files...", 50)),
+                    Goal: "Luminous Redux",
                     CanCancel: true
                 )
             );
@@ -293,7 +293,7 @@ public class InAppModalTests
         ModalContent modal = progress
             ? new ProgressWindow("Progress")
                 .SetCancellationTokenSource(cancellation)
-                .SetGoal(string.Join(" ", Enumerable.Repeat("Installing Retro Rewind", 10)))
+                .SetGoal(string.Join(" ", Enumerable.Repeat("Installing Luminous Redux", 10)))
             : new MessageBoxWindow().SetTitleText(string.Join(" ", Enumerable.Repeat("Success", 20))).SetInfoText("Completed");
         modal.Show();
         Layout(owner);
@@ -313,6 +313,26 @@ public class InAppModalTests
         var titlePosition = title.TranslatePoint(default, colored)!.Value;
         var closePosition = close.TranslatePoint(default, colored)!.Value;
         Assert.True(titlePosition.X + title.Bounds.Width <= closePosition.X);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Close Dolphin before you change its folder.")]
+    [InlineData(null)]
+    public void Message_LeavesNoGapUnderATitleThatSaysItAll(string? more)
+    {
+        using var owner = new ModalTestWindow();
+        owner.Show();
+        var modal = new MessageBoxWindow().SetTitleText("Settings saved successfully!").SetInfoText(more);
+        modal.Show();
+        Layout(owner);
+
+        var texts = modal.GetVisualDescendants().OfType<SelectableTextBlock>().Where(text => text.IsEffectivelyVisible);
+        Assert.Equal(
+            more == null ? ["Settings saved successfully!"] : ["Settings saved successfully!", more],
+            texts.Select(text => text.Text)
+        );
+        var content = modal.FindControl<Grid>("RootGrid")!;
+        Assert.Equal(more != null, content.Bounds.Height >= 150);
     }
 
     [AvaloniaFact]
