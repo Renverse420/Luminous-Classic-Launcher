@@ -90,10 +90,7 @@ public static class MessageTranslationHelper
             #region Successes
 
             MessageTranslation.Success_StanderdSuccess => ("Success", "Completed successfully!"),
-            MessageTranslation.Success_PathSettingsSaved => (
-                t("message_success.settings_saved.title"),
-                t("message_success.settings_saved.title")
-            ),
+            MessageTranslation.Success_PathSettingsSaved => (t("message_success.settings_saved.title"), null),
 
             #endregion
 
@@ -215,10 +212,7 @@ public static class MessageTranslationHelper
             : (int)msg < 3000 ? MessageBoxWindow.MessageType.Warning
             : MessageBoxWindow.MessageType.Error;
         var box = new MessageBoxWindow().SetMessageType(type).SetTitleText(tFormat(title, titleReplacements));
-        if (extraText == null)
-            box.SetInfoText(tFormat(title, titleReplacements));
-        else
-            box.SetInfoText(tFormat(extraText, extraReplacements));
+        box.SetInfoText(extraText == null ? null : tFormat(extraText, extraReplacements));
 
         if ((int)msg >= 2000)
             box.SetTag($"{(int)msg}");
