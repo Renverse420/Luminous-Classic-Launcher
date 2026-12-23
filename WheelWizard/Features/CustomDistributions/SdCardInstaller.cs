@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using Microsoft.Extensions.Logging;
+using WheelWizard.Shared.IO;
 using WheelWizard.Shared.Platform;
 
 namespace WheelWizard.CustomDistributions;
@@ -61,8 +62,14 @@ public sealed class SdCardInstaller(
     ILogger<SdCardInstaller> logger
 ) : ISdCardInstaller
 {
+    // Where desktops show a card: Debian and Ubuntu, the others, and by hand
+    private static readonly string[] LinuxCardPlaces = ["/media/", "/run/media/", "/mnt/"];
+
     public IReadOnlyList<SdCardDrive> FindDrives()
     {
+        if (environment.IsLinux)
+            return FindLinuxCards();
+
         var drives = new List<SdCardDrive>();
         foreach (var drive in fileSystem.DriveInfo.GetDrives())
         {
@@ -88,6 +95,36 @@ public sealed class SdCardInstaller(
         environment.IsMacOS
             ? drive.Name.StartsWith("/Volumes/", StringComparison.Ordinal) && drive.DriveFormat is "msdos" or "exfat"
             : drive.DriveType == DriveType.Removable;
+
+    /// <summary>
+    /// From the system's own list. .NET goes by the file system alone: the computer's FAT32 start partition is a removable
+    /// drive for it and an exFAT card a fixed one, and .NET 10.0.16 misses every drive with a space in its name.
+    /// </summary>
+    private List<SdCardDrive> FindLinuxCards()
+    {
+        const string mounts = "/proc/mounts";
+        var cards = new List<SdCardDrive>();
+        foreach (var mount in fileSystem.File.Exists(mounts) ? fileSystem.File.ReadLines(mounts) : [])
+        {
+            // The device, its place, its file system, and more
+            if (mount.Split(' ') is not [_, var place, ("vfat" or "msdos" or "exfat") and var format, ..])
+                continue;
+            var path = DriveExtensions.UnescapeMountPoint(place);
+            if (!LinuxCardPlaces.Any(folder => path.StartsWith(folder, StringComparison.Ordinal)))
+                continue;
+            try
+            {
+                var drive = fileSystem.DriveInfo.New(path);
+                cards.Add(new(path, string.Empty, format, drive.AvailableFreeSpace, drive.TotalSize));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                logger.LogDebug(exception, "Skipping drive {Drive}", path);
+            }
+        }
+
+        return cards;
+    }
 
     public OperationResult<SdCopyPlan> Plan(PackDefinition pack, string cardRoot, bool includeWads)
     {
