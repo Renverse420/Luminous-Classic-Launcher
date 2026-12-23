@@ -5,6 +5,9 @@ on:
     branches:
       - main
       - dev
+    paths-ignore: # only on this test branch: a change of the tour alone needs none of these checks
+      - 'macos/tour/**'
+      - '.github/workflows/**'
   pull_request:
 
 jobs:

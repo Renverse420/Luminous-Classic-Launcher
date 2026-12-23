@@ -128,6 +128,7 @@ SCRIPT
 }
 
 get_app() {
+    touch "$work/began"
     sw_vers
     csrutil status
     permissions >"$results/permissions.txt"
@@ -182,6 +183,45 @@ stop_dolphin() {
     echo "Dolphin's renderer: $(grep -i backend "$data/Dolphin/User/Config/Dolphin.ini" || echo "none named, so its own choice")"
     is "Dolphin was started with the pack" grep -q -- " -e " "$results/dolphin.txt"
     find "$data/Dolphin/User" -maxdepth 2 | head -n 40
+}
+
+# Dolphin says nothing about why a start ended (the tour's disc has only a header, so it has to end). It can write a log;
+# only from the second start on, because the first one has to be like a player's. A third one, without the launcher,
+# shows the number it ends with: 0 = by itself, 137 = still running after 15 s (stopped here), others = a crash.
+play_with_log() {
+    local user=$data/Dolphin/User dolphin=$data/Dolphin/App/Dolphin.app id
+    [ -d "$user/Config" ] || return 0
+    is "Dolphin's signature is whole" codesign --verify --deep --strict "$dolphin"
+    spctl --assess --type execute -vv "$dolphin"
+    codesign -d --entitlements - "$dolphin" 2>&1 | grep -E "Key|Bool" | paste -sd " " -
+    printf '%s = True\n' "[Logs]" BOOT COMMON CORE DIO MASTER Video "Host GPU" | sed '1s/ = True//' >"$user/Config/Logger.ini"
+    printf '%s\n' "[Options]" "WriteToFile = True" "Verbosity = 4" >>"$user/Config/Logger.ini"
+    look click "$(launcher_id)" Play mouse
+    sleep 10
+    answer_macos
+    picture play-again
+    pkill -9 -f "Dolphin.app/Contents/MacOS/Dolphin" || echo "Dolphin had already ended"
+    cp "$user/Logs/dolphin.log" "$results/dolphin-2.log" && head -n 60 "$user/Logs/dolphin.log" | cut -c1-220
+    "$dolphin/Contents/MacOS/Dolphin" -b -e "$data/Luminous.json" -u "$user" &
+    id=$!
+    (sleep 15; kill -9 "$id") 2>/dev/null &
+    wait "$id"
+    echo "Dolphin ended with $? on its own"
+    cp "$user/Logs/dolphin.log" "$results/dolphin-3.log"
+    perl -e 'alarm 60; exec @ARGV' log show --last 3m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "kTCCServiceMicrophone"' | tail -n 12 | cut -c1-400
+}
+
+# macOS's own reports about programs that crashed since the tour began; a program that is told to stop leaves none.
+crashes() {
+    local report none=yes
+    while IFS= read -r report; do
+        none=
+        cp "$report" "$results/"
+        wrong "A program crashed: $(basename "$report")"
+        head -c 1500 "$report"
+        echo
+    done < <(find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -name '*.ips' -newer "$work/began" 2>/dev/null | grep -E "Dolphin|Luminous")
+    [ -z "$none" ] || echo "ok      no program crashed"
 }
 
 app_menu() {

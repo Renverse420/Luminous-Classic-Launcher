@@ -2,7 +2,7 @@
 // took a minute for one look at the launcher's window.) <program> is a process id, or a name such as "System Settings".
 //   tour-ui tree     <program>
 //   tour-ui has      <program> <text>                fails when nothing with this text can be used; <text> may end in *
-//   tour-ui click    <program> <text> mouse|press    with the mouse, or a button through accessibility; #<n> = the n-th radio button
+//   tour-ui click    <program> <text> mouse|press    with the mouse, or a button through accessibility; #<n> = the n-th page of the sidebar
 //   tour-ui fill     <program> <n> <text>            writes into the n-th text field
 //   tour-ui type     <program> <n> <text>            the same with the keyboard
 //   tour-ui key      <key code>                      36 = Return
@@ -56,7 +56,10 @@ func find(_ text: String, in things: [Thing], buttonsOnly: Bool) -> Thing {
     let usable = things.filter { $0.enabled && (!buttonsOnly || $0.role == kAXButtonRole) }
     var found: Thing?
     if text.hasPrefix("#"), let number = Int(text.dropFirst()) {
-        found = usable.filter { $0.role == kAXRadioButtonRole }.dropFirst(number - 1).first
+        // By place: a page can have radio buttons of its own, and they come first (My Miis).
+        let buttons = usable.filter { $0.role == kAXRadioButtonRole }
+        let left = buttons.map(\.frame.midX).min() ?? 0
+        found = buttons.filter { $0.frame.midX < left + 5 }.sorted { $0.frame.midY < $1.frame.midY }.dropFirst(number - 1).first
     } else if text.hasSuffix("*") {
         let start = String(text.dropLast())
         found = usable.first { thing in thing.words.contains { $0.hasPrefix(start) } }
