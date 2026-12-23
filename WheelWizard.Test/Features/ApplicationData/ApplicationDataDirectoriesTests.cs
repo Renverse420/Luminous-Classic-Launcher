@@ -8,7 +8,7 @@ public class ApplicationDataDirectoriesTests
 {
     [Theory]
     [InlineData(false, false, "/appdata/LuminousClassicLauncher")]
-    [InlineData(true, false, "/launcher/LuminousClassicLauncher")]
+    [InlineData(true, false, "/launcher/Data")]
     [InlineData(true, true, "/appdata/LuminousClassicLauncher")]
     public void DefaultLocation_HonorsPortableMarker_ExceptInsideFlatpak(bool portable, bool sandboxed, string expected)
     {
@@ -26,6 +26,26 @@ public class ApplicationDataDirectoriesTests
         }
 
         Assert.Equal(expected, new ApplicationDataDirectories(fs, environment).DefaultDirectoryPath);
+    }
+
+    [Fact]
+    public void PortableCopiesFromBefore_KeepTheirFolder_AndTheirSettingsOutOfTheRegistry()
+    {
+        var fs = new MockFileSystem(options =>
+            options.SimulatingOperatingSystem(SimulationMode.Windows).UseCurrentDirectory(@"C:\Launcher")
+        );
+        fs.Directory.CreateDirectory(@"C:\Launcher\LuminousClassicLauncher");
+        fs.File.WriteAllText("portable-lcl.txt", "");
+        var environment = Substitute.For<IRuntimeEnvironment>();
+        environment.IsWindows.Returns(true);
+        environment.GetFolderPath(Environment.SpecialFolder.ApplicationData).Returns(@"C:\AppData");
+
+        var location = ApplicationDataComposition.CreateLocation(fs, environment);
+
+        Assert.Equal(@"C:\Launcher", location.PortableFolderPath);
+        Assert.Equal(@"C:\Launcher\LuminousClassicLauncher", location.DirectoryPath);
+        Assert.True(location.TryMove(@"C:\Elsewhere", out _, out _));
+        Assert.Equal(@"C:\Elsewhere", fs.File.ReadAllText(@"C:\Launcher\luminous-classic-launcher-appdata-location"));
     }
 
     [Fact]

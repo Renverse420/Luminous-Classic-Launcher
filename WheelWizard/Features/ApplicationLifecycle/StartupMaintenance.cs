@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.DolphinInstaller;
 using WheelWizard.Onboarding;
 
@@ -12,6 +13,7 @@ public interface IStartupMaintenance
 }
 
 public sealed class StartupMaintenance(
+    IPortablePaths portablePaths,
     IManagedDolphinService managedDolphin,
     IOnboardingService onboarding,
     ILogger<StartupMaintenance> logger
@@ -21,6 +23,7 @@ public sealed class StartupMaintenance(
     {
         try
         {
+            await Task.Run(portablePaths.Follow, cancellationToken);
             // A relocated data folder moves the managed Dolphin with it; the settings follow before anything reads them.
             await Task.Run(managedDolphin.SyncSettings, cancellationToken);
             onboarding.MarkCompletedIfAlreadySetUp();
