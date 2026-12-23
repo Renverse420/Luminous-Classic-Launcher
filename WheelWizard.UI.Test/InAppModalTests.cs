@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Testably.Abstractions.Testing;
+using WheelWizard.ApplicationData;
 using WheelWizard.ApplicationData.Placement;
 using WheelWizard.ApplicationData.Presentation;
 using WheelWizard.CustomDistributions;
@@ -19,6 +20,7 @@ using WheelWizard.Settings.Types;
 using WheelWizard.Shared;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.MessageTranslations;
+using WheelWizard.Shared.Platform;
 using WheelWizard.Views.Components;
 using WheelWizard.Views.Dialogs;
 using WheelWizard.Views.Dialogs.Base;
@@ -71,31 +73,80 @@ public class InAppModalTests
     }
 
     [AvaloniaFact]
-    public async Task PortableWindow_ShowsTheFolder_AndAnswersWithIt()
+    public async Task PlacementWindow_ShowsTheFolder_AndAnswersWithIt()
     {
         var placement = Substitute.For<ILauncherPlacement>();
         placement.SuggestFolder(LauncherPlacementMode.Portable).Returns(@"C:\Programs\launcher");
-        placement.Check(Arg.Any<string>()).Returns(OperationResult.Ok());
+        placement.Check(Arg.Any<LauncherPlacementMode>(), Arg.Any<string>()).Returns(OperationResult.Ok());
         placement.IsPlaced.Returns(true);
         placement.HasShortcuts.Returns(true);
         using var owner = new ModalTestWindow();
         owner.Show();
-        var window = new PortableWindow(placement, Substitute.For<IFilePickerService>(), new MockFileSystem());
+        var window = CreateWindow();
 
-        var answer = window.ChooseFolderAsync();
+        var answer = window.ChooseAsync(LauncherPlacementMode.Portable);
         // It may continue in a new line after each backslash.
         Assert.Equal("C:\u2060\\\u200BPrograms\\\u200Blauncher", window.FindControl<TextBlock>("FolderText")!.Text);
         Assert.Contains("nothing is moved", window.FindControl<TextBlock>("NoteText")!.Text);
         Assert.Contains("shortcuts are removed", window.FindControl<TextBlock>("NoteText")!.Text);
         Click(owner, window.FindControl<Button>("ConvertButton")!);
-        Assert.Equal(@"C:\Programs\launcher", await answer.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.Equal(new PlacementChoice(@"C:\Programs\launcher", false), await answer.WaitAsync(TimeSpan.FromSeconds(2)));
         await WaitFor(owner, () => !owner.Modals.HasModals);
 
-        placement.Check(Arg.Any<string>()).Returns(OperationError.Fail("Not here"));
-        window = new PortableWindow(placement, Substitute.For<IFilePickerService>(), new MockFileSystem());
-        answer = window.ChooseFolderAsync();
+        placement.Check(Arg.Any<LauncherPlacementMode>(), Arg.Any<string>()).Returns(OperationError.Fail("Not here"));
+        window = CreateWindow();
+        answer = window.ChooseAsync(LauncherPlacementMode.Portable);
         Assert.False(window.FindControl<ActionButton>("ConvertButton")!.IsEnabled);
         Assert.Equal("Not here", window.FindControl<TextBlock>("ErrorText")!.Text);
+        Click(owner, window.FindControl<Button>("CancelButton")!);
+        Assert.Null(await answer.WaitAsync(TimeSpan.FromSeconds(2)));
+        await WaitFor(owner, () => !owner.Modals.HasModals);
+
+        // The other way round
+        placement.CanMakeDesktopShortcut.Returns(true);
+        placement.MovesDataTo(@"C:\Programs\launcher").Returns(true);
+        placement.SuggestFolder(LauncherPlacementMode.Installed).Returns(@"C:\Programs\launcher");
+        placement.Check(Arg.Any<LauncherPlacementMode>(), Arg.Any<string>()).Returns(OperationResult.Ok());
+        window = CreateWindow();
+        answer = window.ChooseAsync(LauncherPlacementMode.Installed);
+        Assert.Contains("the portable launcher is removed", window.FindControl<TextBlock>("NoteText")!.Text);
+        Assert.Equal("Install", window.FindControl<ActionButton>("ConvertButton")!.Text);
+        Click(owner, window.FindControl<Button>("ConvertButton")!);
+        Assert.Equal(new PlacementChoice(@"C:\Programs\launcher", true), await answer.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        PlacementWindow CreateWindow() =>
+            new(placement, Substitute.For<IFilePickerService>(), new MockFileSystem(), Substitute.For<IRuntimeEnvironment>());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UninstallWindow_KeepsTheSaves_UnlessTicked(bool tick)
+    {
+        var data = Substitute.For<IApplicationDataLocation>();
+        data.DirectoryPath.Returns("/launcher/Data");
+        var uninstaller = Substitute.For<ILauncherUninstaller>();
+        uninstaller.MeasureData().Returns(3L * 1024 * 1024 * 1024);
+        using var owner = new ModalTestWindow();
+        owner.Show();
+        var window = new UninstallWindow(data, uninstaller);
+        var answer = window.AskAsync();
+        var toggle = window.FindControl<ToggleCheckBox>("DeleteDataToggle")!;
+        var text = window.FindControl<TextBlock>("DataText")!;
+        await WaitFor(owner, () => toggle.Content is string content && content.Contains("(3 GB)"));
+        Assert.False(toggle.IsChecked);
+        Assert.StartsWith("They stay in /launcher/Data.", text.Text);
+
+        if (tick)
+        {
+            toggle.IsChecked = true;
+            Assert.StartsWith("Everything in /launcher/Data is deleted", text.Text);
+        }
+        Click(owner, window.FindControl<Button>("UninstallButton")!);
+        Assert.Equal(tick, await answer.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        window = new UninstallWindow(data, uninstaller);
+        answer = window.AskAsync();
         Click(owner, window.FindControl<Button>("CancelButton")!);
         Assert.Null(await answer.WaitAsync(TimeSpan.FromSeconds(2)));
     }

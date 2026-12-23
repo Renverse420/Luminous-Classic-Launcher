@@ -14,6 +14,7 @@ public interface IStartupMaintenance
 
 public sealed class StartupMaintenance(
     ILauncherPlacement placement,
+    ILauncherUninstaller uninstaller,
     IPortablePaths portablePaths,
     IManagedDolphinService managedDolphin,
     IOnboardingService onboarding,
@@ -29,6 +30,8 @@ public sealed class StartupMaintenance(
             // A relocated data folder moves the managed Dolphin with it; the settings follow before anything reads them.
             await Task.Run(managedDolphin.SyncSettings, cancellationToken);
             onboarding.MarkCompletedIfAlreadySetUp();
+            // Counts the packs' files, which nothing has to wait for.
+            _ = Task.Run(uninstaller.RefreshEntry, CancellationToken.None);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
