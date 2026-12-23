@@ -5,9 +5,9 @@ on:
   push:
     branches:
       - dev
-    paths-ignore:
-      - "linux/**"
-      - ".github/workflows/linux.yml"
+    # Codemagic's Macs take the tour (codemagic.yaml). A change of this file starts it on GitHub's, which can take hours to come.
+    paths:
+      - "macos/tour/on-github.txt"
 
 permissions:
   contents: read

@@ -47,6 +47,14 @@ window_within() {
 
 is_running() { [ -n "$(launcher_id)" ]; }
 
+# During the start's wheel, which stays up to 10 seconds, and with the main window
+closes_after="2 13"
+start_silent() {
+    open --env "HTTPS_PROXY=$silent" --env "LCL_GITHUB_API_URL=$address" --env "LCL_RELEASES_URL=$address/packs" "$app"
+    wait_for 60 "The launcher did not show its window" has_window
+}
+ask_to_quit() { osascript -e 'tell application id "io.github.renverse420.LuminousClassicLauncher" to quit' || true; }
+
 # install_like_a_player <disk image>: opens the download (a browser has marked it), drags the app to Applications, opens
 # it there and allows it in System Settings. "open" waits as long as macOS asks something, so it runs in the background.
 install_like_a_player() {

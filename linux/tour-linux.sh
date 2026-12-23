@@ -127,10 +127,17 @@ start_app() {
     wait_for 60 "The launcher did not show its window" has_window
 }
 
+# With the main window: nothing closes the start's wheel here
+closes_after=13
+start_silent() { HTTPS_PROXY=$silent start_app; }
+
 # What the X in its title bar does
-quit_app() {
+ask_to_quit() {
     local window
     for window in $(xdotool search --all --onlyvisible --pid "$(launcher_id)" --name '.*'); do wmctrl -i -c "$window"; done
+}
+quit_app() {
+    ask_to_quit
     wait_for 20 "The launcher did not quit" is_gone
 }
 
