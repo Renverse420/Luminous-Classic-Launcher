@@ -81,6 +81,26 @@ public class PortablePathsTests
     }
 
     [Fact]
+    public void DataThatWasJustMoved_IsFollowed()
+    {
+        // Someone's own Dolphin that still uses the folder the launcher had made for its own.
+        AddFile(@"C:\Dolphin\Dolphin.exe");
+        _dolphin.Set(@"C:\Dolphin\Dolphin.exe");
+        AddFile(@"C:\AppData\LuminousClassicLauncher\Dolphin\User\Config\Dolphin.ini");
+        _userFolder.Set(@"C:\AppData\LuminousClassicLauncher\Dolphin\User");
+        _files.Directory.CreateDirectory(@"C:\Launcher");
+        _files.Directory.Move(@"C:\AppData\LuminousClassicLauncher", @"C:\Launcher\Data");
+
+        new PortablePaths(_settings, _location, _files, NullLogger<PortablePaths>.Instance).Follow(
+            @"C:\AppData\LuminousClassicLauncher",
+            @"C:\Launcher\Data"
+        );
+
+        Assert.Equal(@"C:\Dolphin\Dolphin.exe", _dolphin.Get());
+        Assert.Equal(@"C:\Launcher\Data\Dolphin\User", _userFolder.Get());
+    }
+
+    [Fact]
     public void AnInstalledLauncher_ChangesNothing()
     {
         _folder.Set(@"E:\Launcher");

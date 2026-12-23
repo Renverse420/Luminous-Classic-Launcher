@@ -257,6 +257,7 @@ public class LauncherPlacementTests
         Assert.Equal("settings", fixture.Files.File.ReadAllText(folder + @"\Data\config.json"));
         Assert.False(fixture.Files.Directory.Exists(AppData));
         fixture.Shortcuts.Received(1).Remove();
+        fixture.Paths.Received(1).Follow(AppData, folder + @"\Data");
         // Nothing had to be copied: it is the same drive.
         transfer.DidNotReceiveWithAnyArgs().MoveContents(null!, null!);
     }
@@ -400,6 +401,7 @@ public class LauncherPlacementTests
         public IProcessLauncher Processes { get; } = Substitute.For<IProcessLauncher>();
         public ILauncherShortcuts Shortcuts { get; } = Substitute.For<ILauncherShortcuts>();
         public IDisposable PausedLogs { get; } = Substitute.For<IDisposable>();
+        public IPortablePaths Paths { get; } = Substitute.For<IPortablePaths>();
         public ISettingsManager Settings { get; } = Substitute.For<ISettingsManager>();
         public LauncherPlacement Placement { get; }
 
@@ -463,6 +465,7 @@ public class LauncherPlacementTests
                 Settings,
                 logFiles,
                 Shortcuts,
+                Paths,
                 NullLogger<LauncherPlacement>.Instance
             );
         }
