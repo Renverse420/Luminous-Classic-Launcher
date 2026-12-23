@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - dev
+    paths-ignore:
+      - "linux/**"
+      - ".github/workflows/linux.yml"
 
 permissions:
   contents: read

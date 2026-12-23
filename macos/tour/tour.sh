@@ -7,6 +7,7 @@
 # A step that fails doesn't end it, so that one run shows as much as possible.
 #
 #   tour.sh <folder of the check scripts> <disk image> <folder for screenshots> [<disk image of an older version>]
+# With TOUR_SYSTEM=linux/tour-linux.sh the same on Linux, where the program itself takes the disk image's place.
 set -uo pipefail
 tour=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 here=$(cd "${1:?check scripts}" && pwd)
@@ -61,7 +62,7 @@ is() { # is <what> <command...>
 }
 section() { echo "== $* ($SECONDS s)"; }
 
-# What differs between a Mac and the rehearsal on Windows: look (tour-ui.swift, ui.ps1), get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
+# What differs between a Mac, Linux and the rehearsal on Windows: look (tour-ui.swift, tour-ui.py, ui.ps1), get_app, answer_macos, install_dolphin, pick_file, insert_card, choose_card, eject_card, open_folder, watch_dolphin,
 # stop_dolphin, play_with_log, app_menu, update_as_installed, crashes.
 . "${TOUR_SYSTEM:-$tour/tour-mac.sh}"
 
@@ -96,7 +97,7 @@ first_half() {
     look click "$(launcher_id)" Play mouse
     sleep 6
     picture play
-    is "Dolphin set up its folder" test -f "$data/Dolphin/User/Config/Dolphin.ini"
+    is "Dolphin set up its folder" test -f "${dolphin_config:-$data/Dolphin/User/Config}/Dolphin.ini"
     sleep 6
     picture play-later
     stop_dolphin
