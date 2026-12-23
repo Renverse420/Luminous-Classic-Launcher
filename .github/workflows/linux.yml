@@ -98,8 +98,9 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends xvfb openbox xdotool wmctrl imagemagick x11-xserver-utils \
             at-spi2-core gir1.2-atspi-2.0 python3-gi python3-pil libglib2.0-bin dbus \
-            xdg-utils xdg-desktop-portal xdg-desktop-portal-gtk pcmanfm dosfstools polkitd pkexec
+            xdg-utils xdg-desktop-portal xdg-desktop-portal-gtk pcmanfm dosfstools exfatprogs polkitd pkexec
           xdg-mime default pcmanfm.desktop inode/directory
+          mkdir checks
           # The launcher installs Flatpak through the system's "enter your password" window; here that says yes by itself.
           sudo tee /etc/polkit-1/rules.d/49-tour.rules >/dev/null <<'RULES'
           polkit.addRule(function(action, subject) {
@@ -114,6 +115,7 @@ jobs:
         timeout-minutes: 20
         env:
           TOUR_SYSTEM: linux/tour-linux.sh
+          DESKTOP_LOG: checks/desktop.txt
         run: >
           linux/desktop.sh bash macos/tour/tour.sh macos
           "programs/new/${{ matrix.file }}" checks/tour "programs/1.0.0/${{ matrix.file }}"
@@ -171,11 +173,11 @@ jobs:
           - system: fedora:latest
             install: dnf -y -q install xorg-x11-server-Xvfb xdotool ImageMagick libX11 libICE libSM libXrandr libXi libXcursor fontconfig libicu openssl
           - system: archlinux:latest
-            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb xdotool imagemagick libx11 libice libsm libxrandr libxi libxcursor fontconfig icu openssl
+            install: pacman -Syu --noconfirm --quiet xorg-server-xvfb xdotool imagemagick libx11 libice libsm libxrandr libxi libxcursor fontconfig icu openssl ttf-dejavu
           - system: debian:stable
             install: apt-get update -q && apt-get install -y -q --no-install-recommends xvfb xdotool imagemagick libx11-6 libice6 libsm6 libxrandr2 libxi6 libxcursor1 libfontconfig1 openssl ca-certificates "$(apt-cache search --names-only '^libicu[0-9]+$' | cut -d' ' -f1 | tail -n 1)"
           - system: opensuse/tumbleweed:latest
-            install: zypper --non-interactive --quiet install xorg-x11-server-Xvfb xdotool ImageMagick libX11-6 libICE6 libSM6 libXrandr2 libXi6 libXcursor1 fontconfig libicu-devel openssl gawk tar gzip
+            install: zypper --non-interactive --quiet install xorg-x11-server-Xvfb xdotool ImageMagick libX11-6 libICE6 libSM6 libXrandr2 libXi6 libXcursor1 fontconfig dejavu-fonts libicu-devel openssl gawk tar gzip
           - system: ubuntu:22.04
             install: apt-get update -q && apt-get install -y -q --no-install-recommends xvfb xdotool imagemagick libx11-6 libice6 libsm6 libxrandr2 libxi6 libxcursor1 libfontconfig1 openssl ca-certificates libicu70
     runs-on: ubuntu-latest
