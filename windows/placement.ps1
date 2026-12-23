@@ -124,7 +124,7 @@ function Start-Uninstall([switch]$FromTheList) {
     $row = @((New-Object -ComObject Shell.Application).NameSpace('shell:::{7b81be6a-ce2b-4676-a29e-eb907a5126c5}').Items() | Where-Object { $_.Name -eq 'Luminous & Classic Launcher' })[0]
     if (-not $row) { throw "Windows' list does not show the launcher" }
     $verbs = @($row.Verbs()); "ok      Windows' list shows it, with: $(($verbs | ForEach-Object { $_.Name }) -join ', ')"
-    ($verbs | Where-Object { $_.Name -like '*Uninstall*' })[0].DoIt()
+    @($verbs | Where-Object { $_.Name -like '*Uninstall*' })[0].DoIt()
 }
 function Set-Tick($id) { (Wait-Element $id { $_.Current.AutomationId -eq $id }).GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Toggle(); Start-Sleep -Milliseconds 500 }
 function Open-Settings { (Wait-Element "Home's button to Settings" { $_.Current.IsEnabled -and $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button' -and $_.Current.Name -match 'ettings|onfig|inish|et up' }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
