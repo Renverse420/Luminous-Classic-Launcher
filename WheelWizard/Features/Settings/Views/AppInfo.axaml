@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="444" d:DesignHeight="716"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
+             xmlns:shellControls="clr-namespace:WheelWizard.Views.Shell.Controls"
              x:Class="WheelWizard.Settings.Views.AppInfo" ClipToBounds="False">
     <UserControl.Styles>
         <Style Selector="SelectableTextBlock">
@@ -44,6 +45,22 @@
                         <components:ActionButton Text="Wheel Wizard on GitHub" FontSize="12" Tag="https://github.com/TeamWheelWizard/WheelWizard"
                                                HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                         <SelectableTextBlock Classes="TinyText" Text="Its translations were managed by Eppe and the Wheel Wizard translator team." />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ERIN'S ARTWORK -->
+            <Border Classes="AboutBlockStyle" Margin="0">
+                <Grid ColumnDefinitions="60,*">
+                    <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7" ClipToBounds="True"
+                            HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <shellControls:PackPicture Kind="Tile" Pack="Classic" Stretch="UniformToFill" />
+                    </Border>
+                    <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
+
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
+                        <components:FormFieldLabel Text="CTGP Classic artwork by Erin" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" Text="The scene behind CTGP Classic, with the winged shell, is based on the screen Erin drew for the pack's Wii launcher." />
                     </StackPanel>
                 </Grid>
             </Border>
