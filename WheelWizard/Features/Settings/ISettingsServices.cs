@@ -46,7 +46,7 @@ public interface ISettingsProperties
 
     Setting<int> CLASSIC_SAVE_CHOICE { get; }
 
-    /// <summary>"dolphin" or "native" (WiiCompiled's native PC build): how Play starts the pack, per pack.</summary>
+    /// <summary>"dolphin" or "native" (WiiCompiled's native build): how Play starts the pack, per pack.</summary>
     Setting<string> LUMINOUS_PLAY_WITH { get; }
 
     Setting<string> CLASSIC_PLAY_WITH { get; }

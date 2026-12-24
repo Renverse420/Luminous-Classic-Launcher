@@ -161,7 +161,7 @@ public class ApplicationCompositionTests
                 Assert.Empty(PageReach.FindUnreachable(original));
                 Assert.Empty(PageReach.FindHiddenScrollBars(original));
             }
-            // Only Windows has the native version, so only there does the About page name what it is made with.
+            // Only Windows and macOS have the native version, so only there does the About page name what it is made with.
             var about = original.GetVisualDescendants().OfType<AppInfo>().Single();
             var native = services.GetRequiredService<WheelWizard.Native.INativeBuildService>();
             Assert.Equal(native.IsSupported, about.FindControl<Border>("NativeBuildsBlock")!.IsVisible);
