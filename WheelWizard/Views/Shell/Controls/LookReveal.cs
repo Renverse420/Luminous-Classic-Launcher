@@ -51,6 +51,12 @@ public sealed class LookReveal : Control
         set => SetValue(ProgressProperty, value);
     }
 
+    /// <summary>
+    /// How much of the window the new look has, 0 to 1. Unlike <see cref="Progress"/> it never goes back: that one drops to
+    /// 0 when the animation ends, a moment before the picture is gone, and the old look would flash up once more.
+    /// </summary>
+    public double Uncovered { get; private set; }
+
     /// <summary>Call it while <paramref name="content"/> still has its old look; the new one then spreads from <paramref name="origin"/>.</summary>
     public void Cover(Visual content, Point origin)
     {
@@ -71,6 +77,7 @@ public sealed class LookReveal : Control
         ];
         _origin = origin;
         Progress = 0;
+        Uncovered = 0;
         IsVisible = true;
         _spreading = new CancellationTokenSource();
         _ = SpreadAsync(_spreading.Token);
@@ -111,6 +118,13 @@ public sealed class LookReveal : Control
         _before = null;
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == ProgressProperty)
+            Uncovered = Math.Max(Uncovered, Progress);
+    }
+
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         Finish();
@@ -125,7 +139,7 @@ public sealed class LookReveal : Control
         var farthest = new[] { window.TopLeft, window.TopRight, window.BottomLeft, window.BottomRight }.Max(corner =>
             Point.Distance(corner, _origin)
         );
-        var radius = farthest * Progress;
+        var radius = farthest * Uncovered;
         var spread = new Rect(_origin.X - radius, _origin.Y - radius, 2 * radius, 2 * radius);
         Geometry uncovered = new EllipseGeometry(spread);
         foreach (var live in _live)
@@ -136,7 +150,7 @@ public sealed class LookReveal : Control
             context.DrawImage(_before, new Rect(_before.PixelSize.ToSize(1)), window);
         if (this.FindResource(ActualThemeVariant, "AccentColor") is IBrush edge)
         {
-            using (context.PushOpacity(1 - Progress))
+            using (context.PushOpacity(1 - Uncovered))
             {
                 context.DrawEllipse(null, new Pen(edge, 1.5), spread);
                 using (context.PushOpacity(0.16))
