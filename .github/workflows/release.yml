@@ -170,6 +170,8 @@ jobs:
             | Linux | `LuminousClassicLauncher_Linux`, on ARM `LuminousClassicLauncher_arm64_Linux` |
 
             A Mac asks for one extra step at the first start: [Installing on a Mac](https://github.com/${{ github.repository }}#installing-on-a-mac).
+
+            Packs also run without Dolphin on Windows and Macs (experimental): [Native version](https://github.com/${{ github.repository }}#native-version-wiicompiled). When macOS asks whether a pack may find devices on your local network, click **Allow**, so that you can join rooms with others in your home.
         run: |
           if gh release view "${GITHUB_REF_NAME}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "${GITHUB_REF_NAME}" release/*_macOS_* --repo "${{ github.repository }}" --clobber
