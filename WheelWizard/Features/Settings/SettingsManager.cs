@@ -212,7 +212,7 @@ public class SettingsManager : ISettingsManager, IDisposable
         // The number of the pack XML's save choice (1 = the first, "On"), per pack.
         LUMINOUS_SAVE_CHOICE = RegisterWhWz("LuminousSaveChoice", 1, value => value is >= 1 and <= 16);
         CLASSIC_SAVE_CHOICE = RegisterWhWz("ClassicSaveChoice", 1, value => value is >= 1 and <= 16);
-        // How Play starts the pack: "dolphin" or "native" (the pack built for this PC with WiiCompiled).
+        // How Play starts the pack: "dolphin" or "native" (the pack built for this computer with WiiCompiled).
         LUMINOUS_PLAY_WITH = RegisterWhWz("LuminousPlayWith", "dolphin", value => value is "dolphin" or "native");
         CLASSIC_PLAY_WITH = RegisterWhWz("ClassicPlayWith", "dolphin", value => value is "dolphin" or "native");
         FOCUSED_USER = RegisterWhWz("FavoriteUser", 0, value => value >= 0 && value < 4);
