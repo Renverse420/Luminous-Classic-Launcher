@@ -46,6 +46,8 @@ WiiCompiled by patchzyy (GPL-3.0) translates Mario Kart Wii's PowerPC code into 
    - Writes into the game's instructions are left out (the packs' Deflicker setting, which so does nothing there). WiiCompiled ends the program at any of them.
 4. The program goes to `Native\<Pack>` in the launcher's data folder, with WiiCompiled's portable settings pointing at the disc's files and the installed pack. Saves are the pack's own (`riivolution/save`), the same files Dolphin uses. The native programs have a NAND of their own (the packs' settings and VR are in it); Dolphin's Miis are copied there at every start. On a Mac it is an app with the pack's name and icon. In the game, F10 (Fn+F10 on most Macs) opens WiiCompiled's settings: graphics, sound, and which controller (or the keyboard) each player uses; without a controller, pick the keyboard there first.
 
+On a Mac, macOS asks once for each pack whether it may find devices on your local network. Click **Allow**: without it, Direct Connection rooms with another computer in your home are not found. You can change it later in System Settings > Privacy & Security > Local Network.
+
 A build takes a few minutes the first time and about a minute after a pack update; Play rebuilds when the installed beta, the save choice or the game file changed, or when a new launcher version builds it better. Everything takes about 6 GB for both packs. Online, the native version plays on Direct Connection (worldwides and friend rooms, together with Dolphin players). What doesn't work there yet: Retro WFC, and the in-game updater (update with the launcher instead).
 
 `LCL_WIICOMPILED_SETUP` points the launcher at a local copy of the setup (still checked against the SHA-256).
