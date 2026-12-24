@@ -1,0 +1,71 @@
+schema_version: 1
+workspace_root: ../..
+
+# Mario Kart Wii NTSC-K (RMCK01), made for this launcher: WiiCompiled has no Korean project. The same as its
+# projects/mkwii-ntsc-j/recomp.yml, with this release's own facts, all read from the unmodified Korean disc: the
+# small-data bases from __init_registers, StaticR.rel's load address, the memory start (0x803871A0) and the digests.
+project:
+  id: mkwii-rmck01
+  display_name: Mario Kart Wii NTSC-K
+  game_id: RMCK01
+  region: K
+  base_manifest_format: mkwii-recomp-base-manifest
+  base_manifest_stem: mkwii_base
+
+memory:
+  base: 0x80000000
+  size: 0x01A00000
+  sda_base: 0x8037AC00
+  sda2_base: 0x8037CFC0
+
+inputs:
+  dol:
+    path: Assets/main.dol
+    sha256: 3098a1e9259b4915e32a4ccb5a1f124823f2a0914db29cd2476e10bdb01a77da
+
+  rel:
+    path: Assets/StaticR.rel
+    load_address: 0x804FE300
+    sha256: f441b08e4ccc2d64aadcac8429973f10ea6b1cc8f175500fc084983775f7b3e5
+
+translation:
+  entry_points:
+    - 0x800060A4
+  function_map:
+    path: projects/mkwii-ntsc-k/MAP.txt
+  allow_unsupported_instructions: false
+
+runtime:
+  native_registration_root: runtime/src
+  native_abi_directories:
+    - runtime/src/hle/gx
+
+output:
+  root: generated
+  functions: functions
+  runtime_config: RuntimeConfig.h
+  data_initializer: data_sections_init.cpp
+  base_manifest: ../build/base/mkwii_base_manifest.json
+
+# Code.pul carries a separate chunk for this region. The regional link base determines
+# the branch bytes checked at startup; execution is remapped to module_guest_base.
+profiles:
+  retro-rewind:
+    enabled: true
+    requires_game_id: RMCK01
+    requires_dol_sha256: 3098a1e9259b4915e32a4ccb5a1f124823f2a0914db29cd2476e10bdb01a77da
+    code_pul: PulsarPacks/completed/RetroRewind/RetroRewind6/Binaries/Code.pul
+    mod_root: PulsarPacks/completed/RetroRewind/RetroRewind6
+    region: K
+    module_guest_base: 0x81800000
+    module_link_base: 0x80387300
+    output: build/mods/retro_rewind_full_cpp
+    enable_retro_wfc: true
+    retro_wfc_payload: https://rwfc.net/api/wfc/payload?g=RMCKD00
+    retro_wfc_legacy_bootstrap_hook: 0x800ED760
+    riivolution:
+      xml: xml/RetroRewind6.xml
+      options:
+        - section: Retro Rewind
+          option: Pack
+          choice: 1

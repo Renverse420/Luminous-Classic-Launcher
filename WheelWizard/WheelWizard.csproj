@@ -84,6 +84,8 @@
         <EmbeddedResource Include="Resources\Languages\*.yml" />
         <!-- The icons of the packs' native programs, compiled into them (NativeToolchain) -->
         <EmbeddedResource Include="Resources\Native\*" LogicalName="WheelWizard.Native.%(Filename)%(Extension)" />
+        <!-- The Korean disc's translation project (KoreanDisc) -->
+        <EmbeddedResource Include="Resources\Native\Korea\*" LogicalName="WheelWizard.Native.Korea.%(Filename)%(Extension)" />
 
         <!-- Skinned 3DS Mii body used by the Mii animation player (MiiAnim.Core loads these by logical name). -->
         <EmbeddedResource Include="Features\MiiAnimation\Resources\MaleBody.glb" LogicalName="MiiAnim.Core.Assets.MaleBody.glb" />

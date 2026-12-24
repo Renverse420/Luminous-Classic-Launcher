@@ -454,6 +454,7 @@ public sealed partial class NativeBuildService(
         Directory.CreateDirectory(Path.Combine(ws, "Assets"));
         CopyIfDifferent(Path.Combine(disc.DataPath, "sys", "main.dol"), Path.Combine(ws, "Assets", "main.dol"));
         CopyIfDifferent(Path.Combine(disc.DataPath, "files", "rel", "StaticR.rel"), Path.Combine(ws, "Assets", "StaticR.rel"));
+        KoreanDisc.AddProject(ws);
         var projects = Directory
             .GetDirectories(Path.Combine(ws, "projects"))
             .Select(dir => (Name: Path.GetFileName(dir), Yaml: ReadOriginalProject(dir)))
@@ -463,11 +464,12 @@ public sealed partial class NativeBuildService(
         var projectName = NativeProject.FindProjectForDol(projects, disc.DolSha256);
         if (projectName is null)
             return Fail(
-                "WiiCompiled can't use this disc: it takes unmodified PAL, NTSC-U and NTSC-J discs of Mario Kart Wii (not the Korean one). "
+                "The native version can't be made from this disc: it takes unmodified PAL, NTSC-U, NTSC-J and NTSC-K discs of Mario Kart Wii. "
                     + "Pick such a game file in the launcher's settings to build the native version."
             );
         var original = projects.First(project => project.Name == projectName).Yaml;
         var projectFile = Path.Combine(ws, "projects", projectName, "recomp.yml");
+        KoreanDisc.SetRuntime(ws, KoreanDisc.IsKorean(original));
         var region = NativeProject.Region(original) ?? throw new InvalidDataException("The project file names no region.");
         var entry = NativeProject.EntryPoint(original) ?? throw new InvalidDataException("The project file names no entry point.");
         var loginHook = NativeProject.LoginHook(original) ?? throw new InvalidDataException("The project file names no login hook.");
@@ -491,7 +493,7 @@ public sealed partial class NativeBuildService(
             WriteIfDifferent(Path.Combine(packDir, "CodeR.pul"), KamekCode.WithFunctionStarts(code));
             profiles.Add(NativeProject.ProfileOf(other, paths.ReadXml(other), paths.GetSaveChoice(other)));
         }
-        File.WriteAllText(projectFile, NativeProject.WithPackProfiles(original, profiles));
+        File.WriteAllText(projectFile, KoreanDisc.ForTranslator(NativeProject.WithPackProfiles(original, profiles)));
         var codeSha = Sha256OfFile(CodePath(pack))!;
 
         // 2. Translation (seconds each)
