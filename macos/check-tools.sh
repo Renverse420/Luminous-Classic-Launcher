@@ -113,7 +113,13 @@ PYTHON
 }
 
 start_app() {
-    open --env "LCL_GITHUB_API_URL=$address" --env "LCL_RELEASES_URL=$address/packs" "$app"
+    local try
+    # Right after the app has quit, macOS can still be busy with that and refuse to open it (error -600).
+    for try in 1 2 3 4 5; do
+        open --env "LCL_GITHUB_API_URL=$address" --env "LCL_RELEASES_URL=$address/packs" "$app" && break
+        [ "$try" -lt 5 ] || fail "macOS did not open the launcher"
+        sleep 2
+    done
     wait_for 60 "The launcher did not show its window" has_window
 }
 
