@@ -6,14 +6,14 @@ using WheelWizard.Views.Dialogs;
 
 namespace WheelWizard.Native.Presentation;
 
-/// <summary>The steps between the native PC version and the person: building it (asking first when WiiCompiled isn't on this PC), and choosing it for Play.</summary>
+/// <summary>The steps between the native version and the person: building it (asking first when WiiCompiled isn't here yet), and choosing it for Play.</summary>
 public interface INativePresentation
 {
-    /// <summary>Builds the pack's native PC version in a progress window; true when it is ready afterwards.</summary>
+    /// <summary>Builds the pack's native version in a progress window; true when it is ready afterwards.</summary>
     Task<bool> BuildAsync(PackDefinition pack);
 
     /// <summary>
-    /// "Play with: Native PC" (Home's switch, the Packs page): builds first when needed. Native stays chosen only with a finished build, so Play
+    /// "Play with: Native PC" or "Native Mac" (Home's switch, the Packs page): builds first when needed. Native stays chosen only with a finished build, so Play
     /// never starts a first build nobody agreed to; Dolphin otherwise. True when Play now starts the native version.
     /// </summary>
     Task<bool> ChooseNativeAsync(PackDefinition pack);
@@ -34,22 +34,32 @@ public sealed class NativePresentation(
 {
     public async Task<bool> BuildAsync(PackDefinition pack)
     {
-        if (!Directory.Exists(Path.Combine(native.FolderPath, "WiiCompiled", NativeToolkitRelease.Tag)))
+        if (native.DownloadMegabytes is > 0 and var megabytes)
         {
             var go = await new YesNoWindow()
-                .SetMainText($"Build {pack.Title} for this PC?")
+                .SetMainText($"Build {pack.Title} for this {NativePlay.Computer}?")
                 .SetExtraText(
                     $"The first build downloads WiiCompiled {NativeToolkitRelease.Tag} by patchzyy ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; "
-                        + "294 MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
+                        + $"{megabytes} MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
+                        + (
+                            OperatingSystem.IsMacOS()
+                                ? "It uses Apple's Command Line Tools; macOS offers them if they aren't on this Mac yet. "
+                                : ""
+                        )
                         + "WiiCompiled takes unmodified PAL, NTSC-U and NTSC-J discs. Online, the native version plays on Direct Connection; "
-                        + "Retro WFC doesn't work there yet.\n\nIn the game, F10 opens its settings: pick your controller or the keyboard there."
+                        + "Retro WFC doesn't work there yet.\n\nIn the game, F10 "
+                        + (OperatingSystem.IsMacOS() ? "(Fn+F10 on most Mac keyboards) " : "")
+                        + "opens its settings: pick your controller or the keyboard there."
                 )
                 .SetButtonText("Build", t("action.cancel"))
                 .AwaitAnswer();
             if (!go)
                 return false;
         }
-        var result = await operations.RunAsync($"Building {pack.Title} for this PC", operation => native.BuildAsync(pack, operation));
+        var result = await operations.RunAsync(
+            $"Building {pack.Title} for this {NativePlay.Computer}",
+            operation => native.BuildAsync(pack, operation)
+        );
         if (result.IsFailure)
             MessageTranslationHelper.ShowMessage(result.Error);
         return native.GetStatus(pack).State == NativeBuildState.Ready;
@@ -61,9 +71,7 @@ public sealed class NativePresentation(
             return false;
         if (distributions.Get(pack).InstalledVersion is null)
         {
-            MessageTranslationHelper.ShowMessage(
-                Fail($"Install {pack.Title} first: the native PC version is built from the installed pack.")
-            );
+            MessageTranslationHelper.ShowMessage(Fail($"Install {pack.Title} first: the native version is built from the installed pack."));
             ChooseDolphin(pack);
             return false;
         }
@@ -80,12 +88,12 @@ public sealed class NativePresentation(
         if (native.GetStatus(pack).State != NativeBuildState.Ready || NativePlay.IsChosen(settings, native, pack))
             return;
         var yes = await new YesNoWindow()
-            .SetMainText($"Play {pack.Title} with the native PC version?")
+            .SetMainText($"Play {pack.Title} with the native version?")
             .SetExtraText(
                 "Home's Play button then starts the program that was just built instead of Dolphin. Switch back any time with Home's "
-                    + "Dolphin | Native PC switch or in Settings > Packs."
+                    + $"Dolphin | {NativePlay.Name} switch or in Settings > Packs."
             )
-            .SetButtonText("Native PC", "Keep Dolphin")
+            .SetButtonText(NativePlay.Name, "Keep Dolphin")
             .AwaitAnswer();
         if (yes)
             SettingsEditing.Set(settings, NativePlay.SettingOf(settings, pack), NativePlay.Native);

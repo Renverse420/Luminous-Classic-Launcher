@@ -170,17 +170,19 @@ public partial class OtherSettings : UserControl
             if (sure)
                 await RunAsync(distribution, DistributionAction.Remove);
         };
-        rows.Children.Add(Row("Remove", "Takes the pack's files away from this PC.", removeButton, "SettingsRowBottom"));
+        rows.Children.Add(
+            Row("Remove", $"Takes the pack's files away from this {NativePlay.Computer}.", removeButton, "SettingsRowBottom")
+        );
         return section;
     }
 
-    // Play with Dolphin or the native PC build, and that build's state
+    // Play with Dolphin or the native build, and that build's state
     private void AddNativeRows(StackPanel rows, PackDefinition pack, bool installed)
     {
         var setting = NativePlay.SettingOf(SettingsService, pack);
         var playWith = new Dropdown { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         playWith.Items.Add("Dolphin");
-        playWith.Items.Add("Native PC (WiiCompiled)");
+        playWith.Items.Add($"{NativePlay.Name} (WiiCompiled)");
         playWith.SelectedIndex = SettingsService.Get(setting) == NativePlay.Native ? 1 : 0;
         playWith.IsEnabled = !_settingsAreDisabled;
         playWith.SelectionChanged += async (_, _) =>
@@ -195,7 +197,7 @@ public partial class OtherSettings : UserControl
         rows.Children.Add(
             Row(
                 "Play with",
-                "Dolphin, or the pack built into a program for this PC with WiiCompiled (experimental; online, it plays on Direct Connection, not yet on Retro WFC).",
+                $"Dolphin, or the pack built into a program for this {NativePlay.Computer} with WiiCompiled (experimental; online, it plays on Direct Connection, not yet on Retro WFC).",
                 playWith,
                 "SettingsRowMiddle"
             )
@@ -218,7 +220,7 @@ public partial class OtherSettings : UserControl
         buttons.Children.Add(delete);
         rows.Children.Add(
             Row(
-                "Native PC version",
+                "Native version",
                 $"{status.Text} Saves are the same as in Dolphin. Delete takes away both packs' native builds, WiiCompiled and the extracted disc.",
                 buttons,
                 "SettingsRowMiddle"
@@ -229,7 +231,7 @@ public partial class OtherSettings : UserControl
     private async Task DeleteNativeAsync()
     {
         var sure = await new YesNoWindow()
-            .SetMainText("Delete the native PC versions?")
+            .SetMainText("Delete the native versions?")
             .SetExtraText(
                 $"Both packs' native builds, WiiCompiled and the extracted disc go (from {Native.FolderPath}). Saves stay in the packs' folders, and the native version's settings and VR in its NAND."
             )

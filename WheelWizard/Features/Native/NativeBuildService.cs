@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.IO.Compression;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,26 +10,6 @@ using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
 
 namespace WheelWizard.Native;
-
-/// <summary>
-/// The WiiCompiled release the native builds use: its official Windows setup, whose glued-on payload holds the translator,
-/// the compilers, CMake, Ninja, nodtool and the build workspace (no game code, no Retro Rewind). Pinned with its SHA-256:
-/// a newer WiiCompiled can change what the steps below rely on, so a new pin comes with a new launcher version.
-/// </summary>
-public static class NativeToolkitRelease
-{
-    public const string Owner = "patchzyy";
-    public const string Repository = "Wiicompiled";
-    public const string Tag = "v0.9.12";
-    public const string AssetName = "WiiCompiled-Setup.exe";
-    public const long AssetSize = 294006771;
-    public const string AssetSha256 = "8ddb2916405d3cf61627f254832abe57ea473ed0b3bcf33f9e9e094446e14311";
-    public static string Url => $"https://github.com/{Owner}/{Repository}/releases/download/{Tag}/{AssetName}";
-    public static string ProjectUrl => $"https://github.com/{Owner}/{Repository}";
-
-    /// <summary>Tests: a local copy of the setup instead of the download (still checked against the SHA-256).</summary>
-    public const string LocalSetupEnvironmentVariable = "LCL_WIICOMPILED_SETUP";
-}
 
 public enum NativeBuildState
 {
@@ -59,8 +37,11 @@ public sealed record NativeBuildStatus(NativeBuildState State, string Text, Nati
 
 public interface INativeBuildService
 {
-    /// <summary>Windows on x64: the only system WiiCompiled's Windows setup serves.</summary>
+    /// <summary>Windows (x64) and macOS: the systems with a <see cref="NativeToolchain"/>.</summary>
     bool IsSupported { get; }
+
+    /// <summary>The first build's download, in MB; 0 when WiiCompiled is there already.</summary>
+    int DownloadMegabytes { get; }
 
     string FolderPath { get; }
 
@@ -72,15 +53,15 @@ public interface INativeBuildService
     /// <summary>Starts the pack's native build (built and current: see <see cref="GetStatus"/>).</summary>
     OperationResult Launch(PackDefinition pack);
 
-    /// <summary>Deletes what the native builds put on this PC (the tools, the extracted disc, the builds); not saves, not the native NAND.</summary>
+    /// <summary>Deletes what the native builds put on this computer (the tools, the extracted disc, the builds); not saves, not the native NAND.</summary>
     Task<OperationResult> RemoveAllAsync();
 }
 
 /// <summary>
-/// Builds a pack into a native Windows program with WiiCompiled, as WiiCompiled's own setup does for the plain game:
-/// on this PC, from the player's disc and the installed pack. Layout of <c>&lt;data&gt;/Native</c>:
-/// <c>WiiCompiled/&lt;tag&gt;</c> (Toolkit + BuildWorkspace), <c>Disc</c> (the disc's data partition), <c>Build/&lt;pack&gt;</c>
-/// (CMake/Ninja), <c>&lt;Pack&gt;</c> (the program, its DLLs, <c>UserData</c> with Config.toml, logs and shader cache), <c>NAND</c>
+/// Builds a pack into a native Windows or Mac program with WiiCompiled, as WiiCompiled's own setup does for the plain game: on this computer,
+/// from the player's disc and the installed pack. What differs between the systems is in <see cref="NativeToolchain"/>. Layout of
+/// <c>&lt;data&gt;/Native</c>: <c>WiiCompiled/&lt;tag&gt;</c> (tools + workspace), <c>Disc</c> (the disc's data partition), <c>Build/&lt;pack&gt;</c>
+/// (CMake/Ninja), <c>&lt;Pack&gt;</c> (the program, its libraries, <c>UserData</c> with Config.toml, logs and shader cache), <c>NAND</c>
 /// (shared by both packs' programs) and <c>Logs</c> (the build steps' output). Saves go where the pack's XML sends them, the
 /// pack's own <c>riivolution/save</c>: the same files Dolphin uses.
 /// </summary>
@@ -104,13 +85,21 @@ public sealed partial class NativeBuildService(
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    public bool IsSupported => OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64;
+    private readonly NativeToolchain? _toolchain = NativeToolchain.ForThisSystem();
+
+    private NativeToolchain Toolchain => _toolchain ?? throw new PlatformNotSupportedException(Unsupported);
+
+    private const string Unsupported = "The native version is for Windows (x64) and macOS only.";
+
+    public bool IsSupported => _toolchain != null;
+
+    public int DownloadMegabytes => _toolchain is null || Directory.Exists(ToolkitRoot) ? 0 : _toolchain.Package.Megabytes;
 
     public string FolderPath => Path.Combine(applicationData.DirectoryPath, "Native");
 
     private string ToolkitRoot => Path.Combine(FolderPath, "WiiCompiled", NativeToolkitRelease.Tag);
-    private string ToolkitDir => Path.Combine(ToolkitRoot, "Toolkit");
-    private string WorkspaceDir => Path.Combine(ToolkitRoot, "BuildWorkspace");
+    private string ToolkitDir => Path.Combine(ToolkitRoot, Toolchain.ToolkitFolder);
+    private string WorkspaceDir => Path.Combine(ToolkitRoot, Toolchain.WorkspaceFolder);
     private string DiscDir => Path.Combine(FolderPath, "Disc");
     private string NandDir => Path.Combine(FolderPath, "NAND");
     private string LogsDir => Path.Combine(FolderPath, "Logs");
@@ -119,8 +108,6 @@ public sealed partial class NativeBuildService(
 
     public string ProductDir(PackDefinition pack) => Path.Combine(FolderPath, pack.Id == PackId.Classic ? "Classic" : "Luminous");
 
-    private static string ExeName(PackDefinition pack) => (pack.Id == PackId.Classic ? "CTGPClassic" : "LuminousRedux") + ".exe";
-
     private string BuildInfoPath(PackDefinition pack) => Path.Combine(ProductDir(pack), "build.json");
 
     // ---------------------------------------------------------------- status
@@ -128,9 +115,9 @@ public sealed partial class NativeBuildService(
     public NativeBuildStatus GetStatus(PackDefinition pack)
     {
         if (!IsSupported)
-            return new(NativeBuildState.Unsupported, "The native PC version is for Windows (x64) only.");
+            return new(NativeBuildState.Unsupported, Unsupported);
         var info = ReadBuildInfo(pack);
-        if (info is null || !File.Exists(Path.Combine(ProductDir(pack), info.Exe)))
+        if (info is null || !Path.Exists(Path.Combine(ProductDir(pack), info.Exe)))
             return new(NativeBuildState.NotBuilt, "Not built yet.");
         var installed = distributions.Get(pack).InstalledVersion;
         if (installed is null)
@@ -183,9 +170,9 @@ public sealed partial class NativeBuildService(
     {
         var info = ReadBuildInfo(pack);
         var exe = info is null ? null : Path.Combine(ProductDir(pack), info.Exe);
-        if (exe is null || !File.Exists(exe))
+        if (exe is null || !Path.Exists(exe))
             return Fail($"The native version of {pack.Title} isn't built.");
-        if (Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)).Length > 0)
+        if (IsRunning(pack))
             return Fail($"The native version of {pack.Title} is already running.");
         CopyMiis(dolphinPaths.WiiFolderPath, NandDir);
         try
@@ -193,7 +180,7 @@ public sealed partial class NativeBuildService(
             // The folders may have moved since the build.
             if (ReadDiscInfo() is { } disc)
                 WriteConfig(pack, disc);
-            using var process = Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = ProductDir(pack), UseShellExecute = false });
+            using var process = Process.Start(Toolchain.StartOf(exe));
             return Ok();
         }
         catch (Exception ex)
@@ -201,6 +188,9 @@ public sealed partial class NativeBuildService(
             return new OperationError { Message = $"The native version of {pack.Title} could not start: {ex.Message}", Exception = ex };
         }
     }
+
+    private bool IsRunning(PackDefinition pack) =>
+        Process.GetProcessesByName(NativeToolchain.ProcessName(Toolchain.ProgramName(pack))).Length > 0;
 
     /// <summary>
     /// The native programs have a NAND of their own and no Mii Channel, so they get Dolphin's Miis at every start: without them the
@@ -258,7 +248,7 @@ public sealed partial class NativeBuildService(
     public async Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation)
     {
         if (!IsSupported)
-            return Fail("The native PC version is for Windows (x64) only.");
+            return Fail(Unsupported);
         if (!await Gate.WaitAsync(0))
             return Fail("A native build is already running.");
         try
@@ -269,6 +259,12 @@ public sealed partial class NativeBuildService(
             var game = settings.Get<string>(settings.GAME_LOCATION);
             if (string.IsNullOrWhiteSpace(game) || !File.Exists(game))
                 return Fail("The game file set in the launcher's settings wasn't found.");
+            if (IsRunning(pack))
+                return Fail($"The native version of {pack.Title} is running. Close it, then build again.");
+            operation.Report(new(Message: "Checking this computer's compiler", Percent: 0));
+            var computer = await Toolchain.CheckComputerAsync();
+            if (computer.IsFailure)
+                return computer;
             Directory.CreateDirectory(LogsDir);
 
             var toolkit = await EnsureToolkitAsync(operation);
@@ -307,14 +303,15 @@ public sealed partial class NativeBuildService(
         if (Directory.Exists(Path.Combine(FolderPath, "Build")))
             DeleteDirectory(Path.Combine(FolderPath, "Build"));
 
+        var package = Toolchain.Package;
         var setup = Environment.GetEnvironmentVariable(NativeToolkitRelease.LocalSetupEnvironmentVariable);
         var downloaded = false;
-        var earlier = Path.Combine(FolderPath, "Downloads", NativeToolkitRelease.AssetName);
+        var earlier = Path.Combine(FolderPath, "Downloads", package.AssetName);
         // A download an earlier, failed build left behind is used again when it is the right file
         if (
             (string.IsNullOrWhiteSpace(setup) || !File.Exists(setup))
             && File.Exists(earlier)
-            && new FileInfo(earlier).Length == NativeToolkitRelease.AssetSize
+            && new FileInfo(earlier).Length == package.Size
         )
         {
             setup = earlier;
@@ -326,8 +323,8 @@ public sealed partial class NativeBuildService(
             var downloadFolder = Path.Combine(FolderPath, "Downloads");
             Directory.CreateDirectory(downloadFolder);
             var result = await downloads.DownloadDistributionAsync(
-                NativeToolkitRelease.Url,
-                Path.Combine(downloadFolder, NativeToolkitRelease.AssetName),
+                package.Url,
+                Path.Combine(downloadFolder, package.AssetName),
                 operation,
                 useExactPath: true
             );
@@ -339,7 +336,7 @@ public sealed partial class NativeBuildService(
 
         operation.Report(new(Message: "Checking the WiiCompiled download", Percent: 0));
         var sha = await Task.Run(() => Sha256OfFile(setup!), operation.CancellationToken);
-        if (!string.Equals(sha, NativeToolkitRelease.AssetSha256, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(sha, package.Sha256, StringComparison.OrdinalIgnoreCase))
         {
             if (downloaded)
                 File.Delete(setup!);
@@ -351,36 +348,16 @@ public sealed partial class NativeBuildService(
             DeleteDirectory(staging);
         await Task.Run(
             () =>
-            {
-                using var zip = AppendedZip.Open(new FileStream(setup!, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16));
-                var wanted = zip
-                    .Entries.Where(entry => entry.FullName.StartsWith("Toolkit/") || entry.FullName.StartsWith("BuildWorkspace/"))
-                    .ToList();
-                var root = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
-                for (var i = 0; i < wanted.Count; i++)
-                {
-                    operation.CancellationToken.ThrowIfCancellationRequested();
-                    var entry = wanted[i];
-                    var target = Path.GetFullPath(Path.Combine(staging, entry.FullName));
-                    if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException($"The payload names a path outside its folder: {entry.FullName}");
-                    if (entry.FullName.EndsWith('/'))
-                    {
-                        Directory.CreateDirectory(target);
-                        continue;
-                    }
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    entry.ExtractToFile(target, overwrite: true);
-                    if (i % 200 == 0)
-                        operation.Report(
-                            new(Message: $"Unpacking WiiCompiled ({i:n0} of {wanted.Count:n0} files)", Percent: i * 100 / wanted.Count)
-                        );
-                }
-            },
+                Toolchain.Unpack(
+                    setup!,
+                    staging,
+                    percent => operation.Report(new(Message: "Unpacking WiiCompiled", Percent: percent)),
+                    operation.CancellationToken
+                ),
             operation.CancellationToken
         );
         Directory.Move(staging, ToolkitRoot);
-        File.WriteAllText(marker, $"{NativeToolkitRelease.Tag}\n{NativeToolkitRelease.AssetSha256}\n");
+        File.WriteAllText(marker, $"{NativeToolkitRelease.Tag}\n{package.Sha256}\n");
         if (downloaded)
             File.Delete(setup!);
         return Ok();
@@ -441,7 +418,7 @@ public sealed partial class NativeBuildService(
             DeleteDirectory(DiscDir);
         var output = Path.Combine(DiscDir, "data");
         var run = await RunAsync(
-            Path.Combine(ToolkitDir, "nodtool.exe"),
+            Toolchain.Nodtool(ToolkitDir),
             ["extract", "-q", Path.GetFullPath(game), output],
             FolderPath,
             "nodtool-extract",
@@ -467,9 +444,9 @@ public sealed partial class NativeBuildService(
     )
     {
         var token = operation.CancellationToken;
-        var ws = SafePath(WorkspaceDir, "workspace");
-        var tk = SafePath(ToolkitDir, "toolkit");
-        var translator = Path.Combine(tk, "Translator", "Translator.Cli.exe");
+        var ws = Toolchain.SafePath(WorkspaceDir, "workspace");
+        var tk = Toolchain.SafePath(ToolkitDir, "toolkit");
+        var translator = Toolchain.Translator(tk);
         var threads = Environment.ProcessorCount.ToString();
 
         // 1. The disc's code, and the project made for it
@@ -620,59 +597,52 @@ public sealed partial class NativeBuildService(
                 return run;
         }
 
-        // 3. The window's title: the product source names the mod product; it is compiled here, never the shipped runtime.
+        // 3. The program's icon and the window's title: the product source names the mod product; it is compiled here, never the shipped runtime.
         var product = Path.Combine(ws, "runtime", "src", "product", "retro_rewind_product.cpp");
         if (!File.Exists(product + ".original"))
             File.Copy(product, product + ".original");
         var titled = File.ReadAllText(product + ".original").Replace("\"Retro Rewind\",", JsonSerializer.Serialize(pack.Title) + ",");
         if (File.ReadAllText(product) != titled)
             File.WriteAllText(product, titled);
+        Toolchain.SetIcon(pack, ws);
 
-        // 4. Configure and compile with the bundled toolchain and the shipped precompiled libraries
+        // 4. Configure and compile
         var build = BuildDir(pack);
-        var bin = Path.Combine(tk, "llvm-mingw", "bin");
-        var deps = Path.Combine(ws, "Dependencies");
-        string Fwd(string path) => path.Replace('\\', '/');
-        if (!IsBuiltWith(Path.Combine(build, "CMakeCache.txt"), Fwd(Path.Combine(bin, "x86_64-w64-mingw32-clang++.exe"))))
+        var compilerVersion = Path.Combine(build, "compiler.txt");
+        if (
+            !IsBuiltWith(Path.Combine(build, "CMakeCache.txt"), Toolchain.Compiler(tk))
+            || File.Exists(compilerVersion) && File.ReadAllText(compilerVersion) != Toolchain.CompilerVersion
+        )
             DeleteDirectory(build);
         Directory.CreateDirectory(build);
-        var configure = new List<string>
-        {
+        File.WriteAllText(compilerVersion, Toolchain.CompilerVersion);
+        string Fwd(string path) => path.Replace('\\', '/');
+        var buildPath = Fwd(Toolchain.SafePath(build, "build"));
+        var processors = Environment.ProcessorCount;
+        var jobs = Toolchain.TranslatedCompileJobs(processors, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024d * 1024 * 1024));
+        string[] configure =
+        [
             "-S",
             Fwd(Path.Combine(ws, "runtime")),
             "-B",
-            Fwd(SafePath(build, "build")),
+            buildPath,
             "-G",
             "Ninja",
-            $"-DCMAKE_MAKE_PROGRAM={Fwd(Path.Combine(tk, "Ninja", "ninja.exe"))}",
-            $"-DCMAKE_C_COMPILER={Fwd(Path.Combine(bin, "x86_64-w64-mingw32-clang.exe"))}",
-            $"-DCMAKE_CXX_COMPILER={Fwd(Path.Combine(bin, "x86_64-w64-mingw32-clang++.exe"))}",
-            $"-DCMAKE_RC_COMPILER={Fwd(Path.Combine(bin, "x86_64-w64-mingw32-windres.exe"))}",
-        };
-        configure.AddRange(File.ReadAllLines(Path.Combine(ws, "native-configure-flags.txt")).Where(line => line.Trim().Length > 0));
-        if (File.Exists(Path.Combine(deps, "cppwinrt", "winrt", "base.h")))
-            configure.Add($"-DMKW_CPPWINRT_INCLUDE_DIR={Fwd(Path.Combine(deps, "cppwinrt"))}");
-        foreach (var dependency in Directory.GetDirectories(deps).Where(dir => Path.GetFileName(dir) != "native_prebuilt"))
-            configure.Add($"-DFETCHCONTENT_SOURCE_DIR_{Path.GetFileName(dependency).ToUpperInvariant()}={Fwd(dependency)}");
-        var prebuilt = Path.Combine(deps, "native_prebuilt");
-        configure.Add(
-            File.Exists(Path.Combine(prebuilt, "provenance.json"))
-                ? $"-DMKW_NATIVE_PREBUILT_DIR={Fwd(prebuilt)}"
-                : "-DMKW_NATIVE_PREBUILT_DIR="
-        );
-        configure.Add($"-DMKW_TRANSLATED_SHARD_MANIFEST={Fwd(Path.Combine(ws, "generated", $"build_shards_{pack.Key}", "shards.cmake"))}");
-        configure.Add($"-DMKW_TRANSLATED_COMPILE_JOBS={TranslatedCompileJobs()}");
-        configure.Add($"-DMKW_X86_CPU_PROFILE={(System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "v3" : "v2")}");
-        configure.Add("-DMKW_BUILD_PLATFORM_TESTS=OFF");
-        var cmake = Path.Combine(tk, "CMake", "bin", "cmake.exe");
+            .. Toolchain.ConfigureArguments(tk, ws),
+            $"-DMKW_TRANSLATED_SHARD_MANIFEST={Fwd(Path.Combine(ws, "generated", $"build_shards_{pack.Key}", "shards.cmake"))}",
+            $"-DMKW_TRANSLATED_COMPILE_JOBS={jobs}",
+            $"-DMKW_X86_CPU_PROFILE={(System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "v3" : "v2")}",
+            "-DMKW_BUILD_PLATFORM_TESTS=OFF",
+        ];
+        var cmake = Toolchain.CMake(tk);
         operation.Report(new(Message: "Preparing the compile", Percent: 36));
         var configured = await RunAsync(cmake, configure, ws, $"configure-{pack.Key}", token, tk);
         if (configured.IsFailure)
             return configured;
-        operation.Report(new(Message: $"Compiling {pack.Title} for this PC (about a minute)", Percent: 40));
+        operation.Report(new(Message: $"Compiling {pack.Title} for this {NativePlay.Computer} (a minute or more)", Percent: 40));
         var compiled = await RunAsync(
             cmake,
-            ["--build", Fwd(SafePath(build, "build")), "--target", "RetroRewind", "--parallel", Environment.ProcessorCount.ToString()],
+            ["--build", buildPath, "--target", "RetroRewind", "--parallel", processors.ToString()],
             ws,
             $"compile-{pack.Key}",
             token,
@@ -701,35 +671,16 @@ public sealed partial class NativeBuildService(
             File.Delete(file);
         foreach (var dir in Directory.GetDirectories(target).Where(dir => Path.GetFileName(dir) != "UserData"))
             DeleteDirectory(dir);
-        var exe = ExeName(pack);
-        File.Copy(Path.Combine(build, "RetroRewind.exe"), Path.Combine(target, exe));
-        foreach (
-            var name in new[]
-            {
-                "dxcompiler.dll",
-                "dxil.dll",
-                "libc++.dll",
-                "libpng16.dll",
-                "libunwind.dll",
-                "libz.dll",
-                "libzlib1.dll",
-                "SDL3.dll",
-                "sqlite3.dll",
-                "webgpu_dawn.dll",
-                "z.dll",
-                "noshaders.zip",
-                "dsp_coef.bin",
-                "initial_pipeline_cache.db",
-            }
-        )
-            if (File.Exists(Path.Combine(build, name)))
-                File.Copy(Path.Combine(build, name), Path.Combine(target, name), overwrite: true);
-        if (Directory.Exists(Path.Combine(ToolkitDir, "Redist")))
-            foreach (var dll in Directory.GetFiles(Path.Combine(ToolkitDir, "Redist"), "*.dll"))
-                File.Copy(dll, Path.Combine(target, Path.GetFileName(dll)), overwrite: true);
-        foreach (var name in new[] { "config", "wii_bootstrap" })
-            if (Directory.Exists(Path.Combine(build, name)))
-                CopyDirectory(Path.Combine(build, name), Path.Combine(target, name));
+        var placed = await Toolchain.PutInPlaceAsync(
+            pack,
+            tk,
+            ws,
+            buildPath,
+            target,
+            (program, arguments, log) => RunAsync(program, arguments, ws, log, token, tk)
+        );
+        if (placed.IsFailure)
+            return placed;
         File.WriteAllText(Path.Combine(target, "portable.txt"), "portable\n");
         Directory.CreateDirectory(Path.Combine(target, "UserData"));
         Directory.CreateDirectory(NandDir);
@@ -743,7 +694,7 @@ public sealed partial class NativeBuildService(
             disc.DolSha256,
             NativeProject.GameId(original) ?? projectName,
             paths.GetSaveChoice(pack),
-            exe,
+            Toolchain.ProgramName(pack),
             DateTime.UtcNow,
             Recipe
         );
@@ -802,13 +753,6 @@ public sealed partial class NativeBuildService(
         return File.ReadAllText(file + ".original");
     }
 
-    private static int TranslatedCompileJobs()
-    {
-        // WiiCompiled's rule: a translated TU peaks around 0.26 GB in clang; 0.5 GiB each after a 2 GiB reserve.
-        var memoryGiB = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024d * 1024 * 1024);
-        return Math.Max(1, Math.Min(Environment.ProcessorCount, (int)Math.Floor((memoryGiB - 2) / 0.5)));
-    }
-
     // ---------------------------------------------------------------- processes
 
     private async Task<OperationResult> RunAsync(
@@ -836,19 +780,7 @@ public sealed partial class NativeBuildService(
         foreach (var argument in arguments)
             start.ArgumentList.Add(argument);
         if (toolkit != null)
-        {
-            // Only the bundled toolchain is visible, as in WiiCompiled's own build (no other compiler's headers or linker).
-            var system = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-            start.Environment["PATH"] = string.Join(
-                ';',
-                Path.Combine(toolkit, "llvm-mingw", "bin"),
-                Path.Combine(toolkit, "CMake", "bin"),
-                Path.Combine(toolkit, "Ninja"),
-                Path.Combine(system, "System32"),
-                system
-            );
-            start.Environment.Remove("DOTNET_ROOT");
-        }
+            Toolchain.SetEnvironment(start.Environment, toolkit);
 
         using var writer = new StreamWriter(log, append: false, new UTF8Encoding(false)) { AutoFlush = true };
         var writeLock = new object();
@@ -902,48 +834,6 @@ public sealed partial class NativeBuildService(
 
     // ---------------------------------------------------------------- files
 
-    /// <summary>
-    /// A path the native build can pass through CMake, Ninja response files and clang: plain letters, digits, spaces and
-    /// <c>. _ - \ :</c>. Anything else gets a junction under ProgramData (WiiCompiled's own rule).
-    /// </summary>
-    private static string SafePath(string path, string kind)
-    {
-        var full = Path.GetFullPath(path).TrimEnd('\\');
-        if (SafePathRegex().IsMatch(full))
-            return full;
-        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(full.ToLowerInvariant())))[..16];
-        foreach (var basePath in new[] { Environment.GetEnvironmentVariable("ProgramData"), Environment.GetEnvironmentVariable("PUBLIC") })
-        {
-            if (string.IsNullOrWhiteSpace(basePath) || !SafePathRegex().IsMatch(basePath))
-                continue;
-            var link = Path.Combine(basePath, "LuminousClassicLauncher", $"{kind}-{hash}");
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(link)!);
-                if (!Directory.Exists(link))
-                {
-                    using var mklink = Process.Start(
-                        new ProcessStartInfo("cmd.exe")
-                        {
-                            ArgumentList = { "/c", "mklink", "/J", link, full },
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                        }
-                    )!;
-                    mklink.WaitForExit();
-                }
-                var info = new DirectoryInfo(link);
-                if (
-                    info.LinkTarget is { } linkTarget
-                    && string.Equals(Path.GetFullPath(linkTarget).TrimEnd('\\'), full, StringComparison.OrdinalIgnoreCase)
-                )
-                    return link;
-            }
-            catch (Exception) { }
-        }
-        throw new IOException($"The folder {full} has characters the native build can't pass on, and no plain link to it could be made.");
-    }
-
     private static string? Sha256OfFile(string file)
     {
         if (!File.Exists(file))
@@ -981,16 +871,7 @@ public sealed partial class NativeBuildService(
             File.WriteAllBytes(target, content);
     }
 
-    private static void CopyDirectory(string source, string target)
-    {
-        Directory.CreateDirectory(target);
-        foreach (var file in Directory.GetFiles(source))
-            File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
-        foreach (var dir in Directory.GetDirectories(source))
-            CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
-    }
-
-    /// <summary>Deletes a folder; junctions inside it are removed as links, never followed.</summary>
+    /// <summary>Deletes a folder; links inside it are removed as links, never followed.</summary>
     private static void DeleteDirectory(string path)
     {
         var info = new DirectoryInfo(path);
@@ -999,6 +880,11 @@ public sealed partial class NativeBuildService(
         if (info.LinkTarget != null)
         {
             info.Delete();
+            return;
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            info.Delete(recursive: true); // doesn't follow links; a Mac app is full of them
             return;
         }
         foreach (var dir in info.GetDirectories())
@@ -1013,7 +899,4 @@ public sealed partial class NativeBuildService(
 
     [GeneratedRegex(@"^\[(\d+)/(\d+)\]")]
     private static partial Regex NinjaProgressRegex();
-
-    [GeneratedRegex(@"^[A-Za-z0-9 ._\\:-]+$")]
-    private static partial Regex SafePathRegex();
 }
