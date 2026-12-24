@@ -62,6 +62,7 @@ public partial class HomePage : UserControl, IScenePage, IPollingListener
         InitializeComponent();
         DataContext = Model;
         PlayWithRow.IsVisible = Native.IsSupported;
+        NativeOption.Text = NativePlay.Name;
         RefreshPlayWith();
         RefreshCards();
     }
@@ -77,7 +78,7 @@ public partial class HomePage : UserControl, IScenePage, IPollingListener
 
     #region Play with
 
-    // Set while the code moves the Dolphin | Native PC switch, so only the player's clicks choose.
+    // Set while the code moves the Dolphin | Native switch, so only the player's clicks choose.
     private bool _selectingPlayWith;
 
     private void RefreshPlayWith()
@@ -91,7 +92,7 @@ public partial class HomePage : UserControl, IScenePage, IPollingListener
     {
         if (_selectingPlayWith || PlayWithToggle.SelectedItem is not Control { Tag: string mode })
             return;
-        // Native PC: built first when needed (asking before WiiCompiled's first download); it stays chosen only when the build is ready
+        // Native: built first when needed (asking before WiiCompiled's first download); it stays chosen only when the build is ready
         if (mode == NativePlay.Native)
             await NativeUi.ChooseNativeAsync(Model.ActivePack);
         else

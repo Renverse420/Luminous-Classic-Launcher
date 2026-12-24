@@ -79,7 +79,7 @@
                                          Click="DolphinButton_OnClick" />
             </StackPanel>
 
-            <!-- How Play starts the pack: Dolphin, or its native PC build (WiiCompiled); only shown where that can run -->
+            <!-- How Play starts the pack: Dolphin, or its native build (WiiCompiled); only shown where that can run -->
             <StackPanel x:Name="PlayWithRow" Orientation="Horizontal" Spacing="12" Margin="3,18,0,0" IsVisible="False">
                 <TextBlock Text="{loc:T home.play_with}" FontSize="13" VerticalAlignment="Center"
                            Foreground="{DynamicResource MutedTextColor}" />
@@ -87,7 +87,7 @@
                                              IsEnabled="{Binding CanSwitchPack}"
                                              SelectionChanged="PlayWithToggle_OnSelectionChanged">
                     <components:SegmentOption Padding="14,5" Tag="dolphin" Text="Dolphin" />
-                    <components:SegmentOption Padding="14,5" Tag="native" Text="Native PC" />
+                    <components:SegmentOption x:Name="NativeOption" Padding="14,5" Tag="native" Text="Native PC" />
                 </components:SegmentedControl>
             </StackPanel>
 

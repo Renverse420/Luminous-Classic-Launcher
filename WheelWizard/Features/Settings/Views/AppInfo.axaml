@@ -65,7 +65,7 @@
                 </Grid>
             </Border>
 
-            <!-- WIICOMPILED (GPL-3.0), downloaded for the native PC builds -->
+            <!-- WIICOMPILED (GPL-3.0), downloaded for the native builds -->
             <Border x:Name="NativeBuildsBlock" Classes="AboutBlockStyle" Margin="0">
                 <Grid ColumnDefinitions="60,*">
                     <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
@@ -74,8 +74,8 @@
                     <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
 
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
-                        <components:FormFieldLabel Text="Native PC builds: WiiCompiled" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this PC with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own Windows setup from its GitHub release and builds on this PC from your disc and the installed pack; nothing of it is part of the launcher. It is not made or endorsed by WiiCompiled's authors." />
+                        <components:FormFieldLabel Text="Native builds: WiiCompiled" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this computer with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own setup from its GitHub release and builds on this computer from your disc and the installed pack; nothing of it is part of the launcher. It is not made or endorsed by WiiCompiled's authors." />
                         <components:ActionButton Text="WiiCompiled on GitHub" FontSize="12" Tag="https://github.com/patchzyy/Wiicompiled"
                                                HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                     </StackPanel>

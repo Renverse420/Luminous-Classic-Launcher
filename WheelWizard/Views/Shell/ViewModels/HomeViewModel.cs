@@ -2,6 +2,7 @@ using System.ComponentModel;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Launching;
 using WheelWizard.Models.Enums;
+using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Views.Components;
 
@@ -169,8 +170,8 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
     private async Task<string> DescribeVersionAsync(PackDefinition pack, WheelWizardStatus status)
     {
         var text = await DescribeInstalledAsync(pack, status);
-        // The Play button starts the native PC build instead of Dolphin
-        return text.Length > 0 && _launcher is PackLauncher { PlaysNative: true } ? text + " · native PC" : text;
+        // The Play button starts the native build instead of Dolphin
+        return text.Length > 0 && _launcher is PackLauncher { PlaysNative: true } ? $"{text} · {NativePlay.Name}" : text;
     }
 
     private async Task<string> DescribeInstalledAsync(PackDefinition pack, WheelWizardStatus status)

@@ -5,7 +5,7 @@ using WheelWizard.Settings;
 
 namespace WheelWizard.Launching;
 
-/// <summary>Play, install and update for one pack. Play starts Dolphin, or the pack's native PC build when that is chosen.</summary>
+/// <summary>Play, install and update for one pack. Play starts Dolphin, or the pack's native build when that is chosen.</summary>
 public sealed class PackLauncher(
     PackDefinition pack,
     IPackLaunchService launch,
@@ -27,7 +27,10 @@ public sealed class PackLauncher(
     {
         if (native.GetStatus(pack).State != NativeBuildState.Ready)
         {
-            var built = await presentation.RunAsync($"Building {pack.Title} for this PC", operation => native.BuildAsync(pack, operation));
+            var built = await presentation.RunAsync(
+                $"Building {pack.Title} for this {NativePlay.Computer}",
+                operation => native.BuildAsync(pack, operation)
+            );
             if (built.IsFailure)
                 return built;
             // A cancelled build ends without an error; nothing to start then.
