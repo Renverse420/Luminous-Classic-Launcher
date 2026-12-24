@@ -129,6 +129,35 @@ public class PackLookTests
     }
 
     [AvaloniaFact]
+    public async Task TheOldLook_DoesNotComeBack_WhenTheNewOneHasSpread()
+    {
+        using var shell = await TestShell.OpenAsync(settings => settings.ENABLE_ANIMATIONS.Set(true, skipSave: true));
+        var cover = shell.Window.FindControl<LookReveal>("LookReveal")!;
+        foreach (var pack in new[] { "classic", "luminous" })
+        {
+            var (farthest, ended, coveredAgain) = (0d, false, false);
+            cover.PropertyChanged += Watch;
+            shell.Settings.ACTIVE_PACK.Set(pack, skipSave: true);
+            Assert.True(cover.IsVisible);
+            Assert.Equal(0, cover.Uncovered);
+            Assert.True(await UiTestWait.UntilAsync(() => !cover.IsVisible));
+            cover.PropertyChanged -= Watch;
+            Assert.True(ended);
+            Assert.False(coveredAgain);
+
+            void Watch(object? sender, AvaloniaPropertyChangedEventArgs change)
+            {
+                if (change.Property != LookReveal.ProgressProperty || !cover.IsVisible)
+                    return;
+                farthest = Math.Max(farthest, cover.Progress);
+                // The animation lets go of its value while the old look's picture is still there.
+                ended |= cover.Progress < farthest;
+                coveredAgain |= ended && cover.Uncovered < farthest;
+            }
+        }
+    }
+
+    [AvaloniaFact]
     public async Task TheLauncher_StartsInTheLookOfTheSelectedPack()
     {
         using var shell = await TestShell.OpenAsync(settings => settings.ACTIVE_PACK.Set("classic", skipSave: true));
