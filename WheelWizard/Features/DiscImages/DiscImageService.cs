@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Abstractions;
 using RVZSharp.Blobs;
 using RVZSharp.Files;
@@ -18,11 +19,18 @@ public interface IDiscImageService
 
     /// <summary>Reads one file (e.g. <c>contents/RFLRes01.arc</c>) from the game partition of a Wii game file.</summary>
     OperationResult<byte[]> ReadFile(string path, string discPath);
+
+    /// <summary>Reads the game's main program (main.dol), which the disc keeps outside its file system.</summary>
+    OperationResult<byte[]> ReadMainProgram(string path);
 }
 
 public sealed class DiscImageService(IFileSystem fileSystem) : IDiscImageService
 {
     private const uint GamePartitionType = 0;
+
+    // The boot header's offset of main.dol (in words), and the most a program can be: the size of the Wii's main memory.
+    private const int MainProgramPointer = 0x420;
+    private const long MaxMainProgramSize = 24 * 1024 * 1024;
 
     private readonly object _cacheLock = new();
     private (string Path, long Length, DateTime LastWrite, DiscImageInfo Info)? _cache;
@@ -80,7 +88,52 @@ public sealed class DiscImageService(IFileSystem fileSystem) : IDiscImageService
         }
     }
 
-    public OperationResult<byte[]> ReadFile(string path, string discPath)
+    public OperationResult<byte[]> ReadFile(string path, string discPath) =>
+        ReadGamePartition(
+            path,
+            discPath,
+            (reader, partition) =>
+            {
+                using var files = DiscFileSystem.Open(reader, partition);
+                var file = files.Find(discPath);
+                if (file == null || file.IsDirectory)
+                    return Fail($"The game file has no {discPath}.");
+
+                using var bytes = new MemoryStream();
+                files.CopyFileTo(file, bytes);
+                return bytes.ToArray();
+            }
+        );
+
+    public OperationResult<byte[]> ReadMainProgram(string path) =>
+        ReadGamePartition(
+            path,
+            "main.dol",
+            (reader, partition) =>
+            {
+                using var data = new PartitionReader(reader, partition);
+                var pointer = new byte[4];
+                data.ReadAt(MainProgramPointer, pointer);
+                var start = (long)BinaryPrimitives.ReadUInt32BigEndian(pointer) << 2;
+
+                // The header holds 18 sections: their offsets in the file, their addresses and then their sizes.
+                var header = new byte[0x100];
+                data.ReadAt(start, header);
+                var size = Enumerable
+                    .Range(0, 18)
+                    .Max(section =>
+                        (long)BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(section * 4))
+                        + BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(0x90 + section * 4))
+                    );
+                if (start == 0 || size <= header.Length || size > MaxMainProgramSize)
+                    return Fail("The game file has no valid main.dol.");
+
+                var program = new byte[size];
+                return data.ReadAt(start, program) == size ? program : Fail("The game file's main.dol ended early.");
+            }
+        );
+
+    private OperationResult<byte[]> ReadGamePartition(string path, string name, Func<IBlobReader, Partition, OperationResult<byte[]>> read)
     {
         if (string.IsNullOrWhiteSpace(path))
             return Fail("No game file is set.");
@@ -97,18 +150,11 @@ public sealed class DiscImageService(IFileSystem fileSystem) : IDiscImageService
             if (game.Count == 0)
                 return Fail("This disc has no game partition.");
 
-            using var files = DiscFileSystem.Open(reader, game[0]);
-            var file = files.Find(discPath);
-            if (file == null || file.IsDirectory)
-                return Fail($"The game file has no {discPath}.");
-
-            using var bytes = new MemoryStream();
-            files.CopyFileTo(file, bytes);
-            return bytes.ToArray();
+            return read(reader, game[0]);
         }
         catch (Exception ex)
         {
-            return new OperationError { Message = $"Failed to read {discPath} from the game file: {ex.Message}", Exception = ex };
+            return new OperationError { Message = $"Failed to read {name} from the game file: {ex.Message}", Exception = ex };
         }
     }
 

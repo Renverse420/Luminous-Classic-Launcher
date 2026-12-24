@@ -1,11 +1,10 @@
-using WheelWizard.Settings.Types;
 using WheelWizard.WiiManagement.MiiManagement;
 using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
 
 namespace WheelWizard.MiiImages.Domain;
 
 /// <summary>
-/// Stands in for a license without a Mii (the game calls it "no name"). Every Mii image draws it locked: grey, with a
+/// Stands in for the Mii of a license that isn't in the Mii file. Every Mii image draws it locked: grey, with a
 /// big question mark for a face and scan lines running over it, a look no real Mii can have.
 /// </summary>
 public sealed class LockedMii : Mii
@@ -30,6 +29,6 @@ public sealed class LockedMii : Mii
         MiiFavoriteColor = MiiFavoriteColor.LightBlue;
     }
 
-    /// <summary><paramref name="mii"/>, or a locked Mii when the license has none.</summary>
-    public static Mii For(Mii? mii) => mii is null || mii.Name.ToString() == SettingValues.NoName ? new LockedMii() : mii;
+    /// <summary><paramref name="mii"/>, or a locked Mii when it is missing: only a real Mii has an id.</summary>
+    public static Mii For(Mii? mii) => mii is null || mii.MiiId == 0 ? new LockedMii() : mii;
 }

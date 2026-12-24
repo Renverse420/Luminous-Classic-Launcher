@@ -65,7 +65,7 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
         }
     }
 
-    /// <summary>The Mii in the license photo: <see cref="CurrentMii"/>, or the locked Mii when the license has none.</summary>
+    /// <summary>The Mii in the license photo: <see cref="CurrentMii"/>, or the locked Mii when it is missing.</summary>
     public Mii? PhotoMii => _photoMii;
 
     public bool IsOnline
@@ -245,20 +245,22 @@ public partial class UserProfilePage : UserControl, INotifyPropertyChanged
 
         foreach (var (tab, (user, index)) in LicenseTabs.Zip(licenses))
         {
-            var miiName = user.Mii?.Name.ToString() ?? SettingValues.NoName;
-            tab.DisplayName = miiName == SettingValues.NoName ? t("state.no_name") : miiName;
+            tab.DisplayName = DisplayNameOf(user);
             tab.Mii = LockedMii.For(user.Mii);
             tab.IsPrimary = index == FocusedUser;
             tab.IsSelected = index == _currentUserIndex;
         }
     }
 
+    private static string DisplayNameOf(LicenseProfile license) =>
+        license.NameOfMii is "" or SettingValues.NoName ? t("state.no_name") : license.NameOfMii;
+
     private void UpdatePage()
     {
         currentPlayer = GameLicenseService.GetUserData(_currentUserIndex);
         IsPrimary = FocusedUser == _currentUserIndex;
         CurrentFriendCode = currentPlayer.FriendCode;
-        PlayerName = currentPlayer.NameOfMii;
+        PlayerName = DisplayNameOf(currentPlayer);
         Vr = currentPlayer.Vr.ToString("N0");
         Br = currentPlayer.Br.ToString("N0");
         Wins = currentPlayer.Statistics.Performance.FirstPlaces.ToString("N0");

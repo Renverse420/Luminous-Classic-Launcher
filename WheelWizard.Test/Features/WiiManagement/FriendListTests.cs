@@ -630,6 +630,7 @@ public class FriendListTests
         }
         var service = new GameLicenseSingletonService(
             miis,
+            Substitute.For<IDefaultMiiLibrary>(),
             fs,
             Substitute.For<IPackRatingReader>(),
             settings,
