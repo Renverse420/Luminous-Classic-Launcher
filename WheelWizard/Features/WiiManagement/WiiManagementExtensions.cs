@@ -12,6 +12,7 @@ public static class WiiManagementExtensions
         services.AddSingleton<ISaveRegionService, SaveRegionService>();
         services.AddSingleton<IPackRatingReader, PackRatingReader>();
         services.AddSingleton<IMiiDbService, MiiDbService>();
+        services.AddSingleton<IDefaultMiiLibrary, DefaultMiiLibrary>();
         services.AddSingleton<IGameNandLocator, GameNandLocator>();
         services.AddSingleton<IMiiRepositoryService, MiiRepositoryServiceService>();
         services.AddSingleton<IGameLicenseSingletonService, GameLicenseSingletonService>();
