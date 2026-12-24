@@ -2,14 +2,73 @@
 
 A PC launcher for two Mario Kart Wii packs: **Luminous Redux** and **CTGP Classic**.
 
-- **One switch for both packs.** The two pictures at the top of the sidebar switch between Luminous Redux and CTGP Classic from every page; each has its own Install, Update and Play. The whole launcher takes on the look of the pack that is chosen: a moonlit mountain night for Luminous Redux, the black and orange of its Wii loader for CTGP Classic.
-- **Install and update.** Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small "Mini" or "Beta A to Beta N" zips when a chain of them reaches the newest beta, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
-- **Your files stay yours.** Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
-- **Save choice.** Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
-- **Wii and Wii U.** "Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
-- **Native version (experimental, Windows and macOS).** Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See below.
-- **Rooms.** Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and the packs' Direct Connection worldwide rooms from the room server.
-- **Everything else from Wheel Wizard**: Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
+## Features
+
+### One switch for both packs
+
+The two pictures at the top of the sidebar switch between Luminous Redux and CTGP Classic from every page; each has its own Install, Update and Play. The whole launcher takes on the look of the pack that is chosen: a moonlit mountain night for Luminous Redux, the black and orange of its Wii loader for CTGP Classic.
+
+| Luminous Redux | CTGP Classic |
+| :---: | :---: |
+| ![Luminous Redux](docs/images/home-luminous.jpg) | ![CTGP Classic](docs/images/home-classic.jpg) |
+
+### Install and update
+
+Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small "Mini" or "Beta A to Beta N" zips when a chain of them reaches the newest beta, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
+
+| An update on its way | Settings > Packs |
+| :---: | :---: |
+| ![An update on its way](docs/images/update.jpg) | ![Settings > Packs](docs/images/packs.jpg) |
+
+### Your files stay yours
+
+Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
+
+### Save choice
+
+Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
+
+### Wii and Wii U
+
+"Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
+
+### Native version (experimental)
+
+On Windows and macOS, Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See [below](#native-version-wiicompiled).
+
+| Luminous Redux as a Windows program | CTGP Classic as a Windows program |
+| :---: | :---: |
+| ![Luminous Redux as a Windows program](docs/images/native-luminous.jpg) | ![CTGP Classic as a Windows program](docs/images/native-classic.jpg) |
+
+### Rooms
+
+Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and the packs' Direct Connection worldwide rooms from the room server.
+
+| Luminous & Classic rooms on Retro WFC | Direct Connection worldwides |
+| :---: | :---: |
+| ![Luminous & Classic rooms on Retro WFC](docs/images/rooms.jpg) | ![Direct Connection worldwides](docs/images/rooms-direct.jpg) |
+
+| Who is in a room | Your friends and where they play |
+| :---: | :---: |
+| ![Who is in a room](docs/images/room-details.jpg) | ![Your friends and where they play](docs/images/friends.jpg) |
+
+### Everything else from Wheel Wizard
+
+Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
+
+| Licenses | Miis |
+| :---: | :---: |
+| ![Licenses](docs/images/profile.jpg) | ![Miis](docs/images/miis.jpg) |
+
+### Installed or portable
+
+The first start asks whether to install the launcher or keep everything in one folder, then which pack to start with. Settings > Launcher can change it later.
+
+| The first start | Pick a pack |
+| :---: | :---: |
+| ![The first start](docs/images/first-start.jpg) | ![Pick a pack](docs/images/first-start-packs.jpg) |
+
+*The players, friend codes and rooms in these pictures are made up.*
 
 Requirements: Windows 10/11, macOS 12 or newer, or Linux; Dolphin (the launcher can install it); and your own Mario Kart Wii disc image (PAL, NTSC-U, NTSC-J or NTSC-K).
 
