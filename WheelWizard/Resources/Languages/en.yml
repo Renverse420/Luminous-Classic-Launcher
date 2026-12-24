@@ -478,7 +478,7 @@ en:
       title: Are you sure you want to delete %{name}?
       title_miis: Are you sure you want to delete %{amount} Miis?
     update_admin:
-      extra: Sometimes an update requires admin rights, do you want to active them for this update?
+      extra: The launcher's folder can only be changed with administrator rights. Do you want to allow that for this update?
       title: Update using admin
   region:
     america: America
