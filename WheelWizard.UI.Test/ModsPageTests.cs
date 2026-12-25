@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
+using NSubstitute.Extensions;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
 using WheelWizard.ApplicationData.Placement;
@@ -134,8 +135,8 @@ public class ModsPageTests
         launcher.UpdateLayout();
         Click(details.GetVisualDescendants().OfType<ActionButton>().First(button => button.DataContext == details.Downloads[0]));
 
-        Assert.True(await UiTestWait.UntilAsync(() => !details.Downloads[0].CanAdd));
-        Assert.Equal("Added", details.Downloads[0].ButtonText);
+        Assert.True(await UiTestWait.UntilAsync(() => details.Downloads[0].ButtonText == "Added"));
+        Assert.False(details.Downloads[0].CanAdd);
         launcher.Prompts.Received(1).Tell("Paper Karts is on for Luminous Redux");
         Assert.Equal(["Driver.szs"], launcher.InMyStuff);
         Assert.True(await UiTestWait.UntilAsync(() => page.Mods.Count == 1 && page.Online[0].IsAdded));
@@ -235,6 +236,90 @@ public class ModsPageTests
         Assert.True(await UiTestWait.UntilAsync(() => page.Mods.Count == 0));
         Assert.False(launcher.Files.Directory.Exists(launcher.Library.GetFolderPath(mod)));
         Assert.True(page.FindControl<Control>("EmptyInstalledView")!.IsVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task QuickChanges_DoNotUndoEachOther()
+    {
+        await using var launcher = new Launcher();
+        var mod = launcher.Unpack("Copper", [("Copper", ["Driver.szs"]), ("Silver", ["Driver.szs"])]).Value;
+        launcher.Library.Add(mod);
+        await launcher.OpenAsync();
+        var actions = launcher.Get<ModActions>();
+
+        // Each from a click on the row as it was at first: the page only shows a change once the files are in place.
+        await actions.SwitchAsync(mod, Packs.Luminous, true);
+        await actions.SwitchAsync(mod, Packs.Classic, true);
+        var choosing = actions.ChooseVersionAsync(mod);
+        var question = await launcher.WaitForAsync<ModVersionsWindow>();
+        question.GetVisualDescendants().OfType<ToggleCheckBox>().ElementAt(1).IsChecked = true;
+        Click(question.FindControl<ActionButton>("UseButton")!);
+        await choosing.WaitAsync(TimeSpan.FromSeconds(5));
+        await actions.SwitchAsync(mod, Packs.Classic, false);
+
+        var now = launcher.Library.Mods.Single();
+        Assert.Equal([Packs.Luminous.Key], now.OnFor);
+        Assert.Equal("Silver", now.Parts.Single(part => part.Chosen).Name);
+        Assert.Equal("Silver", launcher.ContentOf("Driver.szs"));
+    }
+
+    [AvaloniaFact]
+    public async Task Switch_ShowsTheOtherPack_AlsoRightAfterAClick()
+    {
+        await using var launcher = new Launcher();
+        launcher.AddMod("Paper Karts", ["Driver.szs"]);
+        var page = await launcher.OpenAsync();
+        var toggle = Rows(page).Single().GetVisualDescendants().OfType<ToggleCheckBox>().Single();
+
+        // What a click does to the switch itself, at once. The rest is still on its way when the player changes the pack.
+        toggle.SetCurrentValue(ToggleCheckBox.IsCheckedProperty, true);
+        var settings = launcher.Get<ISettingsManager>();
+        settings.Set(settings.ACTIVE_PACK, Packs.Classic.Key);
+
+        Assert.True(await UiTestWait.UntilAsync(() => page.Mods.Single().Row.Pack == Packs.Classic));
+        Assert.True(await UiTestWait.UntilAsync(() => toggle.IsChecked == false));
+    }
+
+    [AvaloniaFact]
+    public async Task Order_CanBeChanged_WhileTheFirstPageLoads()
+    {
+        await using var launcher = new Launcher();
+        var newest = new TaskCompletionSource<OperationResult<OnlineModList>>();
+        launcher.GameBanana.FindAsync(Arg.Any<string?>(), ModOrder.Newest, 1).Returns(newest.Task);
+        launcher
+            .GameBanana.FindAsync(Arg.Any<string?>(), ModOrder.MostDownloaded, 1)
+            .Returns(Task.FromResult<OperationResult<OnlineModList>>(new OnlineModList([new(8, "Classic Karts", "Pip", null, 0)], false)));
+        var page = await launcher.OpenAsync();
+        page.FindControl<SegmentedControl>("Tabs")!.SelectedIndex = 1;
+
+        page.FindControl<Dropdown>("OrderDropdown")!.SelectedIndex = (int)ModOrder.MostDownloaded;
+        Assert.True(await UiTestWait.UntilAsync(() => page.Online.Count == 1));
+        newest.SetResult(new OnlineModList([new(7, "Paper Karts", "Mira", null, 3)], false));
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+        Assert.Equal(["Classic Karts"], page.Online.Select(card => card.Name));
+    }
+
+    [AvaloniaFact]
+    public async Task Add_WorksOnce_AndNothingUnexpectedClosesTheLauncher()
+    {
+        await using var launcher = new Launcher();
+        var installing = new TaskCompletionSource<OperationResult<InstalledMod>>();
+        launcher.GameBanana.Configure().InstallAsync(default!, default!, default, default).ReturnsForAnyArgs(installing.Task);
+        var page = await launcher.OpenAsync();
+        page.FindControl<SegmentedControl>("Tabs")!.SelectedIndex = 1;
+        Assert.True(await UiTestWait.UntilAsync(() => page.Online.Count == 1));
+        var details = await launcher.OpenDetailsAsync(page);
+
+        Click(details.GetVisualDescendants().OfType<ActionButton>().First(button => button.DataContext == details.Downloads[0]));
+        Assert.False(details.Downloads[0].CanAdd);
+
+        installing.SetException(new InvalidOperationException("Something nobody thought of"));
+        var message = await launcher.WaitForAsync<MessageBoxWindow>();
+        Assert.False(details.Downloads[0].CanAdd);
+        message.Close();
+        Assert.True(await UiTestWait.UntilAsync(() => details.Downloads[0].CanAdd));
+        Assert.Empty(launcher.Library.Mods);
     }
 
     [AvaloniaFact]

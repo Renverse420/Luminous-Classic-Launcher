@@ -73,6 +73,21 @@ public class GameBananaModsTests
     }
 
     [Fact]
+    public async Task Download_ThatAnAntivirusTakesAway_IsAnError()
+    {
+        var fixture = new Fixture { KeepsDownloads = false };
+
+        var installed = await fixture.Mods.InstallAsync(
+            new(9, "Moto", "Somebody", null, "", [], 0, 0, []),
+            new(5, "moto.zip", null, 11, "5eb63bbbe01eeed093cb22bb8f5acdc3", true)
+        );
+
+        Assert.True(installed.IsFailure);
+        Assert.StartsWith("This could not be opened", installed.Error.Message);
+        Assert.Empty(fixture.Installer.ReceivedCalls());
+    }
+
+    [Fact]
     public async Task Details_HaveTheLargerPictures()
     {
         var fixture = new Fixture();
@@ -110,6 +125,7 @@ public class GameBananaModsTests
         public MockFileSystem Files { get; } = new(options => options.SimulatingOperatingSystem(SimulationMode.Linux));
         public IModInstaller Installer { get; } = Substitute.For<IModInstaller>();
         public GameBananaMods Mods { get; }
+        public bool KeepsDownloads { get; init; } = true;
 
         public Fixture()
         {
@@ -127,7 +143,8 @@ public class GameBananaModsTests
                 .Returns(call =>
                 {
                     Files.Directory.CreateDirectory("/data/Downloads/Mods");
-                    Files.File.WriteAllText(call.ArgAt<string>(1), "hello world");
+                    if (KeepsDownloads)
+                        Files.File.WriteAllText(call.ArgAt<string>(1), "hello world");
                     return Ok(call.ArgAt<string>(1));
                 });
             Installer

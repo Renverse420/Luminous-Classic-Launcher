@@ -55,6 +55,19 @@ public class ModContentTests
     }
 
     [Fact]
+    public void ManyFolders_TakeNoLongerThanTheirNumber()
+    {
+        // The window shows this while a player looks at a mod: with the square of the number it stood still for minutes.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var content = ModContent.Read(from folder in Enumerable.Range(0, 50_000) select $"Mod/Karts/{folder}/la_bike-fk.szs");
+
+        Assert.Single(content.Suggest());
+        Assert.Equal("49999", content.NameOf(content.Parts[^1]));
+        Assert.True(content.IsTooLarge);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 5);
+    }
+
+    [Fact]
     public void Versions_AreFound_AndTheMainOneIsSuggested()
     {
         var content = ModContent.Read(
