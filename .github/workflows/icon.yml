@@ -7,7 +7,7 @@ on:
     branches:
       - dev
     paths:
-      - "macos/tour/icon/**"
+      - "macos/tour/finder/**"
 
 permissions:
   contents: read
@@ -37,7 +37,7 @@ jobs:
           persist-credentials: false
 
       - name: Open the disk images
-        run: bash macos/tour/icon/icon.sh checks cd24f729e71a75ce498729f78d64ba642c9e22a6 ${{ matrix.order }}
+        run: bash macos/tour/finder/icon.sh checks cd24f729e71a75ce498729f78d64ba642c9e22a6 ${{ matrix.order }}
 
       - name: Keep the pictures
         if: always()
