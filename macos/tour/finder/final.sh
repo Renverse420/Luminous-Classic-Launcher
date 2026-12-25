@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Only on the test branch: a player's released launcher, set up and shown in the Dock, updates itself to the next version
 # with another icon. The launcher has to delete the Dock's picture store, once, so that the Dock shows the new icon when
-# it starts the next time (at the next sign-in; here it is restarted).
+# it starts the next time (at the next sign-in; here it is restarted). The Mac and its files are named in final.yml.
 #
 #   macos/tour/finder/final.sh <released disk image> <next disk image> <folder for pictures> <kept|not-kept: in the Dock>
 set -euo pipefail
