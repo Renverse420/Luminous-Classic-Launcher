@@ -1,0 +1,49 @@
+name: The icon in the Finder
+
+# Only on this test branch: when an Intel Mac (macOS 15) shows the app's icon in the disk image's window, with different
+# icon files. On every machine another one comes first.
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - "macos/tour/icon/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: icon
+  cancel-in-progress: true
+
+jobs:
+  icon:
+    name: ${{ matrix.order }}
+    strategy:
+      fail-fast: false
+      matrix:
+        order:
+          - new old srgb apple light
+          - old srgb apple light new
+          - srgb apple light new old
+          - apple light new old srgb
+          - light new old srgb apple
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Open the disk images
+        run: bash macos/tour/icon/icon.sh checks cd24f729e71a75ce498729f78d64ba642c9e22a6 ${{ matrix.order }}
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: icon-${{ strategy.job-index }}
+          path: checks
+          if-no-files-found: ignore
+          overwrite: true
