@@ -64,6 +64,7 @@ step 05-started-again
 quit_app
 sleep 30
 step 06-closed-for-half-a-minute
+[ "${LAST_STEP:-12}" != 06 ] || exit 0
 touch "$app"
 sleep 8
 step 07-touched
