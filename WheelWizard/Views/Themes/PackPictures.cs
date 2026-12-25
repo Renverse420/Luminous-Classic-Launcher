@@ -2,6 +2,14 @@ using WheelWizard.CustomDistributions;
 
 namespace WheelWizard.Views.Themes;
 
+/// <summary>The start screen's pictures, one on the other: the scene, the lit line and what floats in front of them.</summary>
+public enum StartLayer
+{
+    Scene,
+    Light,
+    Figure,
+}
+
 /// <summary>Where each pack's own pictures are: its scene, sharp and out of focus, its title lettering and the small view for tiles.</summary>
 public static class PackPictures
 {
@@ -16,6 +24,9 @@ public static class PackPictures
     public static Uri Logo(PackId pack) => Picture(pack, "logo.png");
 
     public static Uri Tile(PackId pack) => Picture(pack, "tile.jpg");
+
+    public static Uri Start(PackId pack, StartLayer layer) =>
+        Picture(pack, layer == StartLayer.Scene ? "start.jpg" : $"start-{layer.ToString().ToLowerInvariant()}.png");
 
     private static Uri Picture(PackId pack, string name) =>
         new($"avares://WheelWizard/Resources/Packs/{(pack == PackId.Classic ? "classic" : "luminous")}-{name}");

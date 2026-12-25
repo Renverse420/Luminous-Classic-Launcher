@@ -6,6 +6,8 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using Serilog;
 using WheelWizard.ApplicationLifecycle;
+using WheelWizard.CustomDistributions;
+using WheelWizard.Settings;
 using WheelWizard.Views.Behaviors;
 using WheelWizard.Views.Shell;
 using WheelWizard.Views.Shell.Startup;
@@ -14,12 +16,17 @@ namespace WheelWizard.Views;
 
 public class App : Application
 {
+    private readonly Task<PackId>? _lastPack;
     private readonly Func<Task<IDesktopStartup>>? _createStartup;
 
     /// <summary>Loads visual resources for the Avalonia previewer and headless UI tests.</summary>
     public App() { }
 
-    public App(Func<Task<IDesktopStartup>> createStartup) => _createStartup = createStartup;
+    public App(Task<PackId> lastPack, Func<Task<IDesktopStartup>> createStartup)
+    {
+        _lastPack = lastPack;
+        _createStartup = createStartup;
+    }
 
     public override void Initialize()
     {
@@ -89,7 +96,7 @@ public class App : Application
         {
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             // Activate from the dispatcher after the native event loop has started.
-            desktop.MainWindow = new SplashWindow { ShowActivated = false };
+            desktop.MainWindow = new SplashWindow(LastPack.Take(_lastPack!)) { ShowActivated = false };
             desktop.MainWindow.Show();
             var shutdown = new CancellationTokenSource();
             var cancellationToken = shutdown.Token;

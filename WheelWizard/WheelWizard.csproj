@@ -118,7 +118,6 @@
     <ItemGroup>
         <AvaloniaResource Include="Resources\Images\AppIcon.png" />
         <AvaloniaResource Include="Resources\Images\MiiEditorFloor.svg" />
-        <AvaloniaResource Include="Resources\Images\Wheel.png" />
         <AvaloniaResource Include="Resources\Packs\*" />
     </ItemGroup>
 
