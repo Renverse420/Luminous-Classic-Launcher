@@ -132,6 +132,10 @@ public class ModsPageTests
             ],
             details.Downloads.Select(download => (download.CanAdd, download.Verdict))
         );
+        // A window's X had an empty bubble over it.
+        Assert.Null(
+            ToolTip.GetTip(details.GetVisualDescendants().OfType<ActionButton>().Single(button => button.Classes.Contains("ModalClose")))
+        );
         launcher.UpdateLayout();
         Click(details.GetVisualDescendants().OfType<ActionButton>().First(button => button.DataContext == details.Downloads[0]));
 
