@@ -10,7 +10,7 @@ The two pictures at the top of the sidebar switch between Luminous Redux and CTG
 
 | Luminous Redux | CTGP Classic |
 | :---: | :---: |
-| ![Luminous Redux](docs/images/home-luminous.jpg) | ![CTGP Classic](docs/images/home-classic.jpg) |
+| ![Luminous Redux](docs/images/1.6.0/home-luminous.jpg) | ![CTGP Classic](docs/images/1.6.0/home-classic.jpg) |
 
 ### Install and update
 
@@ -18,7 +18,7 @@ Packs come from the releases of [Luminous-Classic-Releases](https://github.com/R
 
 | An update on its way | Settings > Packs |
 | :---: | :---: |
-| ![An update on its way](docs/images/update.jpg) | ![Settings > Packs](docs/images/packs.jpg) |
+| ![An update on its way](docs/images/1.6.0/update.jpg) | ![Settings > Packs](docs/images/1.6.0/packs.jpg) |
 
 ### Your files stay yours
 
@@ -36,7 +36,7 @@ Everything goes through the pack's `My Stuff` folder: the pack itself stays as i
 
 | Your mods | Mods on GameBanana |
 | :---: | :---: |
-| ![Your mods](docs/images/mods.jpg) | ![Mods on GameBanana](docs/images/mods-online.jpg) |
+| ![Your mods](docs/images/1.6.0/mods.jpg) | ![Mods on GameBanana](docs/images/1.6.0/mods-online.jpg) |
 
 ### Wii and Wii U
 
@@ -56,11 +56,11 @@ Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and th
 
 | Luminous & Classic rooms on Retro WFC | Direct Connection worldwides |
 | :---: | :---: |
-| ![Luminous & Classic rooms on Retro WFC](docs/images/rooms.jpg) | ![Direct Connection worldwides](docs/images/rooms-direct.jpg) |
+| ![Luminous & Classic rooms on Retro WFC](docs/images/1.6.0/rooms.jpg) | ![Direct Connection worldwides](docs/images/1.6.0/rooms-direct.jpg) |
 
 | Who is in a room | Your friends and where they play |
 | :---: | :---: |
-| ![Who is in a room](docs/images/room-details.jpg) | ![Your friends and where they play](docs/images/friends.jpg) |
+| ![Who is in a room](docs/images/1.6.0/room-details.jpg) | ![Your friends and where they play](docs/images/1.6.0/friends.jpg) |
 
 ### Everything else from Wheel Wizard
 
@@ -68,7 +68,7 @@ Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
 
 | Licenses | Miis |
 | :---: | :---: |
-| ![Licenses](docs/images/profile.jpg) | ![Miis](docs/images/miis.jpg) |
+| ![Licenses](docs/images/1.6.0/profile.jpg) | ![Miis](docs/images/1.6.0/miis.jpg) |
 
 ### Installed or portable
 
