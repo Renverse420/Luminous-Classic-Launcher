@@ -38,6 +38,13 @@ public static partial class KoreanDisc
     /// <summary>The project file as the translator takes it: under the name of a release it knows.</summary>
     public static string ForTranslator(string yaml) => IsKorean(yaml) ? yaml.Replace(GameId, StandsInFor) : yaml;
 
+    /// <summary>
+    /// The translator's list of the game's functions, under the disc's own name again: Retro WFC's login code is made for one disc, and the
+    /// translator takes the Korean one's only for a Korean game.
+    /// </summary>
+    public static void NameManifest(string manifestFile) =>
+        File.WriteAllText(manifestFile, File.ReadAllText(manifestFile).Replace($"\"{StandsInFor}\"", $"\"{GameId}\""));
+
     /// <summary>Makes the workspace's runtime fit the disc: the Korean one, or any other (its own files as shipped).</summary>
     public static void SetRuntime(string workspace, bool korean)
     {

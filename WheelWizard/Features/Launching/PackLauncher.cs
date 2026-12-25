@@ -25,6 +25,7 @@ public sealed class PackLauncher(
 
     private async Task<OperationResult> LaunchNativeAsync()
     {
+        await native.CheckLoginCodeAsync(pack);
         if (native.GetStatus(pack).State != NativeBuildState.Ready)
         {
             var built = await presentation.RunAsync(

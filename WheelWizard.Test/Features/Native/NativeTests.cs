@@ -89,7 +89,8 @@ public class NativeTests
             [
                 NativeProject.ProfileOf(Packs.Luminous, null, 1),
                 NativeProject.ProfileOf(Packs.Classic, new PackXmlInfo("CTGP Classic v5", "CTGP Classic + Save To SD Options", []), 4),
-            ]
+            ],
+            loginCode: false
         );
 
         Assert.Contains("  retro-rewind:\n    enabled: false", yaml.Replace("\r\n", "\n"));
@@ -119,9 +120,28 @@ public class NativeTests
     }
 
     [Fact]
+    public void PackProfiles_WithTheLoginCode_NameItsAddressAndTheHookItReplaces()
+    {
+        var yaml = NativeProject.WithPackProfiles(JapaneseProject, [NativeProject.ProfileOf(Packs.Luminous, null, 1)], loginCode: true);
+        Assert.Contains(
+            """
+                enable_retro_wfc: true
+                retro_wfc_payload: https://rwfc.net/api/wfc/payload?g=RMCJD00
+                retro_wfc_legacy_bootstrap_hook: 0x800ED608
+                riivolution:
+            """.Replace("\r\n", "\n"),
+            Section(yaml, "  luminous:")
+        );
+    }
+
+    [Fact]
     public void PackProfiles_QuoteNamesYamlWouldMisread()
     {
-        var yaml = NativeProject.WithPackProfiles(JapaneseProject, [new("luminous", "LumReduxBETA", "x.xml", "Pack: v2 # beta", "On", 1)]);
+        var yaml = NativeProject.WithPackProfiles(
+            JapaneseProject,
+            [new("luminous", "LumReduxBETA", "x.xml", "Pack: v2 # beta", "On", 1)],
+            false
+        );
         Assert.Contains("- section: \"Pack: v2 # beta\"", yaml);
     }
 
@@ -239,6 +259,28 @@ public class NativeTests
             File.Delete(cache);
         }
         Assert.True(NativeBuildService.IsBuiltWith(cache, compiler)); // nothing built yet
+    }
+
+    [Fact]
+    public void BuildFolder_KnowsWhereItWasMade()
+    {
+        // A Mac's compiler stays where it is when the launcher's folder moves (the portable mode), so the compiler's place says nothing there
+        var build = Directory.CreateTempSubdirectory("native-build-").FullName;
+        try
+        {
+            Assert.Null(NativeBuildService.MadeAt(build)); // nothing built yet
+            File.WriteAllText(
+                Path.Combine(build, "CMakeCache.txt"),
+                "CMAKE_BUILD_TYPE:STRING=Release\n//This is the directory\nCMAKE_CACHEFILE_DIR:INTERNAL=/Users/me/Library/L/Native/Build/classic\n"
+            );
+            Assert.Equal("/Users/me/Library/L/Native/Build/classic", NativeBuildService.MadeAt(build)); // built by launcher 1.4.0 or older
+            File.WriteAllText(Path.Combine(build, NativeBuildService.BuildPlaceFile), "/Users/me/Games/L/Native/Build/classic");
+            Assert.Equal("/Users/me/Games/L/Native/Build/classic", NativeBuildService.MadeAt(build));
+        }
+        finally
+        {
+            Directory.Delete(build, recursive: true);
+        }
     }
 
     [Fact]
