@@ -7,6 +7,7 @@ using Testably.Abstractions;
 using WheelWizard.ApplicationData;
 using WheelWizard.ApplicationLifecycle;
 using WheelWizard.ApplicationLifecycle.Logging;
+using WheelWizard.CustomDistributions;
 using WheelWizard.MiiImages.Views;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Platform;
@@ -39,32 +40,40 @@ public class Program : IDesignerEntryPoint
         ServiceProvider? serviceProvider = null;
         try
         {
-            var builder = CreateWheelWizardApp(async () =>
+            // Begins before the window system does, so that the start screen can show the last pack without waiting for it.
+            var findingData = Task.Run(() =>
             {
-                serviceProvider = await Task.Run(() =>
-                {
-                    // Resolve paths before any application-data or logging work.
-                    SetupWorkingDirectory();
-                    var applicationData = ApplicationDataComposition.CreateLocation(new RealFileSystem(), new RuntimeEnvironment());
-                    var logFiles = new ApplicationLogFiles(applicationData, new LogFileFactory(new RealFileSystem()));
-                    Log.Logger = CreateLoggerWithRecovery(applicationData, logFiles);
-                    ApplicationLogging.LogStartup(Log.Logger);
-                    RegisterGlobalExceptionLogging();
-                    var services = new ServiceCollection();
-                    services.AddSingleton<IInstanceActivations>(instance);
-                    services.AddWheelWizardServices(applicationData);
-                    services.AddSingleton(logFiles);
-                    return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-                });
-                Logger.Sink = serviceProvider.GetRequiredService<AvaloniaLoggerAdapter>();
-                var app = (App)Application.Current!;
-                app.LoadVisualResources();
-                Setup(serviceProvider);
-                serviceProvider.GetRequiredService<MiiControlThemes>().Install(app.Resources);
-                serviceProvider.GetRequiredService<WindowAppearance>().Install(app.Resources);
-                serviceProvider.GetRequiredService<PackAppearance>().Install(app);
-                return serviceProvider.GetRequiredService<IDesktopStartup>();
+                // Resolve paths before any application-data or logging work.
+                SetupWorkingDirectory();
+                return ApplicationDataComposition.CreateLocation(new RealFileSystem(), new RuntimeEnvironment());
             });
+            var builder = CreateWheelWizardApp(
+                ReadLastPackAsync(findingData),
+                async () =>
+                {
+                    serviceProvider = await Task.Run(async () =>
+                    {
+                        var applicationData = await findingData;
+                        var logFiles = new ApplicationLogFiles(applicationData, new LogFileFactory(new RealFileSystem()));
+                        Log.Logger = CreateLoggerWithRecovery(applicationData, logFiles);
+                        ApplicationLogging.LogStartup(Log.Logger);
+                        RegisterGlobalExceptionLogging();
+                        var services = new ServiceCollection();
+                        services.AddSingleton<IInstanceActivations>(instance);
+                        services.AddWheelWizardServices(applicationData);
+                        services.AddSingleton(logFiles);
+                        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+                    });
+                    Logger.Sink = serviceProvider.GetRequiredService<AvaloniaLoggerAdapter>();
+                    var app = (App)Application.Current!;
+                    app.LoadVisualResources();
+                    Setup(serviceProvider);
+                    serviceProvider.GetRequiredService<MiiControlThemes>().Install(app.Resources);
+                    serviceProvider.GetRequiredService<WindowAppearance>().Install(app.Resources);
+                    serviceProvider.GetRequiredService<PackAppearance>().Install(app);
+                    return serviceProvider.GetRequiredService<IDesktopStartup>();
+                }
+            );
 
             // Start the application
             builder.StartWithClassicDesktopLifetime(args);
@@ -83,6 +92,9 @@ public class Program : IDesignerEntryPoint
             Log.CloseAndFlush();
         }
     }
+
+    private static async Task<PackId> ReadLastPackAsync(Task<IApplicationDataLocation> findingData) =>
+        LastPack.Read(new RealFileSystem(), (await findingData.ConfigureAwait(false)).DirectoryPath);
 
     private static void ShowAlreadyRunning(string[] args)
     {
@@ -201,7 +213,7 @@ public class Program : IDesignerEntryPoint
     /// <summary>
     /// Configures the WheelWizard application.
     /// </summary>
-    private static AppBuilder CreateWheelWizardApp(Func<Task<IDesktopStartup>> createStartup)
+    private static AppBuilder CreateWheelWizardApp(Task<PackId> lastPack, Func<Task<IDesktopStartup>> createStartup)
     {
         var isFlatpak = new RuntimeEnvironment().IsFlatpakSandboxed(new RealFileSystem());
         var flatpakAppId = isFlatpak ? Environment.GetEnvironmentVariable("FLATPAK_ID") : null;
@@ -210,7 +222,7 @@ public class Program : IDesignerEntryPoint
 #pragma warning restore AVALONIA_X11_CSD
         x11Options.WmClass = flatpakAppId ?? x11Options.WmClass;
         var builder = AppBuilder
-            .Configure(() => new App(createStartup))
+            .Configure(() => new App(lastPack, createStartup))
             .UsePlatformDetect()
             .With(x11Options)
             .With(MacOptions)

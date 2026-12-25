@@ -1,0 +1,21 @@
+<dialogBase:ModalContent xmlns="https://github.com/avaloniaui"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         xmlns:components="clr-namespace:WheelWizard.Views.Components"
+                         xmlns:dialogBase="clr-namespace:WheelWizard.Views.Dialogs.Base"
+                         xmlns:loc="clr-namespace:WheelWizard.Localization"
+                         x:Class="WheelWizard.Mods.Views.ModVersionsWindow">
+    <Grid Width="460" RowDefinitions="Auto,Auto,*,Auto">
+        <components:ModalHeading>
+            <TextBlock x:Name="TitleText" Classes="TitleText" TextWrapping="Wrap" FontSize="18" VerticalAlignment="Center" />
+        </components:ModalHeading>
+        <TextBlock Grid.Row="1" Classes="BodyText" Margin="0,8,0,12" TextWrapping="Wrap" Text="{loc:T mods.versions_body}" />
+        <ScrollViewer Grid.Row="2" MaxHeight="330" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,20">
+            <StackPanel x:Name="PartList" Spacing="8" Margin="2,0,10,0" />
+        </ScrollViewer>
+        <UniformGrid Grid.Row="3" Columns="2">
+            <components:ActionButton Text="{loc:T action.cancel}" IconData="{StaticResource XMark}" Margin="0,0,5,0" Tone="Secondary" Click="Cancel_OnClick" />
+            <components:ActionButton x:Name="UseButton" Text="{loc:T mods.versions_use}" IconData="{StaticResource CheckMark}" Margin="5,0,0,0" Tone="Brand"
+                                     Click="Use_OnClick" />
+        </UniformGrid>
+    </Grid>
+</dialogBase:ModalContent>

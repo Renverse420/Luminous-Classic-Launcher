@@ -18,7 +18,7 @@ namespace WheelWizard.Native;
 /// </para>
 /// <para>
 /// A native program also ends at any write into the game's instructions, as those were translated beforehand. The packs do that for their
-/// Deflicker setting, at every race: such a store is taken out of the copy (<see cref="WithoutWritesTo"/>), and the setting does nothing.
+/// Deflicker setting: <see cref="WritesTo"/> finds such stores, and <see cref="PackWrites"/> lets the program live through them.
 /// </para>
 /// </summary>
 public static class KamekCode
@@ -26,7 +26,6 @@ public static class KamekCode
     private const int HeaderSize = 0x20;
     private const uint Bctr = 0x4E800420;
     private const uint Blr = 0x4E800020;
-    private const uint Nop = 0x60000000;
 
     /// <summary>How far before a store the instruction that sets its address is looked for.</summary>
     private const int StoreLookBack = 32;
@@ -82,33 +81,30 @@ public static class KamekCode
     }
 
     /// <summary>
-    /// The same code file whose region's module (0 to 3: PAL, NTSC-U, NTSC-J, NTSC-K) no longer stores anything in the given parts of the
-    /// game, its instructions: those stores, whose address is a fixed one, become <c>nop</c>s (what an updating one does to its register stays).
+    /// Where a region's module (0 to 3: PAL, NTSC-U, NTSC-J, NTSC-K) stores something in the given parts of the game, its instructions: the
+    /// addresses of those stores whose address is a fixed one.
     /// </summary>
-    public static byte[] WithoutWritesTo(byte[] codePul, int region, IReadOnlyCollection<(uint Start, uint End)> gameInstructions)
+    public static IReadOnlyCollection<uint> WritesTo(
+        byte[] codePul,
+        int region,
+        IReadOnlyCollection<(uint Start, uint End)> gameInstructions
+    )
     {
-        var modules = SplitRegions(codePul);
-        var module = modules[region];
+        var module = SplitRegions(codePul)[region];
+        var found = new SortedSet<uint>();
         if (module.Length == 0)
-            return codePul;
+            return found;
         var codeEnd = Word(module, 0x10);
         var joins = BranchTargets(module, codeEnd);
         for (uint place = 0; place + 4 <= codeEnd; place += 4)
         {
             if (
-                StoreAddress(module, place, joins) is not { } address
-                || !gameInstructions.Any(part => address >= part.Start && address < part.End)
+                StoreAddress(module, place, joins) is { } address
+                && gameInstructions.Any(part => address >= part.Start && address < part.End)
             )
-                continue;
-            var store = Word(module, HeaderSize + (int)place);
-            var register = (store >> 16) & 31;
-            var updates = store >> 26 is 37 or 39 or 45;
-            BinaryPrimitives.WriteUInt32BigEndian(
-                module.AsSpan(HeaderSize + (int)place),
-                updates ? (14u << 26) | (register << 21) | (register << 16) | (store & 0xFFFF) : Nop // addi
-            );
+                found.Add(address);
         }
-        return JoinRegions(modules);
+        return found;
     }
 
     /// <summary>The functions of a region's module (0 to 3: PAL, NTSC-U, NTSC-J, NTSC-K) that a pointer leads to, as offsets into its code.</summary>

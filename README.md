@@ -2,14 +2,83 @@
 
 A PC launcher for two Mario Kart Wii packs: **Luminous Redux** and **CTGP Classic**.
 
-- **One switch for both packs.** The two pictures at the top of the sidebar switch between Luminous Redux and CTGP Classic from every page; each has its own Install, Update and Play. The whole launcher takes on the look of the pack that is chosen: a moonlit mountain night for Luminous Redux, the black and orange of its Wii loader for CTGP Classic.
-- **Install and update.** Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small "Mini" or "Beta A to Beta N" zips when a chain of them reaches the newest beta, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
-- **Your files stay yours.** Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
-- **Save choice.** Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
-- **Wii and Wii U.** "Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
-- **Native version (experimental, Windows and macOS).** Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See below.
-- **Rooms.** Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and the packs' Direct Connection worldwide rooms from the room server.
-- **Everything else from Wheel Wizard**: Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
+## Features
+
+### One switch for both packs
+
+The two pictures at the top of the sidebar switch between Luminous Redux and CTGP Classic from every page; each has its own Install, Update and Play. The whole launcher takes on the look of the pack that is chosen: a moonlit mountain night for Luminous Redux, the black and orange of its Wii loader for CTGP Classic.
+
+| Luminous Redux | CTGP Classic |
+| :---: | :---: |
+| ![Luminous Redux](docs/images/1.6.0/home-luminous.jpg) | ![CTGP Classic](docs/images/1.6.0/home-classic.jpg) |
+
+### Install and update
+
+Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small "Mini" or "Beta A to Beta N" zips when a chain of them reaches the newest beta, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
+
+| An update on its way | Settings > Packs |
+| :---: | :---: |
+| ![An update on its way](docs/images/1.6.0/update.jpg) | ![Settings > Packs](docs/images/1.6.0/packs.jpg) |
+
+### Your files stay yours
+
+Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder and the Wii launcher's settings are never overwritten or removed by an install, update or removal.
+
+### Save choice
+
+Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
+
+### Mods
+
+The Mods page finds mods on [GameBanana](https://gamebanana.com/games/5896), says before the download what of each the packs can use, and adds it with one click. Archives (zip, 7z, rar), folders and single files from your computer work too, also dropped onto the page. Each pack has its own switches, the upper of two mods goes first where they replace the same file, and a mod with several versions asks which one to use.
+
+Everything goes through the pack's `My Stuff` folder: the pack itself stays as it is, files you put there yourself always go before the mods, and the launcher offers to turn on the game's My Stuff setting. My Stuff can only replace whole files of the game, so tracks and mods for other packs' extra characters can't be used and aren't listed.
+
+| Your mods | Mods on GameBanana |
+| :---: | :---: |
+| ![Your mods](docs/images/1.6.0/mods.jpg) | ![Mods on GameBanana](docs/images/1.6.0/mods-online.jpg) |
+
+### Wii and Wii U
+
+"Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
+
+### Native version (experimental)
+
+On Windows and macOS, Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. See [below](#native-version-wiicompiled).
+
+| Luminous Redux as a Windows program | CTGP Classic as a Windows program |
+| :---: | :---: |
+| ![Luminous Redux as a Windows program](docs/images/native-luminous.jpg) | ![CTGP Classic as a Windows program](docs/images/native-classic.jpg) |
+
+### Rooms
+
+Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and the packs' Direct Connection worldwide rooms from the room server.
+
+| Luminous & Classic rooms on Retro WFC | Direct Connection worldwides |
+| :---: | :---: |
+| ![Luminous & Classic rooms on Retro WFC](docs/images/1.6.0/rooms.jpg) | ![Direct Connection worldwides](docs/images/1.6.0/rooms-direct.jpg) |
+
+| Who is in a room | Your friends and where they play |
+| :---: | :---: |
+| ![Who is in a room](docs/images/1.6.0/room-details.jpg) | ![Your friends and where they play](docs/images/1.6.0/friends.jpg) |
+
+### Everything else from Wheel Wizard
+
+Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
+
+| Licenses | Miis |
+| :---: | :---: |
+| ![Licenses](docs/images/1.6.0/profile.jpg) | ![Miis](docs/images/1.6.0/miis.jpg) |
+
+### Installed or portable
+
+The first start asks whether to install the launcher or keep everything in one folder, then which pack to start with. Settings > Launcher can change it later.
+
+| The first start | Pick a pack |
+| :---: | :---: |
+| ![The first start](docs/images/first-start.jpg) | ![Pick a pack](docs/images/first-start-packs.jpg) |
+
+*The players, friend codes, rooms and mods in these pictures are made up.*
 
 Requirements: Windows 10/11, macOS 12 or newer, or Linux; Dolphin (the launcher can install it); and your own Mario Kart Wii disc image (PAL, NTSC-U, NTSC-J or NTSC-K).
 
@@ -27,7 +96,8 @@ That is needed once. Later versions are installed by the launcher itself.
 This launcher is a modified version of [Wheel Wizard](https://github.com/TeamWheelWizard/WheelWizard) by Patchzy and WantToBeeMe (with contributions from Ruben, Lasagna, Matellush, Jamie and the translators managed by Eppe), licensed under the GNU General Public License v3.0. It is not made or endorsed by Team Wheel Wizard. What was changed:
 
 - Its distribution and its PC port are taken out; Luminous Redux and CTGP Classic are installed instead (`WheelWizard/Features/CustomDistributions/Packs`, `PackDistribution.cs`, `SdCardInstaller.cs`).
-- Its mod manager, leaderboards, badges, crash-report uploads and its own online services are taken out.
+- Its mod manager is replaced by one for the packs' My Stuff folder (`Features/Mods`).
+- Its leaderboards, badges, crash-report uploads and its own online services are taken out.
 - It has a look of its own, one for each pack (`WheelWizard/Views/Themes`, `PackAppearance`, `WheelWizard/Resources/Packs`).
 - The first start asks whether to install it or to make it portable (`Features/ApplicationData/Placement`). Installed, the program and its data (`Data`) go into a folder of your choice, by default `%LOCALAPPDATA%\Programs\LuminousClassicLauncher`, with a Start menu shortcut. Portable, everything stays in one folder with the file `portable-lcl.txt` in it, and that folder can be moved. Settings > Launcher can make it portable later, or install a portable one. On Windows an installed launcher is in the list of installed apps; uninstalling keeps the packs and saves unless you tick their box. On a Mac the app goes to Applications and its data to `~/Library/Application Support/LuminousClassicLauncher`. It never touches an installed Wheel Wizard.
 - The macOS version has its own app, disk image and self-update (`macos`, `MacUpdatePlatform.cs`).
@@ -39,14 +109,17 @@ The C# namespaces are still `WheelWizard.*`, so fixes from upstream stay easy to
 WiiCompiled by patchzyy (GPL-3.0) translates Mario Kart Wii's PowerPC code into C++ and compiles it, on the player's own computer from their own disc. The launcher uses it for the packs:
 
 1. It downloads WiiCompiled's official setup (`WiiCompiled-Setup.exe` or `WiiCompiled-Setup-macos.run` of the pinned release, checked against its SHA-256) and unpacks the payload glued to it: the translator, CMake, Ninja, nodtool and the build workspace, on Windows also the LLVM compiler. A Mac compiles with Apple's Command Line Tools; without them the launcher offers to open Apple's installer. Nothing of WiiCompiled is in the launcher or its releases, and no other mod is downloaded.
-2. It extracts the game from the disc image set in the launcher (unmodified PAL, NTSC-U or NTSC-J; WiiCompiled has no Korean project).
+2. It extracts the game from the disc image set in the launcher (unmodified PAL, NTSC-U, NTSC-J or NTSC-K). WiiCompiled has no project for the Korean game, so the launcher brings its own (`Resources/Native/Korea`, `KoreanDisc.cs`): a map of the disc's functions and an address table, both made by comparing the Korean disc's code with the PAL disc's.
 3. It adds a profile per installed pack to WiiCompiled's project for that disc (the pack's `CodeR.pul`, its Riivolution XML and save choice; the mod profile WiiCompiled ships with is switched off), translates the game and the pack's code, and compiles the program (`Features/Native`). The Windows setup ships its libraries precompiled; on a Mac the first build of each pack downloads their source code from their projects, at the versions WiiCompiled pins, and compiles them too. The translator gets a copy of `CodeR.pul` that `KamekCode` prepared; the installed pack stays as it is:
    - Every function the game reaches through a pointer gets a branch entry of its own. The translator takes only those for certain and guesses the others, and a call to one it missed ends the program.
-   - The packs' hook in the Retro WFC login is left out. It loads the server's code and runs it, which a program translated beforehand can't do; the game shows its own connection error instead.
-   - Writes into the game's instructions are left out (the packs' Deflicker setting, which so does nothing there). WiiCompiled ends the program at any of them.
+   - The pack's instructions stay exactly as they are: Retro WFC lets a pack in by the hash of its code, and the program reports the hash of the code it was made from. WiiCompiled ends a program that writes into the game's instructions, as the packs do for their Deflicker setting, so its runtime (compiled here too) is told to allow those few places. The setting has no effect in the native version.
+   - Retro WFC's login code is built in. On a console the pack downloads it at every login and runs it, which a program translated beforehand can't do. The launcher downloads it from the same server, checks the server's signature as the consoles do (`RetroWfcLogin.cs`), and WiiCompiled's translator turns it into a part of the program. Play asks the server whether it is still the same (at most every 10 minutes) and builds again when it isn't. When the server can't be reached for the first build, everything but Retro WFC works, and the next Play with a connection adds it.
+   - On Direct Connection that code has nothing to do, and the packs take it out of the game there. The native version can't, so its runtime keeps the two things of it away that need a login (`LoginCodePort.cs`): a network port of its own, where a Direct Connection host needs the port its join code stands for, and reports to the server.
 4. The program goes to `Native\<Pack>` in the launcher's data folder, with WiiCompiled's portable settings pointing at the disc's files and the installed pack. Saves are the pack's own (`riivolution/save`), the same files Dolphin uses. The native programs have a NAND of their own (the packs' settings and VR are in it); Dolphin's Miis are copied there at every start. On a Mac it is an app with the pack's name and icon. In the game, F10 (Fn+F10 on most Macs) opens WiiCompiled's settings: graphics, sound, and which controller (or the keyboard) each player uses; without a controller, pick the keyboard there first.
 
-A build takes a few minutes the first time and about a minute after a pack update; Play rebuilds when the installed beta, the save choice or the game file changed, or when a new launcher version builds it better. Everything takes about 6 GB for both packs. Online, the native version plays on Direct Connection (worldwides and friend rooms, together with Dolphin players). What doesn't work there yet: Retro WFC, and the in-game updater (update with the launcher instead).
+On a Mac, macOS asks once for each pack whether it may find devices on your local network. Click **Allow**: without it, Direct Connection rooms with another computer in your home are not found. You can change it later in System Settings > Privacy & Security > Local Network.
+
+A build takes a few minutes the first time and about a minute after a pack update; Play rebuilds when the installed beta, the save choice, the game file or Retro WFC's login code changed, or when a new launcher version builds it better. Everything takes about 6 GB for both packs. Online, the native version plays on Retro WFC and on Direct Connection, together with Dolphin and Wii players. What doesn't work there: the in-game updater (update with the launcher instead).
 
 `LCL_WIICOMPILED_SETUP` points the launcher at a local copy of the setup (still checked against the SHA-256).
 
@@ -59,7 +132,7 @@ dotnet test WheelWizard.sln
 
 On a Mac, `macos/build-app.sh arm64 <folder>` (or `x64`) builds the app and its disk image. The CI also starts both there and lets an older version update itself (`.github/workflows/mac.yml`).
 
-For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of pack releases (GitHub's JSON format), `LCL_DC_ROOMS_URL` at another Direct Connection room list, and `LCL_GITHUB_API_URL` at another server for its own updates.
+For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of pack releases (GitHub's JSON format), `LCL_DC_ROOMS_URL` at another Direct Connection room list, `LCL_GAMEBANANA_URL` at another GameBanana, and `LCL_GITHUB_API_URL` at another server for its own updates.
 
 ## License
 

@@ -1,5 +1,8 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Testably.Abstractions.Testing;
 using WheelWizard.AutoUpdating;
 using WheelWizard.AutoUpdating.Platforms;
@@ -94,20 +97,62 @@ public class UpdatePlatformTests
     }
 
     [Fact]
-    public async Task ElevationChoice_RestartsInsteadOfDownloading()
+    public async Task FolderThatCanBeChanged_IsNotAskedAbout()
     {
         var fixture = new Fixture(true);
         fixture.Application.IsAdministrator.Returns(false);
-        fixture.Presentation.ConfirmElevationAsync().Returns(true);
+        fixture.DownloadSucceeds();
 
         Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsSuccess);
 
-        fixture
-            .Processes.Received(1)
-            .Start(Arg.Is<ProcessStartInfo>(info => info.Verb == "runas" && info.FileName == fixture.Application.ExecutablePath));
+        await fixture.Presentation.DidNotReceive().ConfirmElevationAsync();
+        fixture.Processes.Received(1).Start(Arg.Is<ProcessStartInfo>(info => info.Verb != "runas"));
         fixture.Application.Received(1).Exit(0);
-        Assert.Empty(fixture.Downloads.ReceivedCalls());
     }
+
+    // As administrator the launcher could be another Windows account, which has none of the player's settings.
+    [Fact]
+    public async Task ProtectedFolder_OnlyTheExchangeIsElevated()
+    {
+        var fixture = new Fixture(true);
+        fixture.ProtectFolder();
+        fixture.Presentation.ConfirmElevationAsync().Returns(true);
+        fixture.DownloadSucceeds();
+        var started = new List<ProcessStartInfo>();
+        fixture.Processes.Start(Arg.Do<ProcessStartInfo>(started.Add));
+
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsSuccess);
+
+        Assert.Equal(2, started.Count);
+        Assert.All(started, info => Assert.Equal("powershell.exe", info.FileName));
+        Assert.Equal("runas", started[0].Verb);
+        Assert.DoesNotContain("Start-Process", Script(started[0]));
+        Assert.Contains(Convert.ToHexString(SHA256.HashData("new"u8)), Script(started[0]));
+        Assert.NotEqual("runas", started[1].Verb);
+        Assert.Contains($"Start-Process -FilePath '{fixture.Application.ExecutablePath}'", Script(started[1]));
+        fixture.Application.Received(1).Exit(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProtectedFolder_WithoutTheRights_TheLauncherGoesOn(bool confirmed)
+    {
+        var fixture = new Fixture(true);
+        fixture.ProtectFolder();
+        fixture.Presentation.ConfirmElevationAsync().Returns(confirmed);
+        fixture.DownloadSucceeds();
+        fixture.Processes.When(value => value.Start(Arg.Any<ProcessStartInfo>())).Do(_ => throw new Win32Exception(1223));
+
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsFailure);
+
+        await fixture.Presentation.Received(1).ConfirmElevationAsync();
+        fixture.Application.DidNotReceive().Exit(Arg.Any<int>());
+        Assert.Empty(fixture.Fs.Directory.EnumerateDirectories(fixture.Fs.Path.GetTempPath(), "LuminousClassicLauncher-update-*"));
+    }
+
+    private static string Script(ProcessStartInfo info) =>
+        Encoding.Unicode.GetString(Convert.FromBase64String(info.Arguments.Split(' ')[^1]));
 
     [Theory]
     [InlineData(false)]
@@ -167,6 +212,32 @@ public class UpdatePlatformTests
         public IUpdatePresentation Presentation { get; } = Substitute.For<IUpdatePresentation>();
         public IUpdatePlatform Platform { get; }
         public string Directory { get; }
+
+        public void DownloadSucceeds() =>
+            Downloads
+                .DownloadAsync(
+                    Arg.Any<string>(),
+                    Arg.Any<string>(),
+                    true,
+                    Arg.Any<IProgress<DownloadProgress>>(),
+                    Arg.Any<CancellationToken>()
+                )
+                .Returns(call =>
+                {
+                    Fs.File.WriteAllText(call.ArgAt<string>(1), "new");
+                    return Ok(call.ArgAt<string>(1));
+                });
+
+        public void ProtectFolder()
+        {
+            Application.IsAdministrator.Returns(false);
+            Fs.Directory.CreateDirectory(Fs.Path.GetTempPath());
+            Fs.Intercept.Event(
+                _ => throw new UnauthorizedAccessException(),
+                change =>
+                    change.ChangeType == WatcherChangeTypes.Created && change.Path.StartsWith(Directory, StringComparison.OrdinalIgnoreCase)
+            );
+        }
 
         public Fixture(bool windows)
         {

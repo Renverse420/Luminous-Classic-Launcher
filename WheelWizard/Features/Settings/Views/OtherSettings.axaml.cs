@@ -197,7 +197,7 @@ public partial class OtherSettings : UserControl
         rows.Children.Add(
             Row(
                 "Play with",
-                $"Dolphin, or the pack built into a program for this {NativePlay.Computer} with WiiCompiled (experimental; online, it plays on Direct Connection, not yet on Retro WFC).",
+                $"Dolphin, or the pack built into a program for this {NativePlay.Computer} with WiiCompiled (experimental). Both play online with everybody else.",
                 playWith,
                 "SettingsRowMiddle"
             )

@@ -11,6 +11,7 @@ using WheelWizard.Launching;
 using WheelWizard.Localization;
 using WheelWizard.MiiAnimations;
 using WheelWizard.MiiImages;
+using WheelWizard.Mods;
 using WheelWizard.Onboarding;
 using WheelWizard.RrRooms;
 using WheelWizard.Settings;
@@ -41,6 +42,7 @@ public static class SetupExtensions
         services.AddMiiImages();
         services.AddMiiAnimations();
         services.AddCustomDistributionService();
+        services.AddMods();
         services.AddOnboarding();
         services.AddPresentation();
     }

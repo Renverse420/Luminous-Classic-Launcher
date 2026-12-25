@@ -35,6 +35,7 @@ public class RoomPresenceTests
         var presence = new RoomPresence();
         var service = new GameLicenseSingletonService(
             Substitute.For<IMiiDbService>(),
+            Substitute.For<IDefaultMiiLibrary>(),
             Substitute.For<IFileSystem>(),
             Substitute.For<IPackRatingReader>(),
             Substitute.For<ISettingsManager>(),

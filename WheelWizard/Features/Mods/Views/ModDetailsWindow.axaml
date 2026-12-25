@@ -1,0 +1,81 @@
+<dialogBase:ModalContent xmlns="https://github.com/avaloniaui"
+                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         xmlns:components="clr-namespace:WheelWizard.Views.Components"
+                         xmlns:dialogBase="clr-namespace:WheelWizard.Views.Dialogs.Base"
+                         xmlns:loc="clr-namespace:WheelWizard.Localization"
+                         xmlns:mods="clr-namespace:WheelWizard.Mods.Views"
+                         x:Class="WheelWizard.Mods.Views.ModDetailsWindow" x:DataType="mods:ModDetailsWindow">
+    <Grid Width="800" Height="500" RowDefinitions="Auto,*">
+        <components:ModalHeading>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock x:Name="TitleText" Classes="TitleText" FontSize="18" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="BylineText" Classes="TinyText" />
+            </StackPanel>
+        </components:ModalHeading>
+
+        <components:Spinner Grid.Row="1" x:Name="LoadingSpinner" Width="38" Height="38" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <TextBlock Grid.Row="1" x:Name="ErrorText" Classes="BodyText" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   TextAlignment="Center" MaxWidth="420" TextWrapping="Wrap" />
+
+        <Grid Grid.Row="1" x:Name="Details" ColumnDefinitions="*,306" ColumnSpacing="20" Margin="0,10,0,0" IsVisible="False">
+            <!-- What it looks like and what its author says -->
+            <Grid RowDefinitions="Auto,*">
+                <Border Height="267" CornerRadius="10" ClipToBounds="True" Background="{DynamicResource FieldSurface}">
+                    <Panel>
+                        <PathIcon Data="{StaticResource Banana}" Width="46" Height="46" Foreground="{DynamicResource Neutral600}" />
+                        <Image x:Name="LargePicture" Stretch="Uniform" />
+                        <components:ActionButton x:Name="PreviousButton" IsCircular="True" Tone="Secondary" IconData="{StaticResource ArrowLeft}"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10" Click="Previous_OnClick"
+                                                 AutomationProperties.Name="{loc:T mods.previous_picture}" />
+                        <components:ActionButton x:Name="NextButton" IsCircular="True" Tone="Secondary" IconData="{StaticResource ArrowRight}"
+                                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10" Click="Next_OnClick"
+                                                 AutomationProperties.Name="{loc:T mods.next_picture}" />
+                        <Border x:Name="PictureCount" Background="#B0000000" CornerRadius="999" Padding="9,3" Margin="10"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                            <TextBlock x:Name="PictureCountText" FontSize="11.5" Foreground="White" />
+                        </Border>
+                    </Panel>
+                </Border>
+                <ScrollViewer Grid.Row="1" Margin="0,12,0,0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <SelectableTextBlock x:Name="DescriptionText" Classes="BodyText" FontSize="13" TextWrapping="Wrap" Margin="0,0,14,0" />
+                </ScrollViewer>
+            </Grid>
+
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+                <components:FormFieldLabel Text="{loc:T mods.downloads}" Margin="0,0,0,8" />
+                <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Downloads}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><StackPanel Spacing="10" Margin="0,0,12,0" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="mods:ModDownload">
+                                <Border Classes="Card" Padding="12,10">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{Binding File.Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Neutral50}"
+                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.Name}" />
+                                        <TextBlock Classes="TinyText" Text="{Binding File.Description}" TextWrapping="Wrap" MaxLines="3"
+                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.Description}"
+                                                   IsVisible="{Binding File.Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                                            <PathIcon Data="{StaticResource SuccessTip}" Width="13" Height="13" Margin="0,2,0,0" VerticalAlignment="Top"
+                                                      Foreground="{StaticResource Success400}" IsVisible="{Binding IsUseful}" />
+                                            <PathIcon Data="{StaticResource WarningTip}" Width="13" Height="13" Margin="0,2,0,0" VerticalAlignment="Top"
+                                                      Foreground="{StaticResource Warning400}" IsVisible="{Binding IsUseless}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Verdict}" FontSize="12" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource Neutral300}" />
+                                        </Grid>
+                                        <components:ActionButton Tone="Brand" Size="Compact" HorizontalAlignment="Stretch" Margin="0,4,0,0" IconData="{StaticResource Download}"
+                                                                 Text="{Binding ButtonText}" IsEnabled="{Binding CanAdd}" Click="Add_OnClick" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+                <components:ActionButton Grid.Row="2" Tone="Brand" Variant="Link" Margin="0,12,0,0" HorizontalAlignment="Left" Text="{loc:T mods.open_page}"
+                                         IconData="{StaticResource ExternalLink}" Click="OpenPage_OnClick" />
+            </Grid>
+        </Grid>
+    </Grid>
+</dialogBase:ModalContent>

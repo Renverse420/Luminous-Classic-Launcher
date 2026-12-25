@@ -306,6 +306,118 @@ en:
     left_behind:
       title: "The launcher was uninstalled"
       extra: "Some files could not be deleted. You can delete them yourself: %{path}"
+  mods:
+    add: "Add"
+    add_file: "Add a file"
+    add_folder: "Add a folder"
+    add_size: "Add (%{size})"
+    added: "Added"
+    adding: "Adding %{mod}"
+    archives_inside: "There are only other archives inside. Unpack it yourself and add them one by one."
+    banner_ctgp: "The game takes its My Stuff files from the CTGP folder now, so it doesn't show these mods."
+    banner_not_installed: "%{pack} isn't installed yet. These mods are put in place when you start it."
+    banner_off: "My Stuff is off in the game, so it doesn't show these mods."
+    banner_unknown: "Start %{pack} once. After that, the launcher can turn on My Stuff in the game for these mods."
+    browse: "Browse GameBanana"
+    choose_version: "Choose a version"
+    close_the_game: "Close the game first, then try again"
+    content_unknown: "What it brings shows after the download."
+    count_on: "%{on} of %{all} on for %{pack}"
+    covered:
+      one: "1 file is taken from %{mod}, which is further up"
+      other: "%{count} files are taken from %{mod}, which is further up"
+    damaged_download: "The download arrived damaged. Please try again."
+    delete: "Delete"
+    delete_body: "It is taken out of both packs, and its files are deleted from this computer."
+    delete_title: "Delete %{mod}?"
+    download_count:
+      none: "No downloads"
+      one: "1 download"
+      other: "%{count} downloads"
+    downloads: "Downloads"
+    drop_here: "Drop it here to add it"
+    error_title: "That didn't work"
+    file_type: "Mods and game files"
+    files:
+      none: "Nothing chosen"
+      one: "1 file"
+      other: "%{count} files"
+    fills_in_languages: "It has its menus in one language, which is used for the others too"
+    game_settings_unknown: "The game's settings could not be read. Start the game once, then try again."
+    is_on: "%{mod} is on for %{pack}"
+    kind_ceremony: "award ceremony"
+    kind_items: "items and objects"
+    kind_karts: "characters and karts"
+    kind_menus: "menus and HUD"
+    kind_music: "music"
+    kind_sounds: "sounds"
+    kind_videos: "videos"
+    left_out:
+      one: "1 file is left out: My Stuff can't use it"
+      other: "%{count} files are left out: My Stuff can't use them"
+    likes:
+      none: "No likes"
+      one: "1 like"
+      other: "%{count} likes"
+    list_unreadable: "The list of your mods can't be read, so nothing was changed. It is in %{file}."
+    locked_archive: "This archive is locked with a password. Unpack it yourself and add the folder."
+    looking: "Looking inside..."
+    main_folder: "Main folder"
+    more: "More"
+    move_down: "Move down"
+    move_to_top: "Move to the top"
+    move_up: "Move up. Where two mods replace the same file, the upper one is used."
+    my_stuff: "My Stuff"
+    my_stuff_tip: "Opens the pack's My Stuff folder. Files you put there yourself always go before the mods on this page."
+    next_picture: "Next picture"
+    next_start: "The game is open, so this works from its next start"
+    no_description: "The author didn't write anything about it."
+    none_body: "Find one on GameBanana, or drop one you already downloaded onto this page."
+    none_title: "No mods yet"
+    not_placed: "Your mods could not be put in place. If the game is open, close it and try again. (%{reason})"
+    nothing_for_the_game: "There is nothing in it that Mario Kart Wii has a file for."
+    nothing_found_body: "Try another word, or only a part of the name. Tracks and mods for other packs are not listed, because My Stuff has no use for them."
+    nothing_found_title: "No mods found"
+    offline_body: "Check your internet connection, then try again."
+    offline_title: "GameBanana can't be reached"
+    only_tracks: "This mod only has tracks. The packs have their own tracks, so it would never show up."
+    only_unknown: "My Stuff can only replace the game's own files, and the game has none with these names. Most likely this is a track, or made for another pack."
+    open_files: "Open its folder"
+    open_page: "See it on GameBanana"
+    order_mostdownloaded: "Most downloads"
+    order_mostliked: "Most likes"
+    order_newest: "Newest"
+    own_files:
+      one: "1 file is taken from your own My Stuff folder"
+      other: "%{count} files are taken from your own My Stuff folder"
+    page_info: "Mods change how the game looks and sounds: characters, karts, menus and music. They go into the pack's My Stuff folder, and the pack itself stays as it is."
+    play_without: "Play without mods"
+    previous_picture: "Previous picture"
+    retry: "Try again"
+    search: "Search for mods..."
+    switch_off: "Switch %{mod} off"
+    switch_on: "Switch %{mod} on"
+    tab_installed: "My mods"
+    too_large: "This mod is larger than the whole game."
+    tracks_left_out:
+      one: "Its track is left out: the packs have their own"
+      other: "Its %{count} tracks are left out: the packs have their own"
+    turn_on: "Turn on"
+    turn_on_body: "Your mods only show when My Stuff is on in the game, and in %{pack} it is off. Should the launcher turn it on? In the game it is on the Other page of the settings."
+    turn_on_body_ctgp: "Your mods only show when the game's My Stuff setting is \"From Pack\". In %{pack} it uses the CTGP folder now. Should the launcher change it? In the game it is on the Other page of the settings."
+    turn_on_title: "Turn on My Stuff in the game?"
+    turned_on: "My Stuff is on in %{pack}"
+    unpacking: "Unpacking..."
+    unreadable: "This could not be opened: %{reason}"
+    verdict_nothing: "Nothing in it that Mario Kart Wii has a file for."
+    verdict_only_tracks: "Only tracks, and the packs have their own."
+    verdict_only_unknown: "Not for My Stuff: the game has no files with these names. It is a track, or made for another pack."
+    version_now: "Version: %{version}"
+    versions_body: "It brings some files more than once, each in a folder of its own. Choose the folders to use. You can change it later."
+    versions_title: "Which version of %{mod}?"
+    versions_use: "Use these"
+    virus_scan: "GameBanana's virus scan found something in this file, so it was not downloaded."
+    virus_scan_short: "GameBanana's virus scan found something in it"
   onboarding:
     step: "Step %{number} of %{total}"
     place_title: "Install it or keep it portable?"
@@ -408,7 +520,7 @@ en:
   page_title:
     friends: Friends
     home: Home
-    mods: My Stuff
+    mods: Mods
     my_miis: My Miis
     my_profiles: My profiles
     room_details: Room Details
@@ -478,7 +590,7 @@ en:
       title: Are you sure you want to delete %{name}?
       title_miis: Are you sure you want to delete %{amount} Miis?
     update_admin:
-      extra: Sometimes an update requires admin rights, do you want to active them for this update?
+      extra: The launcher's folder can only be changed with administrator rights. Do you want to allow that for this update?
       title: Update using admin
   region:
     america: America

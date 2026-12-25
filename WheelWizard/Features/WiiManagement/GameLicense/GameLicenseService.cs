@@ -94,6 +94,7 @@ public interface IGameLicenseSingletonService
 public class GameLicenseSingletonService : ObservablePollingService, IGameLicenseSingletonService
 {
     private readonly IMiiDbService _miiService;
+    private readonly IDefaultMiiLibrary _defaultMiis;
     private readonly IFileSystem _fileSystem;
     private readonly IPackRatingReader _ratingReader;
     private readonly ISettingsManager _settingsManager;
@@ -111,6 +112,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
 
     public GameLicenseSingletonService(
         IMiiDbService miiService,
+        IDefaultMiiLibrary defaultMiis,
         IFileSystem fileSystem,
         IPackRatingReader ratingReader,
         ISettingsManager settingsManager,
@@ -129,6 +131,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         : base(40, scheduler, timeProvider, logger)
     {
         _miiService = miiService;
+        _defaultMiis = defaultMiis;
         _fileSystem = fileSystem;
         _ratingReader = ratingReader;
         _settingsManager = settingsManager;
@@ -304,8 +307,7 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
 
         var profileId = BigEndianBinary.BufferToUint32(_rksysData, rkpdOffset + 0x5C);
         var friendCode = FriendCode.GetFriendCode(_rksysData, rkpdOffset + 0x5C);
-        var miiDataResult = ParseMiiData(rkpdOffset);
-        var miiToUse = miiDataResult.IsFailure ? new() : miiDataResult.Value;
+        var miiToUse = ParseMiiData(_rksysData, rkpdOffset);
 
         var statistics = StatisticsSerializer.ParseStatistics(_rksysData, rkpdOffset);
 
@@ -375,24 +377,26 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         return null;
     }
 
-    private OperationResult<Mii> ParseMiiData(int rkpdOffset)
+    /// <summary>
+    /// The license's Mii: from the Mii file, or one of the game's own. When it is in neither, a Mii without an id (see
+    /// <see cref="MiiImages.Domain.LockedMii"/>) that still has the name the save keeps.
+    /// </summary>
+    private Mii ParseMiiData(byte[] rksysData, int rkpdOffset)
     {
         //https://wiki.tockdom.com/wiki/Rksys.dat#DWC_User_Data
-        if (_rksysData == null)
-            return new ArgumentNullException(nameof(_rksysData));
-
-        // licenseName is NOT always the same as mii name, could be useful
-        var licenseName = BigEndianBinary.GetUtf16String(_rksysData, rkpdOffset + 0x14, 10);
         // id of mii
-        var avatarId = BigEndianBinary.BufferToUint32(_rksysData, rkpdOffset + 0x28);
+        var avatarId = BigEndianBinary.BufferToUint32(rksysData, rkpdOffset + 0x28);
         // id of the actual system
-        var clientId = BigEndianBinary.BufferToUint32(_rksysData, rkpdOffset + 0x2C);
+        var clientId = BigEndianBinary.BufferToUint32(rksysData, rkpdOffset + 0x2C);
 
-        var rawMiiResult = _miiService.GetByAvatarId(avatarId);
-        if (rawMiiResult.IsFailure)
-            return new FormatException("Failed to parse mii data: " + rawMiiResult.Error.Message);
+        var mii = _miiService.GetByAvatarId(avatarId);
+        if (mii.IsSuccess)
+            return mii.Value;
+        if (DefaultMiiLibrary.IsDefault(avatarId, clientId) && _defaultMiis.Get(avatarId) is { IsSuccess: true } defaultMii)
+            return defaultMii.Value;
 
-        return rawMiiResult.Value;
+        var licenseName = MiiName.Create(BigEndianBinary.GetUtf16String(rksysData, rkpdOffset + 0x14, 10));
+        return licenseName.IsSuccess ? new() { Name = licenseName.Value } : new();
     }
 
     private void ParseFriends(LicenseProfile licenseProfile, FriendRoster roster)
@@ -890,6 +894,9 @@ public class GameLicenseSingletonService : ObservablePollingService, IGameLicens
         if (user?.Mii == null)
             return true;
 
+        // Without an id the Mii is missing, and the game's own Miis can't be renamed.
+        if (user.Mii.MiiId == 0 || DefaultMiiLibrary.IsDefault(user.Mii.MiiId, user.Mii.SystemId))
+            return true;
         var name = user.Mii.Name;
         if (name.ToString() == "no name")
             return true;
