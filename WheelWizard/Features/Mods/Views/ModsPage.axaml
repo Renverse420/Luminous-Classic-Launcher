@@ -1,0 +1,238 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="826" d:DesignHeight="656"
+             xmlns:loc="clr-namespace:WheelWizard.Localization"
+             xmlns:components="clr-namespace:WheelWizard.Views.Components"
+             xmlns:mods="clr-namespace:WheelWizard.Mods.Views"
+             x:Class="WheelWizard.Mods.Views.ModsPage" ClipToBounds="False"
+             x:DataType="mods:ModsPage" DragDrop.AllowDrop="True" Background="Transparent">
+    <UserControl.Styles>
+        <Style Selector="Border.ModPicture">
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Background" Value="{DynamicResource NeutralSoftSurface}" />
+            <Style Selector="^ PathIcon">
+                <Setter Property="Width" Value="26" />
+                <Setter Property="Height" Value="26" />
+                <Setter Property="Foreground" Value="{DynamicResource Neutral500}" />
+            </Style>
+        </Style>
+        <Style Selector="TextBlock.ModName">
+            <Setter Property="FontSize" Value="14.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral50}" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="TextBlock.ModNote">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextColor}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style Selector="TextBlock.ModNote.NeedsAttention">
+            <Setter Property="Foreground" Value="{StaticResource Warning400}" />
+        </Style>
+        <!-- A mod that is off steps back -->
+        <Style Selector="Border.ModCard.Off Border.ModPicture, Border.ModCard.Off StackPanel.ModText">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="{StaticResource TopRowSize}" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Classes="PageLine" />
+
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*,Auto" VerticalAlignment="Center">
+            <TextBlock Text="{loc:T page_title.mods}" Classes="PageTitleText" />
+            <Border Grid.Column="1" Classes="PageInfo" ToolTip.Tip="{loc:T mods.page_info}">
+                <PathIcon />
+            </Border>
+            <TextBlock Grid.Column="2" x:Name="CountText" Margin="18,3,12,0" FontSize="13.5" VerticalAlignment="Center"
+                       Foreground="{DynamicResource MutedTextColor}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            <StackPanel Grid.Column="3" x:Name="InstalledTools" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <components:ActionButton x:Name="FolderButton" Tone="Secondary" IconData="{StaticResource Folder}" Text="{loc:T mods.my_stuff}"
+                                         ToolTip.Tip="{loc:T mods.my_stuff_tip}" Click="Folder_OnClick" />
+                <components:ActionButton Tone="Brand" IconData="{StaticResource PlusMark}" Text="{loc:T mods.add}">
+                    <components:ActionButton.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="{loc:T mods.add_file}" Click="AddFile_OnClick" />
+                            <MenuItem Header="{loc:T mods.add_folder}" Click="AddFolder_OnClick" />
+                        </MenuFlyout>
+                    </components:ActionButton.Flyout>
+                </components:ActionButton>
+            </StackPanel>
+            <StackPanel Grid.Column="3" x:Name="OnlineTools" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="False">
+                <components:Dropdown x:Name="OrderDropdown" Variant="Borderless" FontSize="13" MinWidth="0" VerticalAlignment="Center"
+                                     SelectionChanged="Order_OnSelectionChanged" />
+                <components:InputField x:Name="SearchField" Width="220" IconData="{StaticResource Search}" VerticalAlignment="Center"
+                                       Placeholder="{loc:T mods.search}" TextChanged="Search_OnTextChanged" />
+            </StackPanel>
+        </Grid>
+
+        <components:SegmentedControl Grid.Row="1" x:Name="Tabs" HorizontalAlignment="Left" Variant="Dark" Margin="0,16,0,4"
+                                     SelectionChanged="Tabs_OnSelectionChanged">
+            <components:SegmentOption Padding="14,7" Tag="installed" Text="{loc:T mods.tab_installed}" />
+            <components:SegmentOption Padding="14,7" Tag="online" Text="GameBanana" />
+        </components:SegmentedControl>
+
+        <!-- MY MODS -->
+        <Grid Grid.Row="2" x:Name="InstalledView" RowDefinitions="Auto,*">
+            <!-- The game's own setting decides whether it looks into My Stuff at all -->
+            <Border x:Name="SettingBanner" Classes="WarningBanner" Margin="0,10,0,2" Padding="14,10" IsVisible="False">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <PathIcon Data="{StaticResource WarningTip}" Foreground="{StaticResource Warning500}" Width="18" Height="18" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" x:Name="SettingText" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Neutral100}" />
+                    <components:ActionButton Grid.Column="2" x:Name="TurnOnButton" Tone="Secondary" Text="{loc:T mods.turn_on}" VerticalAlignment="Center"
+                                             Click="TurnOn_OnClick" />
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" x:Name="InstalledList" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                          IsScrollInertiaEnabled="True">
+                <ItemsControl ItemsSource="{Binding Mods}" Margin="0,10,0,20">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="mods:ModPlace">
+                            <Border DataContext="{Binding Row}" Classes="Card ModCard" Classes.Off="{Binding !IsOn}" Padding="12">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="14">
+                                    <components:ToggleCheckBox IsChecked="{Binding IsOn, Mode=OneWay}" VerticalAlignment="Center"
+                                                               AutomationProperties.Name="{Binding SwitchTip}" ToolTip.Tip="{Binding SwitchTip}"
+                                                               Click="Switch_OnClick" />
+                                    <Border Grid.Column="1" Classes="ModPicture" Width="100" Height="57" VerticalAlignment="Center">
+                                        <Panel>
+                                            <PathIcon Data="{StaticResource CubesStacked}"
+                                                      IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNull}}" />
+                                            <Image Source="{Binding Picture}" Stretch="UniformToFill" />
+                                        </Panel>
+                                    </Border>
+                                    <StackPanel Grid.Column="2" Classes="ModText" VerticalAlignment="Center" Spacing="3">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <TextBlock Classes="ModName" Text="{Binding Name}" />
+                                            <TextBlock Grid.Column="1" Classes="TinyText" Text="{Binding Byline}" IsVisible="{Binding HasByline}"
+                                                       VerticalAlignment="Bottom" Margin="0,0,0,1" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                        <TextBlock Classes="ModNote" Text="{Binding Summary}" />
+                                        <ItemsControl ItemsSource="{Binding Notes}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate DataType="mods:ModNote">
+                                                    <TextBlock Classes="ModNote" Classes.NeedsAttention="{Binding NeedsAttention}" Text="{Binding Text}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <!-- Where two mods change the same file, the upper one is used -->
+                                    <StackPanel Grid.Column="3" Spacing="4" VerticalAlignment="Center">
+                                        <components:ActionButton Tone="Secondary" IsCircular="True" Size="Compact" IconData="{StaticResource ArrowUp}"
+                                                                 IsEnabled="{Binding !IsFirst}" ToolTip.Tip="{loc:T mods.move_up}"
+                                                                 AutomationProperties.Name="{loc:T mods.move_up}" Click="MoveUp_OnClick" />
+                                        <components:ActionButton Tone="Secondary" IsCircular="True" Size="Compact" IconData="{StaticResource ArrowDown}"
+                                                                 IsEnabled="{Binding !IsLast}" ToolTip.Tip="{loc:T mods.move_down}"
+                                                                 AutomationProperties.Name="{loc:T mods.move_down}" Click="MoveDown_OnClick" />
+                                    </StackPanel>
+                                    <components:ActionButton Grid.Column="4" Tone="Secondary" IsCircular="True" IconData="{StaticResource ContextDots}"
+                                                             VerticalAlignment="Center" ToolTip.Tip="{loc:T mods.more}" AutomationProperties.Name="{loc:T mods.more}">
+                                        <components:ActionButton.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="{loc:T mods.move_to_top}" IsEnabled="{Binding !IsFirst}" Click="MoveToTop_OnClick" />
+                                                <MenuItem Header="{loc:T mods.choose_version}" IsVisible="{Binding HasVersions}" Click="Versions_OnClick" />
+                                                <MenuItem Header="{loc:T mods.open_page}" IsVisible="{Binding IsFromGameBanana}" Click="OpenPage_OnClick" />
+                                                <MenuItem Header="{loc:T mods.open_files}" Click="OpenFiles_OnClick" />
+                                                <Separator />
+                                                <MenuItem Header="{loc:T mods.delete}" Foreground="{StaticResource Danger400}" Click="Delete_OnClick" />
+                                            </MenuFlyout>
+                                        </components:ActionButton.Flyout>
+                                    </components:ActionButton>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <StackPanel Grid.Row="1" x:Name="EmptyInstalledView" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" IsVisible="False">
+                <components:EmptyPageInfo IconData="{StaticResource CubesStacked}" Title="{loc:T mods.none_title}" BodyText="{loc:T mods.none_body}" />
+                <components:ActionButton HorizontalAlignment="Center" Tone="Brand" IconData="{StaticResource Search}" Text="{loc:T mods.browse}" Click="Browse_OnClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- GAMEBANANA -->
+        <Grid Grid.Row="2" x:Name="OnlineView" IsVisible="False">
+            <ScrollViewer x:Name="OnlineList" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" IsScrollInertiaEnabled="True"
+                          ScrollChanged="OnlineList_OnScrollChanged">
+                <StackPanel Margin="0,10,0,20" Spacing="16">
+                    <ItemsControl ItemsSource="{Binding Online}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><components:ColumnsPanel MinColumnWidth="186" Spacing="12" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="mods:OnlineModCard">
+                                <Button Classes="ModTile" Click="OnlineMod_OnClick" Padding="0" Background="Transparent" BorderThickness="0"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding Name}">
+                                    <Border Classes="Card Opens" ClipToBounds="True">
+                                        <Border CornerRadius="11" ClipToBounds="True">
+                                            <Grid RowDefinitions="112,Auto">
+                                                <Border Classes="ModPicture" CornerRadius="0">
+                                                    <Panel>
+                                                        <PathIcon Data="{StaticResource Banana}" IsVisible="{Binding Picture, Converter={x:Static ObjectConverters.IsNull}}" />
+                                                        <Image Source="{Binding Picture}" Stretch="UniformToFill" />
+                                                        <Border Background="#C8000000" CornerRadius="999" Padding="8,3" Margin="8" HorizontalAlignment="Right"
+                                                                VerticalAlignment="Top" IsVisible="{Binding IsAdded}">
+                                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                                <PathIcon Data="{StaticResource CheckMark}" Width="10" Height="10" Foreground="{StaticResource Success400}" />
+                                                                <TextBlock FontSize="11.5" Foreground="White" Text="{loc:T mods.added}" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </Panel>
+                                                </Border>
+                                                <StackPanel Grid.Row="1" Margin="11,9,11,11" Spacing="3">
+                                                    <TextBlock Classes="ModName" FontSize="13.5" Text="{Binding Name}" />
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                        <TextBlock Classes="TinyText" Text="{Binding Author}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                                            <PathIcon Data="{StaticResource Heart}" Width="11" Height="11" Foreground="{DynamicResource Neutral500}" />
+                                                            <TextBlock Classes="TinyText" Text="{Binding Likes, StringFormat=N0}" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </Border>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <components:Spinner x:Name="OnlineSpinner" Width="34" Height="34" HorizontalAlignment="Center" IsVisible="False" />
+                    <components:ActionButton x:Name="RetryMoreButton" HorizontalAlignment="Center" Tone="Secondary" IconData="{StaticResource Refresh}"
+                                             Text="{loc:T mods.retry}" IsVisible="False" Click="RetryMore_OnClick" />
+                </StackPanel>
+            </ScrollViewer>
+            <StackPanel x:Name="OnlineMessage" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" IsVisible="False">
+                <components:EmptyPageInfo x:Name="OnlineMessageInfo" IconData="{StaticResource Banana}" />
+                <components:ActionButton x:Name="RetryButton" HorizontalAlignment="Center" Tone="Secondary" IconData="{StaticResource Refresh}"
+                                         Text="{loc:T mods.retry}" Click="Retry_OnClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- While something is dragged over the page -->
+        <Border x:Name="DropSign" Grid.Row="1" Grid.RowSpan="2" Margin="0,16,0,20" CornerRadius="12" IsVisible="False" IsHitTestVisible="False"
+                Background="{DynamicResource BackgroundColor}">
+            <Panel>
+                <Rectangle RadiusX="12" RadiusY="12" Stroke="{DynamicResource AccentColor}" StrokeThickness="2" StrokeDashArray="5,4"
+                           Fill="{DynamicResource AccentSoftSurface}" />
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+                    <PathIcon Data="{StaticResource Download}" Width="40" Height="40" Foreground="{DynamicResource AccentColor}" />
+                    <TextBlock Classes="BodyText" FontSize="15" Foreground="{DynamicResource Neutral50}" Text="{loc:T mods.drop_here}" />
+                </StackPanel>
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>
