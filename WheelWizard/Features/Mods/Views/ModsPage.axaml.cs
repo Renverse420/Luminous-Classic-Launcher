@@ -323,9 +323,7 @@ public partial class ModsPage : UserControl
     /// <summary>Starts over, with what is searched for and the order now.</summary>
     private async Task FindAsync(TimeSpan delay = default)
     {
-        await _online.CancelAsync();
-        _online = new();
-        var current = _online.Token;
+        var current = StartOver();
         try
         {
             await Task.Delay(delay, current);
@@ -341,6 +339,14 @@ public partial class ModsPage : UserControl
         // GameBanana sorts what it finds by itself.
         OrderDropdown.IsVisible = string.IsNullOrWhiteSpace(SearchField.Text);
         await LoadPageAsync(1, current);
+    }
+
+    /// <summary>Ends what still runs. In one go, not with CancelAsync: with two searches in quick succession, the first would go on.</summary>
+    private CancellationToken StartOver()
+    {
+        _online.Cancel();
+        _online = new();
+        return _online.Token;
     }
 
     private async Task LoadPageAsync(int page, CancellationToken current)
