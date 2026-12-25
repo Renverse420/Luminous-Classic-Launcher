@@ -15,6 +15,7 @@ using NSubstitute;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
 using WheelWizard.ApplicationData.Placement;
+using WheelWizard.Changelog.Views;
 using WheelWizard.CustomDistributions;
 using WheelWizard.MiiImages.Views;
 using WheelWizard.RrRooms.Views;
@@ -185,7 +186,19 @@ public class PackLookTests
         // Folded, the sidebar is narrower than the window's title: its edge stays clear of the letters.
         Assert.Equal(30, line.TranslatePoint(default, window)!.Value.Y);
 
-        Type[] pages = [typeof(HomePage), typeof(FriendsPage), typeof(RoomsPage), typeof(MiiListPage), typeof(UserProfilePage)];
+        // A new launcher shows its sign under the small buttons, and takes room from the pages' ones
+        window.FindControl<Control>("VersionTagBorder")!.IsVisible = true;
+        window.FindControl<Control>("VersionUpdateIcon")!.IsVisible = true;
+
+        Type[] pages =
+        [
+            typeof(HomePage),
+            typeof(FriendsPage),
+            typeof(RoomsPage),
+            typeof(MiiListPage),
+            typeof(UserProfilePage),
+            typeof(ChangelogPage),
+        ];
         foreach (var page in pages)
         {
             shell.Navigation.NavigateTo(page);

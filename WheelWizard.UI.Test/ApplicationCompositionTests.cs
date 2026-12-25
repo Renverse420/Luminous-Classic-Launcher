@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
+using WheelWizard.Changelog.Views;
 using WheelWizard.Localization;
 using WheelWizard.MiiImages.Views;
 using WheelWizard.Mods.Views;
@@ -142,6 +143,7 @@ public class ApplicationCompositionTests
                 typeof(RoomsPage),
                 typeof(MiiListPage),
                 typeof(ModsPage),
+                typeof(ChangelogPage),
                 typeof(UserProfilePage),
                 typeof(SettingsPage),
             ];

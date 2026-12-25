@@ -1,0 +1,19 @@
+using WheelWizard.CustomDistributions;
+
+namespace WheelWizard.Changelog.Views;
+
+/// <summary>One beta on the page.</summary>
+public sealed class ChangelogCard(PackChangelog changelog, ChangelogBeta beta)
+{
+    public string Name => beta.Name;
+    public IReadOnlyList<string> Changes => beta.Changes;
+
+    /// <summary>The beta that is on this computer.</summary>
+    public bool IsInstalled { get; } = changelog.Installed is { } installed && beta.Number == installed.Number;
+
+    /// <summary>Out, but not on this computer yet. Without the pack that is every beta, so none is marked.</summary>
+    public bool IsNew { get; } = changelog.Installed is not null && !changelog.IsInstalled(beta);
+
+    public bool LooksLike(ChangelogCard other) =>
+        Name == other.Name && IsInstalled == other.IsInstalled && IsNew == other.IsNew && Changes.SequenceEqual(other.Changes);
+}
