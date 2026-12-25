@@ -23,8 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Intel, kept: kept, os: macos-15-intel, arch: x64, image: LuminousClassicLauncher_macOS_Intel.dmg }
-          - { name: Intel, kept: not-kept, os: macos-15-intel, arch: x64, image: LuminousClassicLauncher_macOS_Intel.dmg }
+          - { name: Apple silicon, kept: kept, os: macos-26, arch: arm64, image: LuminousClassicLauncher_macOS_arm64.dmg }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
