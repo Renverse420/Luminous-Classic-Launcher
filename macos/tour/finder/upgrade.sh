@@ -8,8 +8,9 @@ set -euo pipefail
 older=${1:?released disk image}
 new=${2:?next disk image}
 results=${3:?results folder}
-here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-. "$here/../../check-tools.sh"
+# The folder "macos": check-tools.sh looks for its helper there.
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+. "$here/check-tools.sh"
 
 # look <picture>: the app in the Applications folder, with big icons
 look() {
