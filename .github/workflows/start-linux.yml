@@ -33,8 +33,10 @@ jobs:
           path: files
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends xvfb openbox xdotool imagemagick x11-xserver-utils picom >/dev/null
-          bash macos/tour/start/linux.sh files/LuminousClassicLauncher_Linux checks ${{ matrix.compositor }}
+          sudo apt-get install -y -q --no-install-recommends xvfb openbox xdotool imagemagick hsetroot picom >/dev/null
+          curl --silent --show-error --fail --location --output released https://github.com/Renverse420/Luminous-Classic-Launcher/releases/latest/download/LuminousClassicLauncher_Linux
+          bash macos/tour/start/linux.sh files/LuminousClassicLauncher_Linux checks/new ${{ matrix.compositor }}
+          bash macos/tour/start/linux.sh released checks/released ${{ matrix.compositor }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
