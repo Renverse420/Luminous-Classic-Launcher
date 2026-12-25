@@ -16,15 +16,16 @@ for _ in $(seq 50); do
     if xdotool getdisplaygeometry >/dev/null 2>&1; then break; fi
     sleep 0.2
 done
-xsetroot -solid '#7F9DB4'
 openbox >/dev/null 2>&1 &
 if [ "$compositor" = with ]; then picom --backend xrender >/dev/null 2>&1 & fi
 sleep 2
+# Unlike xsetroot, it also tells a compositor what the desktop looks like.
+hsetroot -solid '#7F9DB4'
 
 now() { date +%s%3N; }
 chmod +x "$program"
 base=$(mktemp -d)
-for pack in classic luminous classic; do
+for pack in classic luminous; do
     folder=$base/$pack
     mkdir -p "$folder/Data"
     touch "$folder/portable-lcl.txt"
