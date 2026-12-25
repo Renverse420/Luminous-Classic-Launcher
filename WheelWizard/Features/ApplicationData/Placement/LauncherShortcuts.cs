@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia.Platform;
 using WheelWizard.Shared.Platform;
+using WheelWizard.Shared.Processes;
 
 namespace WheelWizard.ApplicationData.Placement;
 
@@ -82,6 +83,31 @@ public class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironmen
         ((Environment.SpecialFolder[])[Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory])
             .Select(place => fileSystem.Path.Combine(environment.GetFolderPath(place), FileName))
             .Where(fileSystem.File.Exists);
+}
+
+/// <summary>On a Mac the app itself is what the Finder and the Dock show; it needs no entries.</summary>
+public sealed class MacLauncherShortcuts(IFileSystem fileSystem, IUnixProcessService tools) : ILauncherShortcuts
+{
+    public OperationResult Create(string programPath, bool onDesktop) => Ok();
+
+    public bool Exist => false;
+
+    public OperationResult Remove() => Ok();
+
+    /// <summary>
+    /// The Dock keeps its own picture of every app and shows it on, for a new version too and even when it starts anew.
+    /// Without this store it makes new ones at its next start, which is when the player signs in again. A changed app, a
+    /// registration or another name of the icon file don't move it, and restarting it is not for us to do.
+    /// </summary>
+    public OperationResult RefreshIcon()
+    {
+        var found = tools.Run("getconf", ["DARWIN_USER_CACHE_DIR"], out var folder, out var error);
+        if (found.IsFailure)
+            return found.Error;
+        if (found.Value != 0 || string.IsNullOrWhiteSpace(folder))
+            return Fail($"macOS did not name the folder of the Dock's pictures. {error}".Trim());
+        return TryCatch(() => fileSystem.File.Delete(fileSystem.Path.Combine(folder.Trim(), "com.apple.dock.iconcache")));
+    }
 }
 
 /// <summary>An entry in the desktop's app menu, as the freedesktop.org specifications describe it.</summary>

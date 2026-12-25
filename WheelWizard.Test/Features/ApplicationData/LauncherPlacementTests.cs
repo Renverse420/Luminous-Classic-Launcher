@@ -549,6 +549,53 @@ public class LauncherPlacementTests
         Assert.True(files.Directory.GetLastWriteTimeUtc(theme) > earlier);
     }
 
+    [Fact]
+    public void MacDock_LosesItsPicturesOfTheApps()
+    {
+        const string folder = "/var/folders/ab/cd/C/";
+        var files = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.MacOS));
+        files.Directory.CreateDirectory(folder);
+        files.File.WriteAllText(folder + "com.apple.dock.iconcache", "the wheel");
+        files.File.WriteAllText(folder + "com.apple.dock.other", "not ours to delete");
+        var shortcuts = new MacLauncherShortcuts(files, CacheFolder(0, folder + "\n"));
+
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+        Assert.Equal([folder + "com.apple.dock.other"], files.Directory.GetFiles(folder));
+
+        // The Dock has not made new ones yet.
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(1, "")]
+    [InlineData(0, "\n")]
+    [InlineData(0, "/var/folders/of/nobody/C/\n")]
+    public void MacDock_WithoutAKnownFolder_IsAFailure(int exitCode, string answer)
+    {
+        var files = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.MacOS));
+
+        Assert.True(new MacLauncherShortcuts(files, CacheFolder(exitCode, answer)).RefreshIcon().IsFailure);
+    }
+
+    private static IUnixProcessService CacheFolder(int exitCode, string answer)
+    {
+        var tools = Substitute.For<IUnixProcessService>();
+        tools
+            .Run(
+                "getconf",
+                Arg.Is<IEnumerable<string>>(arguments => arguments.SequenceEqual(new[] { "DARWIN_USER_CACHE_DIR" })),
+                out Arg.Any<string>(),
+                out Arg.Any<string>()
+            )
+            .Returns(call =>
+            {
+                call[2] = answer;
+                call[3] = "";
+                return Ok(exitCode);
+            });
+        return tools;
+    }
+
     // The real notice would have the desktop of whoever runs the tests draw its icons again.
     private sealed class CountingWindowsShortcuts(IFileSystem files, IRuntimeEnvironment environment)
         : WindowsLauncherShortcuts(files, environment)
