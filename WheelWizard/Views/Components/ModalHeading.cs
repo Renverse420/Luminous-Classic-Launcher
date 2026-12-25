@@ -31,7 +31,6 @@ public sealed class ModalHeading : ContentControl
                 row.Children.Add(title);
                 var close = new ActionButton
                 {
-                    Text = "",
                     IconData = heading.FindResource("XMark") as Geometry,
                     Tone = ActionButtonTone.Secondary,
                     Size = ButtonSize.Compact,
