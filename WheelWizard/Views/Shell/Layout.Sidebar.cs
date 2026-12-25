@@ -129,6 +129,22 @@ public partial class Layout
             }
             : null;
         SidebarWidth = _sidebarCollapsed ? FoldedSidebarWidth : OpenSidebarWidth;
+        // Without their words the headings only keep a small gap: folded, the buttons at the sidebar's end need more room.
+        foreach (var heading in SidePanelButtons.Children.OfType<TextBlock>())
+        {
+            heading.Transitions = animate
+                ? new Transitions
+                {
+                    new ThicknessTransition
+                    {
+                        Property = MarginProperty,
+                        Duration = duration,
+                        Easing = new CubicEaseInOut(),
+                    },
+                }
+                : null;
+            heading.Classes.Set("folded", _sidebarCollapsed);
+        }
         if (animate)
             await Task.Delay(duration);
         ApplySidebarContents(_sidebarCollapsed);

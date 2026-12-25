@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using WheelWizard.Changelog.Views;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Native;
 using WheelWizard.Native.Presentation;
@@ -183,6 +184,8 @@ public partial class HomePage : UserControl, IScenePage, IPollingListener
     private async void PlayButton_Click(object? sender, RoutedEventArgs e) => await Model.ExecuteMainAsync();
 
     private async void DolphinButton_OnClick(object? sender, RoutedEventArgs e) => await Model.LaunchDolphinAsync();
+
+    private void WhatsNewButton_OnClick(object? sender, RoutedEventArgs e) => Navigation.NavigateTo<ChangelogPage>();
 
     private void RepairButton_OnClick(object? sender, RoutedEventArgs e) => Model.OpenSettings();
 }
