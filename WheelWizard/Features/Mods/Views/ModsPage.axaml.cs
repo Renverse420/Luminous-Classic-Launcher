@@ -201,10 +201,10 @@ public partial class ModsPage : UserControl
 
     private async void Switch_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleCheckBox toggle || ModOf(sender) is not { } mod)
+        if (sender is not ToggleCheckBox { DataContext: ModRow row } toggle)
             return;
         var isOn = toggle.IsChecked == true;
-        if (!await _actions.SwitchAsync(mod, isOn))
+        if (!await _actions.SwitchAsync(row.Mod, row.Pack, isOn))
             toggle.SetCurrentValue(ToggleCheckBox.IsCheckedProperty, !isOn);
     }
 
@@ -304,7 +304,8 @@ public partial class ModsPage : UserControl
 
     private async void Order_OnSelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_onlinePage > 0)
+        // Also while the first page is on its way: it would come in the old order.
+        if (OnlineView.IsVisible)
             await FindAsync();
     }
 

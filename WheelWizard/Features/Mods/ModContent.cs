@@ -25,14 +25,24 @@ public sealed partial record ModContent(IReadOnlyList<ModPart> Parts, int Unused
         StringComparer.OrdinalIgnoreCase
     );
 
+    /// <summary>Real mods have up to about 30 folders with files for the game, and a few hundred files in all.</summary>
+    public const int MaxParts = 500;
+    public const int MaxFiles = 100_000;
+
+    // How many steps all of the folders begin with
+    private readonly int _sharedSteps = CountSharedSteps(Parts);
+
     public int FileCount => Parts.Sum(part => part.Files.Count);
+
+    /// <summary>More than anybody could choose from, so it is no mod.</summary>
+    public bool IsTooLarge => Parts.Count > MaxParts;
 
     /// <summary>The same file is in more than one folder, so the player has a choice to make.</summary>
     public bool HasVersions => Parts.SelectMany(part => part.Files).GroupBy(file => file.Game).Any(copies => copies.Count() > 1);
 
     public static ModContent Read(IEnumerable<string> paths)
     {
-        var parts = new List<(string Folder, Dictionary<GameFile, ModFile> Files)>();
+        var parts = new OrderedDictionary<string, Dictionary<GameFile, ModFile>>(StringComparer.Ordinal);
         var unused = 0;
         var tracks = 0;
         foreach (var path in paths.Select(path => path.Replace('\\', '/').Trim('/')))
@@ -49,17 +59,16 @@ public sealed partial record ModContent(IReadOnlyList<ModPart> Parts, int Unused
                 tracks++;
             else if (game is not null)
             {
-                var part = parts.Find(part => part.Folder == folder);
-                if (part.Files is null)
-                    parts.Add(part = (folder, []));
-                part.Files.TryAdd(game, new(path, game));
+                if (!parts.TryGetValue(folder, out var part))
+                    parts.Add(folder, part = []);
+                part.TryAdd(game, new(path, game));
             }
             // Some mods also write the archive behind the type: "mr.brres.fk-allkart".
             else if (name.Split('.').Skip(1).Any(GameTypes.Contains))
                 unused++;
         }
 
-        return new([.. parts.Select(part => new ModPart(part.Folder, [.. part.Files.Values]))], unused, tracks);
+        return new([.. parts.Select(part => new ModPart(part.Key, [.. part.Value.Values]))], unused, tracks);
     }
 
     /// <summary>
@@ -90,9 +99,16 @@ public sealed partial record ModContent(IReadOnlyList<ModPart> Parts, int Unused
     public string NameOf(ModPart part)
     {
         var steps = part.Path.Split('/');
-        var shared = Parts.Min(other => other.Path.Split('/').Zip(steps, string.Equals).TakeWhile(same => same).Count());
-        var name = string.Join(" / ", steps.Skip(Math.Min(shared, steps.Length - 1)));
+        var name = string.Join(" / ", steps.Skip(Math.Min(_sharedSteps, steps.Length - 1)));
         return name.Length == 0 ? t("mods.main_folder") : name;
+    }
+
+    private static int CountSharedSteps(IReadOnlyList<ModPart> parts)
+    {
+        if (parts.Count == 0)
+            return 0;
+        var first = parts[0].Path.Split('/');
+        return parts.Min(part => part.Path.Split('/').Zip(first, string.Equals).TakeWhile(same => same).Count());
     }
 
     [GeneratedRegex(

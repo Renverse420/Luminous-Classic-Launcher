@@ -27,6 +27,9 @@ public sealed class ModPlace(ModRow row) : INotifyPropertyChanged
 public sealed class ModRow
 {
     public required InstalledMod Mod { get; init; }
+
+    /// <summary>The pack that <see cref="IsOn"/> and the notes are about.</summary>
+    public required PackDefinition Pack { get; init; }
     public required bool IsOn { get; init; }
     public required string Summary { get; init; }
     public required IReadOnlyList<ModNote> Notes { get; init; }
@@ -76,6 +79,7 @@ public sealed class ModRow
         return new()
         {
             Mod = mod,
+            Pack = pack,
             IsOn = isOn,
             Summary = Summarize(files),
             Notes = notes,
@@ -87,6 +91,7 @@ public sealed class ModRow
 
     public bool ShowsTheSameAs(ModRow other) =>
         ReferenceEquals(Mod, other.Mod)
+        && Pack == other.Pack
         && (IsOn, IsFirst, IsLast, Picture) == (other.IsOn, other.IsFirst, other.IsLast, other.Picture)
         && Notes.SequenceEqual(other.Notes);
 
