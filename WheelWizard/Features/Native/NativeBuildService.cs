@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +21,8 @@ public enum NativeBuildState
 }
 
 /// <summary>What one native build was made from; when any of it changes the build is out of date.</summary>
+/// <param name="LoginSha256">Retro WFC's login code at the time of the build; empty when the server couldn't be reached.</param>
+/// <param name="RetroWfc">Whether that code is built in; false too when the translator couldn't take it.</param>
 public sealed record NativeBuildInfo(
     string Tag,
     int PackNumber,
@@ -30,7 +33,9 @@ public sealed record NativeBuildInfo(
     int Choice,
     string Exe,
     DateTime BuiltUtc,
-    int Recipe = 0
+    int Recipe = 0,
+    string LoginSha256 = "",
+    bool RetroWfc = false
 );
 
 public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
@@ -49,6 +54,12 @@ public interface INativeBuildService
 
     /// <summary>Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack.</summary>
     Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation);
+
+    /// <summary>
+    /// Asks Retro WFC, before Play, whether its login code is still the one built in; if not, <see cref="GetStatus"/> says so from then on.
+    /// Without an answer within a few seconds nothing changes: the game starts as it is.
+    /// </summary>
+    Task CheckLoginCodeAsync(PackDefinition pack);
 
     /// <summary>Starts the pack's native build (built and current: see <see cref="GetStatus"/>).</summary>
     OperationResult Launch(PackDefinition pack);
@@ -71,7 +82,8 @@ public sealed partial class NativeBuildService(
     ICustomDistributionSingletonService distributions,
     ISettingsManager settings,
     IDownloadService downloads,
-    IDolphinPaths dolphinPaths
+    IDolphinPaths dolphinPaths,
+    IRetroWfcLogin retroWfcLogin
 ) : INativeBuildService
 {
     /// <summary>
@@ -79,11 +91,21 @@ public sealed partial class NativeBuildService(
     /// 1: every function behind a pointer is translated (<see cref="KamekCode"/>; before, the main menu ended the program), the Retro WFC
     /// login's hook is left out (the game shows its own connection error; before, going online ended the program), and so are the pack's
     /// writes into the game's instructions (before, the Deflicker setting ended the program at the next race).
+    /// 2: Retro WFC's login code is built in (<see cref="RetroWfcLogin"/>), and the pack's instructions stay exactly as they are: the runtime
+    /// allows those writes instead (<see cref="PackWrites"/>).
     /// </summary>
-    private const int Recipe = 1;
+    private const int Recipe = 2;
+
+    private static readonly TimeSpan LoginCheckTime = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LoginCheckEvery = TimeSpan.FromMinutes(10);
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    // By game id: Retro WFC's login code as last seen, and when it was asked for
+    private readonly ConcurrentDictionary<string, string> _loginNow = new();
+    private readonly ConcurrentDictionary<string, DateTime> _loginChecked = new();
 
     private readonly NativeToolchain? _toolchain = NativeToolchain.ForThisSystem();
 
@@ -103,6 +125,7 @@ public sealed partial class NativeBuildService(
     private string DiscDir => Path.Combine(FolderPath, "Disc");
     private string NandDir => Path.Combine(FolderPath, "NAND");
     private string LogsDir => Path.Combine(FolderPath, "Logs");
+    private string LoginDir => Path.Combine(FolderPath, "RetroWfc");
 
     private string BuildDir(PackDefinition pack) => Path.Combine(FolderPath, "Build", pack.Key);
 
@@ -139,13 +162,26 @@ public sealed partial class NativeBuildService(
             || disc.DolSha256 != info.DolSha256
         )
             reasons.Add("the game file changed");
+        if (_loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256)
+            reasons.Add(info.LoginSha256.Length == 0 ? "Retro WFC can be reached now" : "Retro WFC has a new login code");
         return reasons.Count == 0
-            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({info.GameId}).", info)
+            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({info.GameId}{(info.RetroWfc ? "" : ", without Retro WFC")}).", info)
             : new(
                 NativeBuildState.Outdated,
                 $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
                 info
             );
+    }
+
+    public async Task CheckLoginCodeAsync(PackDefinition pack)
+    {
+        if (!IsSupported || ReadBuildInfo(pack) is not { } info || info.Recipe != Recipe)
+            return; // it is built again anyway, with the code of that moment
+        if (_loginChecked.TryGetValue(info.GameId, out var last) && DateTime.UtcNow - last < LoginCheckEvery)
+            return;
+        _loginChecked[info.GameId] = DateTime.UtcNow;
+        if (await retroWfcLogin.FetchAsync(info.GameId, LoginDir, LoginCheckTime) is { } code)
+            _loginNow[info.GameId] = code.Sha256;
     }
 
     private NativeBuildInfo? ReadBuildInfo(PackDefinition pack)
@@ -479,125 +515,161 @@ public sealed partial class NativeBuildService(
             NativeProject.StaticRAddress(original) ?? throw new InvalidDataException("The project file names no address for StaticR.rel.")
         );
 
-        // Every installed pack's code is in the project: the base translation must know every address a pack patches.
-        var profiles = new List<NativeProfile>();
-        foreach (var other in Packs.All)
-        {
-            if (distributions.Get(other).InstalledVersion is null || !File.Exists(CodePath(other)))
-                continue;
-            var packDir = Path.Combine(ws, "PulsarPacks", other.Key);
-            Directory.CreateDirectory(Path.Combine(packDir, other.PackFolder));
-            var regionIndex = "PEJK".IndexOf(region[0]);
-            var code = KamekCode.WithoutPatch(File.ReadAllBytes(CodePath(other)), regionIndex, loginHook);
-            code = KamekCode.WithoutWritesTo(code, regionIndex, gameInstructions);
-            WriteIfDifferent(Path.Combine(packDir, "CodeR.pul"), KamekCode.WithFunctionStarts(code));
-            profiles.Add(NativeProject.ProfileOf(other, paths.ReadXml(other), paths.GetSaveChoice(other)));
-        }
-        File.WriteAllText(projectFile, KoreanDisc.ForTranslator(NativeProject.WithPackProfiles(original, profiles)));
+        var gameId = NativeProject.GameId(original) ?? throw new InvalidDataException("The project file names no game.");
         var codeSha = Sha256OfFile(CodePath(pack))!;
 
-        // 2. Translation (seconds each)
-        var steps = new (string Message, int Percent, string Log, string[] Arguments)[]
+        // Retro WFC's login code: the server's of now, the one kept from an earlier build when the server doesn't answer, or none (the game then shows
+        // its own connection error on Retro WFC, and Play builds again once the server answers)
+        var login = await retroWfcLogin.FetchAsync(gameId, LoginDir, LoginDownloadTime, token) ?? retroWfcLogin.Kept(gameId, LoginDir);
+        if (login != null)
+            _loginNow[gameId] = login.Sha256;
+
+        // Every installed pack's code is in the project: the base translation must know every address a pack patches.
+        void WriteProject(bool withLogin)
         {
-            (
-                "Translating the game's code",
-                10,
-                "translate-base",
-                [
-                    "translate-recursive",
-                    entry,
-                    "--project",
-                    projectFile,
-                    "--outdir",
-                    "generated/functions",
-                    "--output-metadata",
-                    "generated/base_translation_output.json",
-                    "--production-source-bundle",
-                    "generated/base_translation_sources.bin",
-                    "--no-function-files",
-                    "--prune-stale",
-                    "--threads",
-                    threads,
-                ]
-            ),
-            (
-                "Translating the game's code",
-                20,
-                "base-manifest",
-                [
-                    "emit-base-manifest",
-                    "--project",
-                    projectFile,
-                    "--out",
-                    "build/base",
-                    "--functions-dir",
-                    "generated/functions",
-                    "--translation-output-metadata",
-                    "generated/base_translation_output.json",
-                    "--region",
-                    region,
-                ]
-            ),
-            ("Translating the game's data", 23, "data-init", ["generate-data-init", "--project", projectFile]),
-            (
-                $"Translating {pack.Title}'s code",
-                26,
-                $"translate-{pack.Key}",
-                [
-                    "translate-mod",
-                    "--project",
-                    projectFile,
-                    "--profile",
-                    pack.Key,
-                    "--base-manifest",
-                    "build/base/mkwii_base_manifest.json",
-                    "--base-translation-output-metadata",
-                    "generated/base_translation_output.json",
-                    "--code-pul",
-                    $"PulsarPacks/{pack.Key}/CodeR.pul",
-                    "--mod-root",
-                    $"PulsarPacks/{pack.Key}/{pack.PackFolder}",
-                    "--mod-name",
-                    pack.Title,
-                    "--region",
-                    region,
-                    "--out",
-                    $"build/mods/{pack.Key}_full_cpp",
-                    "--emit-cpp",
-                    "--threads",
-                    threads,
-                ]
-            ),
-            (
-                "Preparing the compile",
-                32,
-                $"shards-{pack.Key}",
-                [
-                    "emit-build-shards",
-                    "--project",
-                    projectFile,
-                    "--base-metadata",
-                    "generated/base_translation_output.json",
-                    "--base-functions-dir",
-                    "generated/functions",
-                    "--native-source-dir",
-                    "runtime/src",
-                    "--out",
-                    $"generated/build_shards_{pack.Key}",
-                    "--resolved-profile",
-                    $"build/mods/{pack.Key}_full_cpp/resolved_dispatch_profile.json",
-                    "--retro-cpp-dir",
-                    $"build/mods/{pack.Key}_full_cpp/cpp",
-                ]
-            ),
-        };
-        foreach (var step in steps)
-        {
-            operation.Report(new(Message: step.Message, Percent: step.Percent));
-            var run = await RunAsync(translator, step.Arguments, ws, step.Log, token, tk);
-            if (run.IsFailure)
-                return run;
+            var profiles = new List<NativeProfile>();
+            var writes = new SortedSet<uint>();
+            foreach (var other in Packs.All)
+            {
+                if (distributions.Get(other).InstalledVersion is null || !File.Exists(CodePath(other)))
+                    continue;
+                var packDir = Path.Combine(ws, "PulsarPacks", other.Key);
+                Directory.CreateDirectory(Path.Combine(packDir, other.PackFolder));
+                var regionIndex = "PEJK".IndexOf(region[0]);
+                var code = File.ReadAllBytes(CodePath(other));
+                writes.UnionWith(KamekCode.WritesTo(code, regionIndex, gameInstructions));
+                // With the login code the translator takes the pack's own hook out by itself
+                if (!withLogin)
+                    code = KamekCode.WithoutPatch(code, regionIndex, loginHook);
+                WriteIfDifferent(Path.Combine(packDir, "CodeR.pul"), KamekCode.WithFunctionStarts(code));
+                profiles.Add(NativeProject.ProfileOf(other, paths.ReadXml(other), paths.GetSaveChoice(other)));
+            }
+            File.WriteAllText(projectFile, KoreanDisc.ForTranslator(NativeProject.WithPackProfiles(original, profiles, withLogin)));
+            PackWrites.Allow(ws, writes);
+            LoginCodePort.Set(ws, gameId, withLogin);
         }
+
+        // 2. Translation (seconds each)
+        (string Message, int Percent, string Log, string[] Arguments)[] Steps(RetroWfcLoginCode? loginCode) =>
+            [
+                (
+                    "Translating the game's code",
+                    10,
+                    "translate-base",
+                    [
+                        "translate-recursive",
+                        entry,
+                        "--project",
+                        projectFile,
+                        "--outdir",
+                        "generated/functions",
+                        "--output-metadata",
+                        "generated/base_translation_output.json",
+                        "--production-source-bundle",
+                        "generated/base_translation_sources.bin",
+                        "--no-function-files",
+                        "--prune-stale",
+                        "--threads",
+                        threads,
+                    ]
+                ),
+                (
+                    "Translating the game's code",
+                    20,
+                    "base-manifest",
+                    [
+                        "emit-base-manifest",
+                        "--project",
+                        projectFile,
+                        "--out",
+                        "build/base",
+                        "--functions-dir",
+                        "generated/functions",
+                        "--translation-output-metadata",
+                        "generated/base_translation_output.json",
+                        "--region",
+                        region,
+                    ]
+                ),
+                ("Translating the game's data", 23, "data-init", ["generate-data-init", "--project", projectFile]),
+                (
+                    $"Translating {pack.Title}'s code",
+                    26,
+                    $"translate-{pack.Key}",
+                    [
+                        "translate-mod",
+                        "--project",
+                        projectFile,
+                        "--profile",
+                        pack.Key,
+                        "--base-manifest",
+                        "build/base/mkwii_base_manifest.json",
+                        "--base-translation-output-metadata",
+                        "generated/base_translation_output.json",
+                        "--code-pul",
+                        $"PulsarPacks/{pack.Key}/CodeR.pul",
+                        "--mod-root",
+                        $"PulsarPacks/{pack.Key}/{pack.PackFolder}",
+                        "--mod-name",
+                        pack.Title,
+                        "--region",
+                        region,
+                        "--out",
+                        $"build/mods/{pack.Key}_full_cpp",
+                        "--emit-cpp",
+                        "--threads",
+                        threads,
+                        .. loginCode is null ? Array.Empty<string>() : ["--retro-wfc-payload", loginCode.File],
+                    ]
+                ),
+                (
+                    "Preparing the compile",
+                    32,
+                    $"shards-{pack.Key}",
+                    [
+                        "emit-build-shards",
+                        "--project",
+                        projectFile,
+                        "--base-metadata",
+                        "generated/base_translation_output.json",
+                        "--base-functions-dir",
+                        "generated/functions",
+                        "--native-source-dir",
+                        "runtime/src",
+                        "--out",
+                        $"generated/build_shards_{pack.Key}",
+                        "--resolved-profile",
+                        $"build/mods/{pack.Key}_full_cpp/resolved_dispatch_profile.json",
+                        "--retro-cpp-dir",
+                        $"build/mods/{pack.Key}_full_cpp/cpp",
+                    ]
+                ),
+            ];
+        async Task<OperationResult> TranslateAsync(RetroWfcLoginCode? loginCode)
+        {
+            WriteProject(loginCode != null);
+            foreach (var step in Steps(loginCode))
+            {
+                operation.Report(new(Message: step.Message, Percent: step.Percent));
+                var run = await RunAsync(translator, step.Arguments, ws, step.Log, token, tk);
+                if (run.IsFailure)
+                    return run;
+                if (step.Log == "base-manifest" && KoreanDisc.IsKorean(original))
+                    KoreanDisc.NameManifest(Path.Combine(ws, "build", "base", "mkwii_base_manifest.json"));
+            }
+            return Ok();
+        }
+
+        var hasLogin = login != null;
+        var translated = await TranslateAsync(login);
+        if (translated.IsFailure && hasLogin)
+        {
+            // A login code this translator can't take: everything but Retro WFC must go on working
+            hasLogin = false;
+            translated = await TranslateAsync(null);
+        }
+        if (translated.IsFailure)
+            return translated;
 
         // 3. The program's icon and the window's title: the product source names the mod product; it is compiled here, never the shipped runtime.
         var product = Path.Combine(ws, "runtime", "src", "product", "retro_rewind_product.cpp");
@@ -610,16 +682,19 @@ public sealed partial class NativeBuildService(
 
         // 4. Configure and compile
         var build = BuildDir(pack);
+        Directory.CreateDirectory(build);
+        string Fwd(string path) => path.Replace('\\', '/');
+        var buildPath = Fwd(Toolchain.SafePath(build, "build"));
         var compilerVersion = Path.Combine(build, "compiler.txt");
         if (
             !IsBuiltWith(Path.Combine(build, "CMakeCache.txt"), Toolchain.Compiler(tk))
             || File.Exists(compilerVersion) && File.ReadAllText(compilerVersion) != Toolchain.CompilerVersion
+            || MadeAt(build) is { } before && !before.Equals(buildPath, StringComparison.OrdinalIgnoreCase)
         )
             DeleteDirectory(build);
         Directory.CreateDirectory(build);
         File.WriteAllText(compilerVersion, Toolchain.CompilerVersion);
-        string Fwd(string path) => path.Replace('\\', '/');
-        var buildPath = Fwd(Toolchain.SafePath(build, "build"));
+        File.WriteAllText(Path.Combine(build, BuildPlaceFile), buildPath);
         var processors = Environment.ProcessorCount;
         var jobs = Toolchain.TranslatedCompileJobs(processors, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024d * 1024 * 1024));
         string[] configure =
@@ -694,11 +769,13 @@ public sealed partial class NativeBuildService(
             installed.Name,
             codeSha,
             disc.DolSha256,
-            NativeProject.GameId(original) ?? projectName,
+            gameId,
             paths.GetSaveChoice(pack),
             Toolchain.ProgramName(pack),
             DateTime.UtcNow,
-            Recipe
+            Recipe,
+            login?.Sha256 ?? "",
+            hasLogin
         );
         File.WriteAllText(BuildInfoPath(pack), JsonSerializer.Serialize(info, JsonOptions));
         operation.Report(new(Message: "Done", Percent: 100));
@@ -866,6 +943,25 @@ public sealed partial class NativeBuildService(
                 line.StartsWith("CMAKE_CXX_COMPILER:", StringComparison.Ordinal)
                 && line.EndsWith("=" + compiler, StringComparison.OrdinalIgnoreCase)
             );
+
+    public const string BuildPlaceFile = "folder.txt";
+
+    /// <summary>
+    /// The path a build folder was made at, or null when it doesn't say. CMake goes on only there: after the launcher's folder was moved (the
+    /// portable mode, another drive) the build starts from nothing.
+    /// </summary>
+    public static string? MadeAt(string build)
+    {
+        var place = Path.Combine(build, BuildPlaceFile);
+        if (File.Exists(place))
+            return File.ReadAllText(place);
+        // Up to launcher 1.4.0 only CMake wrote it down
+        const string line = "CMAKE_CACHEFILE_DIR:INTERNAL=";
+        var cache = Path.Combine(build, "CMakeCache.txt");
+        return File.Exists(cache)
+            ? File.ReadLines(cache).FirstOrDefault(text => text.StartsWith(line, StringComparison.Ordinal))?[line.Length..].Trim()
+            : null;
+    }
 
     private static void WriteIfDifferent(string target, byte[] content)
     {

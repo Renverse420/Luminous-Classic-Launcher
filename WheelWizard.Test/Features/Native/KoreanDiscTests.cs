@@ -43,7 +43,7 @@ public sealed class KoreanDiscTests : IDisposable
     [Fact]
     public void TheTranslator_GetsAReleaseItKnows()
     {
-        var yaml = KoreanDisc.ForTranslator(NativeProject.WithPackProfiles(KoreanDisc.Resource("recomp.yml"), []));
+        var yaml = KoreanDisc.ForTranslator(NativeProject.WithPackProfiles(KoreanDisc.Resource("recomp.yml"), [], true));
         Assert.Contains("game_id: RMCJ01", yaml);
         Assert.Contains("requires_game_id: RMCJ01", yaml);
         Assert.Contains("region: K", yaml);

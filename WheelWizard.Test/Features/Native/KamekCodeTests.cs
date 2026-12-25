@@ -106,7 +106,7 @@ public class KamekCodeTests
     }
 
     [Fact]
-    public void StoresIntoTheGamesInstructions_AreLeftOut()
+    public void StoresIntoTheGamesInstructions_AreFound_AndTheCodeStaysAsItIs()
     {
         uint[] code =
         [
@@ -129,14 +129,11 @@ public class KamekCodeTests
             Blr,
         ];
         var pul = CodePul(Module(code, (uint)code.Length * 4, []), Module(code, (uint)code.Length * 4, []));
-        var expected = (uint[])code.Clone();
-        expected[4] = 0x60000000; // nop
-        expected[7] = 0x3884FFBC; // addi r4, r4, -0x44: the register still changes
-        Assert.Equal(
-            CodePul(Module(expected, (uint)code.Length * 4, []), Module(code, (uint)code.Length * 4, [])),
-            KamekCode.WithoutWritesTo(pul, 0, [(0x800072C0, 0x80244DE0)])
-        );
-        Assert.Equal(pul, KamekCode.WithoutWritesTo(pul, 0, [(0x80300000, 0x80400000)]));
+        var before = (byte[])pul.Clone();
+        Assert.Equal([0x8016FBA0u, 0x801986B0u], KamekCode.WritesTo(pul, 0, [(0x800072C0, 0x80244DE0)]));
+        Assert.Empty(KamekCode.WritesTo(pul, 0, [(0x80300000, 0x80400000)]));
+        Assert.Empty(KamekCode.WritesTo(pul, 2, [(0x800072C0, 0x80244DE0)])); // no code for that region
+        Assert.Equal(before, pul); // Retro WFC knows the pack by its instructions
     }
 
     [Fact]

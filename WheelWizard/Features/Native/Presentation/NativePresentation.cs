@@ -46,8 +46,8 @@ public sealed class NativePresentation(
                                 ? "It uses Apple's Command Line Tools; macOS offers them if they aren't on this Mac yet. "
                                 : ""
                         )
-                        + "Unmodified PAL, NTSC-U, NTSC-J and NTSC-K (Korean) discs work. Online, the native version plays on Direct Connection; "
-                        + "Retro WFC doesn't work there yet.\n\nIn the game, F10 "
+                        + "Unmodified PAL, NTSC-U, NTSC-J and NTSC-K (Korean) discs work. Online, the native version plays on Retro WFC and on "
+                        + "Direct Connection, together with Dolphin and Wii players.\n\nIn the game, F10 "
                         + (OperatingSystem.IsMacOS() ? "(Fn+F10 on most Mac keyboards) " : "")
                         + "opens its settings: pick your controller or the keyboard there."
                 )
