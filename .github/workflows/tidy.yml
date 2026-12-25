@@ -1,0 +1,27 @@
+name: The command that tidies up a Mac
+
+# Only on this test branch.
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - "macos/tour/tidy/**"
+
+permissions:
+  contents: read
+
+jobs:
+  tidy:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: bash macos/tour/tidy/test.sh macos/tour/tidy/tidy.sh
