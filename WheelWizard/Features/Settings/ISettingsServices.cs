@@ -34,6 +34,9 @@ public interface ISettingsProperties
 
     Setting<bool> ONBOARDING_STARTED { get; }
     Setting<string> PORTABLE_FOLDER { get; }
+
+    /// <summary>The number of the launcher's icon that the system was last told to show.</summary>
+    Setting<int> SHOWN_ICON { get; }
     Setting<bool> FORCE_WIIMOTE { get; }
     Setting<bool> LAUNCH_WITH_DOLPHIN { get; }
     Setting<bool> LAUNCH_ON_STARTUP { get; }
