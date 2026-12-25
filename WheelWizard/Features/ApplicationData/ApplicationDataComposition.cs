@@ -33,7 +33,10 @@ public static class ApplicationDataComposition
         }
         else
         {
-            services.AddSingleton<ILauncherShortcuts, LinuxLauncherShortcuts>();
+            if (OperatingSystem.IsMacOS())
+                services.AddSingleton<ILauncherShortcuts, MacLauncherShortcuts>();
+            else
+                services.AddSingleton<ILauncherShortcuts, LinuxLauncherShortcuts>();
             services.AddSingleton<IInstalledAppEntry, NoInstalledAppEntry>();
         }
         if (applicationData != null)

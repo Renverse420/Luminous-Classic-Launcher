@@ -39,7 +39,7 @@ public static partial class NativeProject
 
     /// <summary>
     /// Where Pulsar packs hook the game's login for Retro WFC (<c>retro_wfc_legacy_bootstrap_hook</c>). The hook loads the server's own code
-    /// and runs it, which a program translated beforehand can't do.
+    /// and runs it, which a program translated beforehand can't do: the native version has that code built in (<see cref="RetroWfcLogin"/>).
     /// </summary>
     public static uint? LoginHook(string yaml) =>
         Block(yaml, "profiles", 0) is { } profiles && Block(profiles, "retro-rewind", 2) is { } template
@@ -59,7 +59,8 @@ public static partial class NativeProject
     /// The project with Retro Rewind's profile switched off and one profile per pack. The module addresses, region, game id and
     /// clean DOL come from the shipped Retro Rewind profile, which holds this release's values.
     /// </summary>
-    public static string WithPackProfiles(string yaml, IEnumerable<NativeProfile> profiles)
+    /// <param name="loginCode">Whether the server's login code is built in; the translator gets its file separately.</param>
+    public static string WithPackProfiles(string yaml, IEnumerable<NativeProfile> profiles, bool loginCode)
     {
         var profilesBlock = Block(yaml, "profiles", 0) ?? throw new InvalidDataException("The project file has no profiles.");
         var template =
@@ -70,6 +71,14 @@ public static partial class NativeProject
 
         var text = RetroRewindEnabledRegex().Replace(yaml, "${1}false", 1);
         var builder = new StringBuilder(text.TrimEnd()).Append('\n');
+        string[] login = loginCode
+            ?
+            [
+                "enable_retro_wfc: true",
+                $"retro_wfc_payload: {Copy("retro_wfc_payload")}",
+                $"retro_wfc_legacy_bootstrap_hook: {Copy("retro_wfc_legacy_bootstrap_hook")}",
+            ]
+            : ["enable_retro_wfc: false"];
         foreach (var profile in profiles)
         {
             builder.Append(
@@ -85,7 +94,7 @@ public static partial class NativeProject
                     module_guest_base: {Copy("module_guest_base")}
                     module_link_base: {Copy("module_link_base")}
                     output: build/mods/{profile.Key}_full_cpp
-                    enable_retro_wfc: false
+                    {string.Join("\n    ", login)}
                     riivolution:
                       xml: ../Riivolution/{profile.XmlFileName}
                       options:

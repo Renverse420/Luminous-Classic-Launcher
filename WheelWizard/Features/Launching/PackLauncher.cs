@@ -1,5 +1,6 @@
 using WheelWizard.CustomDistributions;
 using WheelWizard.Models.Enums;
+using WheelWizard.Mods;
 using WheelWizard.Native;
 using WheelWizard.Settings;
 
@@ -12,6 +13,7 @@ public sealed class PackLauncher(
     ICustomDistributionSingletonService distributions,
     IDistributionOperationPresentation presentation,
     INativeBuildService native,
+    IModLaunch mods,
     ISettingsManager settings
 ) : ILauncher
 {
@@ -21,10 +23,17 @@ public sealed class PackLauncher(
 
     public bool PlaysNative => NativePlay.IsChosen(settings, native, pack);
 
-    public Task<OperationResult> Launch() => PlaysNative ? LaunchNativeAsync() : launch.LaunchAsync(pack);
+    public async Task<OperationResult> Launch()
+    {
+        var prepared = await mods.PrepareAsync(pack);
+        if (prepared.IsFailure)
+            return prepared;
+        return await (PlaysNative ? LaunchNativeAsync() : launch.LaunchAsync(pack));
+    }
 
     private async Task<OperationResult> LaunchNativeAsync()
     {
+        await native.CheckLoginCodeAsync(pack);
         if (native.GetStatus(pack).State != NativeBuildState.Ready)
         {
             var built = await presentation.RunAsync(

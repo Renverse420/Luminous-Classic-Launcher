@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Abstractions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
@@ -497,6 +498,119 @@ public class LauncherPlacementTests
         Assert.True(shortcuts.Remove().IsSuccess);
         Assert.False(shortcuts.Exist);
         Assert.True(fixture.Files.File.Exists(@"C:\Desktop\Mario Kart.lnk"));
+    }
+
+    [Fact]
+    public void WindowsShortcuts_ShowANewIcon()
+    {
+        var fixture = new Fixture();
+        fixture.Environment.GetFolderPath(System.Environment.SpecialFolder.Programs).Returns(@"C:\Start menu");
+        fixture.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory).Returns(@"C:\Desktop");
+        var earlier = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        string[] files = [@"C:\Start menu\Luminous & Classic Launcher.lnk", @"C:\Desktop\Mario Kart.lnk"];
+        foreach (var file in files)
+        {
+            fixture.Files.Directory.CreateDirectory(fixture.Files.Path.GetDirectoryName(file)!);
+            fixture.Files.File.WriteAllText(file, "");
+            fixture.Files.File.SetLastWriteTimeUtc(file, earlier);
+        }
+        var shortcuts = new CountingWindowsShortcuts(fixture.Files, fixture.Environment);
+
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+
+        Assert.Equal(1, shortcuts.Notices);
+        Assert.True(fixture.Files.File.GetLastWriteTimeUtc(files[0]) > earlier);
+        Assert.Equal(earlier, fixture.Files.File.GetLastWriteTimeUtc(files[1]));
+    }
+
+    [Fact]
+    public void LinuxEntry_GetsANewIcon_WhenThereIsOne()
+    {
+        var files = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.Linux));
+        var environment = Substitute.For<IRuntimeEnvironment>();
+        environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData).Returns("/home/player/.local/share");
+        const string theme = "/home/player/.local/share/icons/hicolor";
+        const string icon = theme + "/256x256/apps/luminous-classic-launcher.png";
+        var shortcuts = new LinuxShortcutsWithIcon(files, environment) { Icon = "the wheel" };
+
+        // Not installed: nothing of the launcher belongs into the menus.
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+        Assert.False(files.Directory.Exists(theme));
+
+        Assert.True(shortcuts.Create("/home/player/LuminousClassicLauncher", onDesktop: false).IsSuccess);
+        Assert.Equal("the wheel", files.File.ReadAllText(icon));
+        var earlier = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        files.Directory.SetLastWriteTimeUtc(theme, earlier);
+
+        shortcuts.Icon = "both packs";
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+
+        Assert.Equal("both packs", files.File.ReadAllText(icon));
+        Assert.True(files.Directory.GetLastWriteTimeUtc(theme) > earlier);
+    }
+
+    [Fact]
+    public void MacDock_LosesItsPicturesOfTheApps()
+    {
+        const string folder = "/var/folders/ab/cd/C/";
+        var files = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.MacOS));
+        files.Directory.CreateDirectory(folder);
+        files.File.WriteAllText(folder + "com.apple.dock.iconcache", "the wheel");
+        files.File.WriteAllText(folder + "com.apple.dock.other", "not ours to delete");
+        var shortcuts = new MacLauncherShortcuts(files, CacheFolder(0, folder + "\n"));
+
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+        Assert.Equal([folder + "com.apple.dock.other"], files.Directory.GetFiles(folder));
+
+        // The Dock has not made new ones yet.
+        Assert.True(shortcuts.RefreshIcon().IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(1, "")]
+    [InlineData(0, "\n")]
+    [InlineData(0, "/var/folders/of/nobody/C/\n")]
+    public void MacDock_WithoutAKnownFolder_IsAFailure(int exitCode, string answer)
+    {
+        var files = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.MacOS));
+
+        Assert.True(new MacLauncherShortcuts(files, CacheFolder(exitCode, answer)).RefreshIcon().IsFailure);
+    }
+
+    private static IUnixProcessService CacheFolder(int exitCode, string answer)
+    {
+        var tools = Substitute.For<IUnixProcessService>();
+        tools
+            .Run(
+                "getconf",
+                Arg.Is<IEnumerable<string>>(arguments => arguments.SequenceEqual(new[] { "DARWIN_USER_CACHE_DIR" })),
+                out Arg.Any<string>(),
+                out Arg.Any<string>()
+            )
+            .Returns(call =>
+            {
+                call[2] = answer;
+                call[3] = "";
+                return Ok(exitCode);
+            });
+        return tools;
+    }
+
+    // The real notice would have the desktop of whoever runs the tests draw its icons again.
+    private sealed class CountingWindowsShortcuts(IFileSystem files, IRuntimeEnvironment environment)
+        : WindowsLauncherShortcuts(files, environment)
+    {
+        public int Notices { get; private set; }
+
+        protected override void ForgetIcons() => Notices++;
+    }
+
+    private sealed class LinuxShortcutsWithIcon(IFileSystem files, IRuntimeEnvironment environment)
+        : LinuxLauncherShortcuts(files, environment)
+    {
+        public string Icon { get; set; } = "";
+
+        protected override Stream OpenIcon() => new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Icon));
     }
 
     [WindowsFact]

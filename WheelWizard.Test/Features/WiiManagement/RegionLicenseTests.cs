@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions.Testing;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Dolphin.Paths;
+using WheelWizard.MiiImages.Domain;
 using WheelWizard.Models.Enums;
 using WheelWizard.RrRooms;
 using WheelWizard.Settings;
@@ -13,6 +14,7 @@ using WheelWizard.Shared.Processes;
 using WheelWizard.WiiManagement;
 using WheelWizard.WiiManagement.GameLicense;
 using WheelWizard.WiiManagement.MiiManagement;
+using WheelWizard.WiiManagement.MiiManagement.Domain.Mii;
 
 namespace WheelWizard.Test.Features.WiiManagement;
 
@@ -70,6 +72,52 @@ public class RegionLicenseTests
         Assert.Equal((25862u, 75001u), (service.GetUserData(0).Vr, service.GetUserData(0).Br));
     }
 
+    [Fact]
+    public void LoadLicense_ShowsTheGamesOwnMii()
+    {
+        var defaultMiis = Substitute.For<IDefaultMiiLibrary>();
+        defaultMiis.Get(0x80000003).Returns(new Mii { MiiId = 0x80000003, SystemId = 0xECFF82D2 });
+        var (service, fs, _) = Create(defaultMiis);
+        AddSave(fs, MarioKartWiiEnums.Regions.Europe, 0);
+        SetMiiIds(fs, 0x80000003, 0xECFF82D2);
+
+        Assert.True(service.LoadLicense().IsSuccess);
+
+        var mii = service.GetUserData(0).Mii;
+        Assert.Equal(0x80000003, mii!.MiiId);
+        Assert.Same(mii, LockedMii.For(mii));
+        // It isn't in the Mii file, so there is nothing to rename.
+        Assert.True(service.ChangeMiiName(0, "Renamed").IsFailure);
+    }
+
+    [Fact]
+    public void LoadLicense_KeepsTheSavesNameOfAMissingMii()
+    {
+        var defaultMiis = Substitute.For<IDefaultMiiLibrary>();
+        var (service, fs, _) = Create(defaultMiis);
+        AddSave(fs, MarioKartWiiEnums.Regions.Europe, 0);
+        // The same id as one of the game's own, but made on a console.
+        SetMiiIds(fs, 0x80000003, 0x12345678);
+
+        Assert.True(service.LoadLicense().IsSuccess);
+
+        var user = service.GetUserData(0);
+        Assert.Equal("Slot 1", user.NameOfMii);
+        Assert.IsType<LockedMii>(LockedMii.For(user.Mii));
+        Assert.True(service.ChangeMiiName(0, "Renamed").IsFailure);
+        Assert.Equal("Slot 1", user.NameOfMii);
+        defaultMiis.DidNotReceiveWithAnyArgs().Get(default);
+    }
+
+    private static void SetMiiIds(MockFileSystem fs, uint miiId, uint systemId)
+    {
+        const string path = "/saves/RMCP/rksys.dat";
+        var data = fs.File.ReadAllBytes(path);
+        BigEndianBinary.WriteUInt32BigEndian(data, 8 + 0x28, miiId);
+        BigEndianBinary.WriteUInt32BigEndian(data, 8 + 0x2C, systemId);
+        fs.File.WriteAllBytes(path, data);
+    }
+
     [Theory]
     [InlineData(1207, 2, 100)]
     [InlineData(1608, 3, 100)]
@@ -101,7 +149,7 @@ public class RegionLicenseTests
         fs.File.WriteAllBytes(path, data);
     }
 
-    private static (GameLicenseSingletonService, MockFileSystem, ISettingsManager) Create()
+    private static (GameLicenseSingletonService, MockFileSystem, ISettingsManager) Create(IDefaultMiiLibrary? defaultMiis = null)
     {
         var fs = new MockFileSystem();
         var paths = Substitute.For<ICustomDistributionPaths>();
@@ -120,6 +168,7 @@ public class RegionLicenseTests
         saveRegions.ResolveActiveRegion(Arg.Any<Func<MarioKartWiiEnums.Regions, string?>>()).Returns(MarioKartWiiEnums.Regions.Europe);
         var service = new GameLicenseSingletonService(
             miis,
+            defaultMiis ?? Substitute.For<IDefaultMiiLibrary>(),
             fs,
             new PackRatingReader(),
             settings,
