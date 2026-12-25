@@ -204,6 +204,8 @@ public class SettingsManager : ISettingsManager, IDisposable
         ONBOARDING_STARTED = RegisterWhWz("OnboardingStarted", false);
         // Where a portable launcher's folder was when it last ran (see PortablePaths).
         PORTABLE_FOLDER = RegisterWhWz("PortableFolder", "");
+        // Icons are counted in StartupMaintenance; 0 is the wheel of versions up to 1.5.0.
+        SHOWN_ICON = RegisterWhWz("ShownIcon", 0);
         FORCE_WIIMOTE = RegisterWhWz("ForceWiimote", false);
         LAUNCH_WITH_DOLPHIN = RegisterWhWz("LaunchWithDolphin", false);
         LAUNCH_ON_STARTUP = RegisterWhWz("LaunchOnStartup", false);
@@ -311,6 +313,7 @@ public class SettingsManager : ISettingsManager, IDisposable
     public Setting<bool> ONBOARDING_COMPLETED { get; }
     public Setting<bool> ONBOARDING_STARTED { get; }
     public Setting<string> PORTABLE_FOLDER { get; }
+    public Setting<int> SHOWN_ICON { get; }
     public Setting<bool> FORCE_WIIMOTE { get; }
     public Setting<bool> LAUNCH_WITH_DOLPHIN { get; }
     public Setting<bool> LAUNCH_ON_STARTUP { get; }

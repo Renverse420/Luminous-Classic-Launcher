@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia.Platform;
 using WheelWizard.Shared.Platform;
@@ -15,11 +16,18 @@ public interface ILauncherShortcuts
 
     /// <summary>Deletes the ones that <see cref="Create"/> made.</summary>
     OperationResult Remove();
+
+    /// <summary>Has the system show the launcher's own icon again, after an update to one that has another.</summary>
+    OperationResult RefreshIcon();
 }
 
-public sealed class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment environment) : ILauncherShortcuts
+public class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment environment) : ILauncherShortcuts
 {
     private const string FileName = "Luminous & Classic Launcher.lnk";
+
+    // From shlobj_core.h
+    private const int SHCNE_ASSOCCHANGED = 0x08000000;
+    private const uint SHCNF_FLUSH = 0x1000;
 
     public OperationResult Create(string programPath, bool onDesktop)
     {
@@ -46,6 +54,30 @@ public sealed class WindowsLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnv
 
     public bool Exist => Made.Any();
 
+    public OperationResult RefreshIcon() =>
+        TryCatch(() =>
+        {
+            try
+            {
+                // The Start menu reads a shortcut again when it was changed.
+                foreach (var shortcut in Made)
+                    fileSystem.File.SetLastWriteTimeUtc(shortcut, DateTime.UtcNow);
+            }
+            finally
+            {
+                ForgetIcons();
+            }
+        });
+
+    /// <summary>
+    /// Explorer keeps a program's icon under its path and shows it on, whatever is in the file by now. A notice about
+    /// the file does not change that; this one, which installers send when they are done, does.
+    /// </summary>
+    protected virtual void ForgetIcons() => SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, IntPtr.Zero, IntPtr.Zero);
+
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
+
     private IEnumerable<string> Made =>
         ((Environment.SpecialFolder[])[Environment.SpecialFolder.Programs, Environment.SpecialFolder.DesktopDirectory])
             .Select(place => fileSystem.Path.Combine(environment.GetFolderPath(place), FileName))
@@ -59,17 +91,14 @@ public class LinuxLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment 
 
     // ~/.local/share
     private string SharePath => environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    private string IconPath => fileSystem.Path.Combine(SharePath, "icons", "hicolor", "256x256", "apps", Name + ".png");
+    private string IconThemePath => fileSystem.Path.Combine(SharePath, "icons", "hicolor");
+    private string IconPath => fileSystem.Path.Combine(IconThemePath, "256x256", "apps", Name + ".png");
     private string EntryPath => fileSystem.Path.Combine(SharePath, "applications", Name + ".desktop");
 
     public OperationResult Create(string programPath, bool onDesktop) =>
         TryCatch(() =>
         {
-            fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(IconPath)!);
-            using (var source = OpenIcon())
-            using (var target = fileSystem.File.Create(IconPath))
-                source.CopyTo(target);
-
+            WriteIcon();
             fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(EntryPath)!);
             fileSystem.File.WriteAllText(EntryPath, DescribeEntry(programPath));
         });
@@ -83,6 +112,18 @@ public class LinuxLauncherShortcuts(IFileSystem fileSystem, IRuntimeEnvironment 
         });
 
     public bool Exist => fileSystem.File.Exists(EntryPath);
+
+    public OperationResult RefreshIcon() => Exist ? TryCatch(WriteIcon) : Ok();
+
+    private void WriteIcon()
+    {
+        fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(IconPath)!);
+        using (var source = OpenIcon())
+        using (var target = fileSystem.File.Create(IconPath))
+            source.CopyTo(target);
+        // Desktops look at the time of this folder to see that an icon in it has changed.
+        fileSystem.Directory.SetLastWriteTimeUtc(IconThemePath, DateTime.UtcNow);
+    }
 
     protected virtual Stream OpenIcon() => AssetLoader.Open(new Uri("avares://WheelWizard/Resources/Images/AppIcon.png"));
 
