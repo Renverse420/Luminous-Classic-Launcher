@@ -1,0 +1,61 @@
+name: The icon after an update on a Mac
+
+# Only on this test branch: the released launcher updates itself to the next version, which has another icon.
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - "macos/tour/finder/upgrade.sh"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: finder-upgrade
+  cancel-in-progress: true
+
+jobs:
+  upgrade:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Intel, os: macos-15-intel, arch: x64, image: LuminousClassicLauncher_macOS_Intel.dmg }
+          - { name: Apple silicon, os: macos-26, arch: arm64, image: LuminousClassicLauncher_macOS_arm64.dmg }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Get the next version's disk image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          run-id: 51726735858
+          github-token: ${{ github.token }}
+          name: macos-${{ matrix.arch }}
+          path: new
+
+      - name: Get the released one
+        run: |
+          mkdir old
+          curl --silent --show-error --fail --location --output "old/${{ matrix.image }}" \
+              "https://github.com/Renverse420/Luminous-Classic-Launcher/releases/download/v1.5.0/${{ matrix.image }}"
+          shasum -a 256 old/*.dmg new/*.dmg
+
+      - name: Update it
+        run: bash macos/tour/finder/upgrade.sh "old/${{ matrix.image }}" "new/${{ matrix.image }}" checks
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upgrade-${{ matrix.arch }}
+          path: checks
+          if-no-files-found: ignore
+          overwrite: true
