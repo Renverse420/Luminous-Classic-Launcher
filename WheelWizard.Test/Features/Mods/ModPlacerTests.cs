@@ -22,7 +22,7 @@ public class ModPlacerTests
         fixture.Place();
         Assert.Equal(["la_bike-fk.szs=lower", "la_kart-fk.szs=lower"], fixture.InMyStuff);
 
-        fixture.Library.Change(lower with { OnFor = ["classic"] });
+        fixture.Library.Change(lower.Id, mod => mod with { OnFor = ["classic"] });
         fixture.Place();
         Assert.Equal(["la_bike-fk.szs=upper"], fixture.InMyStuff);
 
@@ -132,6 +132,99 @@ public class ModPlacerTests
         Assert.Equal(["la_bike-fk.szs=mod", "la_kart-fk.szs=mod"], fixture.InMyStuff);
     }
 
+    /// <summary>The launcher is closed, or a file is locked, while a mod takes the place of another.</summary>
+    [Theory]
+    [InlineData("la_bike-fk.szs.mod-new")]
+    [InlineData("la_kart-fk.szs.mod-new")]
+    [InlineData("luminous.placed.json")]
+    public void InterruptedReplacement_LeavesNothingOfTheEarlierMod(string stopsAt)
+    {
+        var fixture = new ModFixture();
+        var earlier = fixture.AddMod("earlier", "la_bike-fk.szs", "la_kart-fk.szs");
+        fixture.Place();
+        var later = fixture.AddMod("the later one", "la_bike-fk.szs", "la_kart-fk.szs");
+        var stops = true;
+        fixture.Files.Intercept.Event(_ => throw new IOException("Locked"), change => stops && change.Path?.Contains(stopsAt) == true);
+        Assert.True(fixture.Placer.Place(Packs.Luminous).IsFailure);
+        stops = false;
+        fixture.Restart();
+        Assert.Empty(fixture.Placer.GetPlan(Packs.Luminous).Own);
+
+        fixture.Place();
+        Assert.Equal(["la_bike-fk.szs=the later one", "la_kart-fk.szs=the later one"], fixture.InMyStuff);
+        fixture.Library.Remove(earlier);
+        fixture.Library.Remove(later);
+        fixture.Place();
+        Assert.Empty(fixture.InMyStuff);
+    }
+
+    [Fact]
+    public void PlayersFile_ThatTurnsUpMeanwhile_IsKept()
+    {
+        var fixture = new ModFixture();
+        var mod = fixture.AddMod("mod", "la_bike-fk.szs", "la_kart-fk.szs");
+        var isComing = true;
+        fixture.Files.Intercept.Event(
+            _ =>
+            {
+                isComing = false;
+                fixture.Files.File.WriteAllText($"{ModFixture.MyStuff}/la_bike-fk.szs", "mine");
+            },
+            change => isComing && change.Path?.EndsWith("la_bike-fk.szs.mod-new") == true
+        );
+
+        fixture.Placer.Place(Packs.Luminous);
+        fixture.Place();
+        Assert.Equal(["la_bike-fk.szs=mine", "la_kart-fk.szs=mod"], fixture.InMyStuff);
+
+        // The other way round: it takes the place of a file that is just going away.
+        fixture.Files.File.Delete($"{ModFixture.MyStuff}/la_bike-fk.szs");
+        fixture.Place();
+        fixture.Library.Remove(mod);
+        isComing = true;
+        fixture.Files.Intercept.Event(
+            _ =>
+            {
+                isComing = false;
+                fixture.Files.File.WriteAllText($"{ModFixture.MyStuff}/la_kart-fk.szs", "mine");
+            },
+            change => isComing && change.Path?.EndsWith("la_bike-fk.szs") == true
+        );
+        fixture.Placer.Place(Packs.Luminous);
+        fixture.Place();
+        Assert.Equal(["la_kart-fk.szs=mine"], fixture.InMyStuff);
+    }
+
+    [Fact]
+    public void PlayersFile_InOtherLetters_IsTheOneThatStays()
+    {
+        // Two files on Linux, one for the game
+        var fixture = new ModFixture();
+        fixture.AddMod("mod", "Race.szs", "la_kart-fk.szs");
+        fixture.Place();
+        fixture.Write($"{ModFixture.MyStuff}/race.szs", "mine");
+
+        fixture.Place();
+
+        Assert.Equal(["la_kart-fk.szs=mod", "race.szs=mine"], fixture.InMyStuff);
+    }
+
+    [Theory]
+    [InlineData("not a list")]
+    [InlineData("[null]")]
+    [InlineData("""[{"Name":null},{"Name":"la_bike-fk.szs"},{"Name":"LA_BIKE-FK.szs"}]""")]
+    public void BrokenNotes_LoseNothing(string notes)
+    {
+        var fixture = new ModFixture();
+        fixture.Write($"{ModFixture.MyStuff}/la_bike-fk.szs", "mine");
+        fixture.AddMod("mod", "la_bike-fk.szs", "la_kart-fk.szs");
+        fixture.Write($"{fixture.Library.FolderPath}/luminous.placed.json", notes);
+
+        fixture.Place();
+
+        Assert.Equal(["la_bike-fk.szs=mine", "la_kart-fk.szs=mod"], fixture.InMyStuff);
+    }
+
     [Fact]
     public void AnotherVersion_TakesThePlace()
     {
@@ -141,7 +234,7 @@ public class ModPlacerTests
         fixture.Place();
 
         mod = mod with { Parts = [mod.Parts[0] with { Chosen = false }, new("2", "Red", true, ["la_bike-fk.szs"])] };
-        fixture.Library.Change(mod);
+        fixture.Library.Change(mod.Id, _ => mod);
         fixture.Place();
 
         Assert.True(mod.HasVersions);

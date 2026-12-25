@@ -24,8 +24,8 @@ public interface IModLibrary
     /// <summary>Puts a mod at the top, so that what was added last is what shows.</summary>
     OperationResult Add(InstalledMod mod);
 
-    /// <summary>Changes the mod with the same <see cref="InstalledMod.Id"/>.</summary>
-    OperationResult Change(InstalledMod mod);
+    /// <summary>Changes a mod as it is on the list now. What the caller knows of it can be older: placing files takes a while.</summary>
+    OperationResult Change(string id, Func<InstalledMod, InstalledMod> change);
 
     /// <param name="steps">Negative: up.</param>
     OperationResult Move(InstalledMod mod, int steps);
@@ -79,7 +79,8 @@ public sealed class ModLibrary(IApplicationDataLocation applicationData, IFileSy
 
     public OperationResult Add(InstalledMod mod) => Save(mods => [mod, .. mods.Where(other => other.Id != mod.Id)]);
 
-    public OperationResult Change(InstalledMod mod) => Save(mods => [.. mods.Select(other => other.Id == mod.Id ? mod : other)]);
+    public OperationResult Change(string id, Func<InstalledMod, InstalledMod> change) =>
+        Save(mods => [.. mods.Select(mod => mod.Id == id ? change(mod) : mod)]);
 
     public OperationResult Move(InstalledMod mod, int steps) =>
         Save(mods =>

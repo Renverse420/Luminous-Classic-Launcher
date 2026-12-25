@@ -147,7 +147,7 @@ public sealed partial class GameBananaMods(
         var names = answer.IsSuccess
             ? answer.Value.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             : [];
-        return names.Length == 0 ? null : ModContent.Read(names);
+        return names.Length == 0 ? null : await Task.Run(() => ModContent.Read(names));
     }
 
     public async Task<OperationResult<InstalledMod>> InstallAsync(
@@ -181,6 +181,12 @@ public sealed partial class GameBananaMods(
                 new(mod.Name, mod.Author, mod.Version, mod.Id, file.Id),
                 cancellationToken: cancellationToken
             );
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // An antivirus has taken it away, for example.
+            logger.LogWarning(exception, "A mod's download could not be opened");
+            return new OperationError { Message = t("mods.unreadable", new { reason = exception.Message }), Exception = exception };
         }
         finally
         {

@@ -399,6 +399,7 @@ en:
     switch_on: "Switch %{mod} on"
     tab_installed: "My mods"
     too_large: "This mod is larger than the whole game."
+    too_many_files: "There are far more files or folders in it than any mod for this game has."
     tracks_left_out:
       one: "Its track is left out: the packs have their own"
       other: "Its %{count} tracks are left out: the packs have their own"

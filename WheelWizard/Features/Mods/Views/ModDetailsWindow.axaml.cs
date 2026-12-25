@@ -101,8 +101,8 @@ public partial class ModDetailsWindow : ModalContent
 
     private async void Add_OnClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is Control { DataContext: ModDownload download } && await _actions.AddOnlineAsync(_details!, download.File))
-            download.SetAdded();
+        if (sender is Control { DataContext: ModDownload { CanAdd: true } download })
+            await download.AddAsync(() => _actions.AddOnlineAsync(_details!, download.File));
     }
 
     private void OpenPage_OnClick(object? sender, RoutedEventArgs e) => ViewUtils.OpenLink(_details!.PageUrl);

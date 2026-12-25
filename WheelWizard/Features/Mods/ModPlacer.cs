@@ -32,13 +32,16 @@ public sealed class ModPlacer(IModLibrary library, ICustomDistributionPaths path
     /// <summary>A file the launcher put into My Stuff. The time and the hash tell whether it still is that file.</summary>
     private sealed record PlacedFile(string Name, string Mod, string Part, string File, long Size, DateTime TimeUtc, string Hash);
 
+    /// <param name="Path">Where it is now. On Linux its letters can differ from the name's.</param>
+    private sealed record PresentFile(PlacedFile Note, string Path);
+
     public ModPlan GetPlan(PackDefinition pack)
     {
         lock (_sync)
         {
             try
             {
-                return Decide(pack, ReadPlaced(pack), Look(pack)).Plan;
+                return Decide(pack).Plan;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -69,10 +72,8 @@ public sealed class ModPlacer(IModLibrary library, ICustomDistributionPaths path
 
     private OperationResult PlaceFiles(PackDefinition pack)
     {
-        var present = Look(pack);
-        var (plan, placed) = Decide(pack, ReadPlaced(pack), present);
+        var (plan, placed) = Decide(pack);
         var folder = paths.GetMyStuffFolderPath(pack);
-        var obsolete = placed.Values.Where(file => !plan.Files.ContainsKey(file.Name)).ToList();
         var missing = plan
             .Files.Select(entry =>
                 (
@@ -81,51 +82,50 @@ public sealed class ModPlacer(IModLibrary library, ICustomDistributionPaths path
                     From: entry.Value
                 )
             )
-            .Where(file => files.File.Exists(file.Source) && !IsCurrent(placed.GetValueOrDefault(file.Name), file.From, file.Source))
+            .Where(file => files.File.Exists(file.Source) && !IsCurrent(placed.GetValueOrDefault(file.Name)?.Note, file.From, file.Source))
             .ToList();
+        // Of mods that are off now, and those that make room for another mod's
+        var replaced = missing.Select(file => file.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var obsolete = placed.Where(entry => !plan.Files.ContainsKey(entry.Key) || replaced.Contains(entry.Key)).ToList();
         if (obsolete.Count == 0 && missing.Count == 0)
             return Ok();
-        if (files.LacksSpace(folder, missing.Sum(file => files.FileInfo.New(file.Source).Length)))
+        var needed = missing.Sum(file => files.FileInfo.New(file.Source).Length) - obsolete.Sum(entry => entry.Value.Note.Size);
+        if (needed > 0 && files.LacksSpace(folder, needed))
             return DriveExtensions.DiskFull();
 
         files.Directory.CreateDirectory(folder);
         foreach (var unfinished in files.Directory.EnumerateFiles(folder, "*" + UnfinishedType).ToList())
             files.File.Delete(unfinished);
 
-        // Noted before it happens: if this ends halfway, no file of a mod must look like one of the player's.
-        foreach (var file in missing)
+        // This can end at any point: the launcher is closed, a file is locked. A mod's file whose note is not right would look like one of
+        // the player's then, and stay for good. So the earlier files go first, while the notes still describe them, and the new ones are
+        // noted before they come. What is noted but missing is simply placed the next time.
+        foreach (var (name, file) in obsolete)
         {
-            var info = files.FileInfo.New(file.Source);
-            placed[file.Name] = new(
-                file.Name,
-                file.From.Mod.Id,
-                file.From.Part.Folder,
-                file.From.File,
-                info.Length,
-                info.LastWriteTimeUtc,
-                Hash(file.Source)
-            );
+            // Not one that the player has put there in the meantime
+            if (files.File.Exists(file.Path) && IsStill(file.Note, file.Path))
+                files.File.Delete(file.Path);
+            placed.Remove(name);
         }
 
-        WritePlaced(pack, placed.Values);
-        foreach (var file in obsolete)
+        var notes = placed.Values.Select(file => file.Note).ToList();
+        foreach (var (name, source, from) in missing)
         {
-            files.File.Delete(present[file.Name]);
-            placed.Remove(file.Name);
+            var info = files.FileInfo.New(source);
+            notes.Add(new(name, from.Mod.Id, from.Part.Folder, from.File, info.Length, info.LastWriteTimeUtc, Hash(source)));
         }
 
-        foreach (var file in missing)
+        WritePlaced(pack, notes);
+        var times = notes.ToDictionary(note => note.Name, note => note.TimeUtc);
+        foreach (var (name, source, _) in missing)
         {
-            var target = files.Path.Combine(folder, file.Name);
-            files.File.Copy(file.Source, target + UnfinishedType, overwrite: true);
-            files.File.SetLastWriteTimeUtc(target + UnfinishedType, placed[file.Name].TimeUtc);
-            // The same name in other letters is another file on Linux.
-            if (present.TryGetValue(file.Name, out var earlier) && earlier != target)
-                files.File.Delete(earlier);
-            files.File.Move(target + UnfinishedType, target, overwrite: true);
+            var target = files.Path.Combine(folder, name);
+            files.File.Copy(source, target + UnfinishedType, overwrite: true);
+            files.File.SetLastWriteTimeUtc(target + UnfinishedType, times[name]);
+            // Fails when the player's own file has turned up there: the next time it is seen, and goes first.
+            files.File.Move(target + UnfinishedType, target, overwrite: false);
         }
 
-        WritePlaced(pack, placed.Values);
         logger.LogInformation(
             "{Pack}: {Added} files of mods put into My Stuff, {Removed} taken away",
             pack.Title,
@@ -135,29 +135,25 @@ public sealed class ModPlacer(IModLibrary library, ICustomDistributionPaths path
         return Ok();
     }
 
-    /// <summary>The files in My Stuff itself; the game does not look into folders there.</summary>
-    private Dictionary<string, string> Look(PackDefinition pack)
+    /// <summary>Tells the mods' files in My Stuff from the player's, and which mod's goes where. The game does not look into folders there.</summary>
+    private (ModPlan Plan, Dictionary<string, PresentFile> Placed) Decide(PackDefinition pack)
     {
         var folder = paths.GetMyStuffFolderPath(pack);
-        var present = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (!files.Directory.Exists(folder))
-            return present;
-        foreach (var file in files.Directory.EnumerateFiles(folder))
-            present.TryAdd(files.Path.GetFileName(file), file);
-        return present;
-    }
+        var noted = ReadPlaced(pack);
+        var placed = new Dictionary<string, PresentFile>(StringComparer.OrdinalIgnoreCase);
+        var own = new List<string>();
+        foreach (var path in files.Directory.Exists(folder) ? files.Directory.EnumerateFiles(folder) : [])
+        {
+            var name = files.Path.GetFileName(path);
+            if (name.EndsWith(UnfinishedType, StringComparison.Ordinal))
+                continue;
+            // One the player replaced since is theirs now; one they deleted comes back with the mod.
+            if (noted.TryGetValue(name, out var note) && !placed.ContainsKey(name) && IsStill(note, path))
+                placed.Add(name, new(note, path));
+            else
+                own.Add(name);
+        }
 
-    private (ModPlan Plan, Dictionary<string, PlacedFile> Placed) Decide(
-        PackDefinition pack,
-        Dictionary<string, PlacedFile> noted,
-        Dictionary<string, string> present
-    )
-    {
-        // One the player replaced since is theirs now; one they deleted comes back with the mod.
-        var placed = noted
-            .Where(entry => present.TryGetValue(entry.Key, out var path) && IsStill(entry.Value, path))
-            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.OrdinalIgnoreCase);
-        var own = present.Keys.Where(name => !placed.ContainsKey(name) && !name.EndsWith(UnfinishedType, StringComparison.Ordinal));
         return (ModPlan.For(pack.Key, library.Mods, own), placed);
     }
 
@@ -194,7 +190,10 @@ public sealed class ModPlacer(IModLibrary library, ICustomDistributionPaths path
         try
         {
             var list = files.File.Exists(path) ? JsonSerializer.Deserialize<List<PlacedFile>>(files.File.ReadAllText(path)) : null;
-            return (list ?? []).ToDictionary(file => file.Name, StringComparer.OrdinalIgnoreCase);
+            return (list ?? [])
+                .Where(file => file?.Name is { Length: > 0 })
+                .DistinctBy(file => file.Name, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(file => file.Name, StringComparer.OrdinalIgnoreCase);
         }
         catch (JsonException exception)
         {
