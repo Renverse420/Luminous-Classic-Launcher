@@ -1,0 +1,61 @@
+name: The Dock after an update, gentle ways
+
+# Only on this test branch: does the Dock take the launcher's new icon without being restarted?
+on:
+  push:
+    branches:
+      - dev
+    paths:
+      - "macos/tour/finder/gentle.sh"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: finder-gentle
+  cancel-in-progress: true
+
+jobs:
+  gentle:
+    name: ${{ matrix.name }}, ${{ matrix.kept }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Intel, kept: kept, os: macos-15-intel, arch: x64, image: LuminousClassicLauncher_macOS_Intel.dmg }
+          - { name: Intel, kept: not-kept, os: macos-15-intel, arch: x64, image: LuminousClassicLauncher_macOS_Intel.dmg }
+          - { name: Apple silicon, kept: kept, os: macos-26, arch: arm64, image: LuminousClassicLauncher_macOS_arm64.dmg }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Get the next version's disk image
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          run-id: 51726735858
+          github-token: ${{ github.token }}
+          name: macos-${{ matrix.arch }}
+          path: new
+
+      - name: Get the released one
+        run: |
+          mkdir old
+          curl --silent --show-error --fail --location --output "old/${{ matrix.image }}" \
+              "https://github.com/Renverse420/Luminous-Classic-Launcher/releases/download/v1.5.0/${{ matrix.image }}"
+
+      - name: Update it and look at the Dock
+        run: bash macos/tour/finder/gentle.sh "old/${{ matrix.image }}" "new/${{ matrix.image }}" checks ${{ matrix.kept }}
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gentle-${{ matrix.arch }}-${{ matrix.kept }}
+          path: checks
+          if-no-files-found: ignore
+          overwrite: true
