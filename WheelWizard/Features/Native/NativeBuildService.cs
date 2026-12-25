@@ -50,6 +50,9 @@ public interface INativeBuildService
 
     string FolderPath { get; }
 
+    /// <summary>The Wii's own storage as the native versions have it, for both packs: their settings, ratings and Miis.</summary>
+    string NandFolderPath { get; }
+
     NativeBuildStatus GetStatus(PackDefinition pack);
 
     /// <summary>Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack.</summary>
@@ -123,7 +126,7 @@ public sealed partial class NativeBuildService(
     private string ToolkitDir => Path.Combine(ToolkitRoot, Toolchain.ToolkitFolder);
     private string WorkspaceDir => Path.Combine(ToolkitRoot, Toolchain.WorkspaceFolder);
     private string DiscDir => Path.Combine(FolderPath, "Disc");
-    private string NandDir => Path.Combine(FolderPath, "NAND");
+    public string NandFolderPath => Path.Combine(FolderPath, "NAND");
     private string LogsDir => Path.Combine(FolderPath, "Logs");
     private string LoginDir => Path.Combine(FolderPath, "RetroWfc");
 
@@ -210,7 +213,7 @@ public sealed partial class NativeBuildService(
             return Fail($"The native version of {pack.Title} isn't built.");
         if (IsRunning(pack))
             return Fail($"The native version of {pack.Title} is already running.");
-        CopyMiis(dolphinPaths.WiiFolderPath, NandDir);
+        CopyMiis(dolphinPaths.WiiFolderPath, NandFolderPath);
         try
         {
             // The folders may have moved since the build.
@@ -439,7 +442,7 @@ public sealed partial class NativeBuildService(
     {
         var config = Path.Combine(ProductDir(pack), "UserData", "Config.toml");
         var existing = File.Exists(config) ? File.ReadAllText(config) : null;
-        var text = ConfigToml(existing, disc.DataPath, NandDir, paths.GetPackFolderPath(pack));
+        var text = ConfigToml(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack));
         if (text != existing)
             File.WriteAllText(config, text);
     }
@@ -760,7 +763,7 @@ public sealed partial class NativeBuildService(
             return placed;
         File.WriteAllText(Path.Combine(target, "portable.txt"), "portable\n");
         Directory.CreateDirectory(Path.Combine(target, "UserData"));
-        Directory.CreateDirectory(NandDir);
+        Directory.CreateDirectory(NandFolderPath);
         WriteConfig(pack, disc);
 
         var info = new NativeBuildInfo(

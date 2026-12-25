@@ -28,6 +28,16 @@ Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder
 
 Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
 
+### Mods
+
+The Mods page finds mods on [GameBanana](https://gamebanana.com/games/5896), says before the download what of each the packs can use, and adds it with one click. Archives (zip, 7z, rar), folders and single files from your computer work too, also dropped onto the page. Each pack has its own switches, the upper of two mods goes first where they replace the same file, and a mod with several versions asks which one to use.
+
+Everything goes through the pack's `My Stuff` folder: the pack itself stays as it is, files you put there yourself always go before the mods, and the launcher offers to turn on the game's My Stuff setting. My Stuff can only replace whole files of the game, so tracks and mods for other packs' extra characters can't be used and aren't listed.
+
+| Your mods | Mods on GameBanana |
+| :---: | :---: |
+| ![Your mods](docs/images/mods.jpg) | ![Mods on GameBanana](docs/images/mods-online.jpg) |
+
 ### Wii and Wii U
 
 "Copy to SD card" puts the installed pack and its Wii launcher (and, if wanted, the Wii Menu channel WADs) on an SD card. It copies only what changed and leaves the card's saves, My Stuff and the console's own downloaded updates alone.
@@ -68,7 +78,7 @@ The first start asks whether to install the launcher or keep everything in one f
 | :---: | :---: |
 | ![The first start](docs/images/first-start.jpg) | ![Pick a pack](docs/images/first-start-packs.jpg) |
 
-*The players, friend codes and rooms in these pictures are made up.*
+*The players, friend codes, rooms and mods in these pictures are made up.*
 
 Requirements: Windows 10/11, macOS 12 or newer, or Linux; Dolphin (the launcher can install it); and your own Mario Kart Wii disc image (PAL, NTSC-U, NTSC-J or NTSC-K).
 
@@ -86,7 +96,8 @@ That is needed once. Later versions are installed by the launcher itself.
 This launcher is a modified version of [Wheel Wizard](https://github.com/TeamWheelWizard/WheelWizard) by Patchzy and WantToBeeMe (with contributions from Ruben, Lasagna, Matellush, Jamie and the translators managed by Eppe), licensed under the GNU General Public License v3.0. It is not made or endorsed by Team Wheel Wizard. What was changed:
 
 - Its distribution and its PC port are taken out; Luminous Redux and CTGP Classic are installed instead (`WheelWizard/Features/CustomDistributions/Packs`, `PackDistribution.cs`, `SdCardInstaller.cs`).
-- Its mod manager, leaderboards, badges, crash-report uploads and its own online services are taken out.
+- Its mod manager is replaced by one for the packs' My Stuff folder (`Features/Mods`).
+- Its leaderboards, badges, crash-report uploads and its own online services are taken out.
 - It has a look of its own, one for each pack (`WheelWizard/Views/Themes`, `PackAppearance`, `WheelWizard/Resources/Packs`).
 - The first start asks whether to install it or to make it portable (`Features/ApplicationData/Placement`). Installed, the program and its data (`Data`) go into a folder of your choice, by default `%LOCALAPPDATA%\Programs\LuminousClassicLauncher`, with a Start menu shortcut. Portable, everything stays in one folder with the file `portable-lcl.txt` in it, and that folder can be moved. Settings > Launcher can make it portable later, or install a portable one. On Windows an installed launcher is in the list of installed apps; uninstalling keeps the packs and saves unless you tick their box. On a Mac the app goes to Applications and its data to `~/Library/Application Support/LuminousClassicLauncher`. It never touches an installed Wheel Wizard.
 - The macOS version has its own app, disk image and self-update (`macos`, `MacUpdatePlatform.cs`).
@@ -121,7 +132,7 @@ dotnet test WheelWizard.sln
 
 On a Mac, `macos/build-app.sh arm64 <folder>` (or `x64`) builds the app and its disk image. The CI also starts both there and lets an older version update itself (`.github/workflows/mac.yml`).
 
-For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of pack releases (GitHub's JSON format), `LCL_DC_ROOMS_URL` at another Direct Connection room list, and `LCL_GITHUB_API_URL` at another server for its own updates.
+For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of pack releases (GitHub's JSON format), `LCL_DC_ROOMS_URL` at another Direct Connection room list, `LCL_GAMEBANANA_URL` at another GameBanana, and `LCL_GITHUB_API_URL` at another server for its own updates.
 
 ## License
 

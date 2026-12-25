@@ -1,4 +1,5 @@
 using WheelWizard.CustomDistributions;
+using WheelWizard.Mods;
 using WheelWizard.Native;
 using WheelWizard.Settings;
 
@@ -17,10 +18,12 @@ public class LauncherProvider(
     ICustomDistributionSingletonService distributions,
     IDistributionOperationPresentation presentation,
     INativeBuildService native,
+    IModLaunch mods,
     ISettingsManager settings
 ) : ILauncherProvider
 {
     public ILauncher GetActiveLauncher() => GetLauncher(paths.ActivePack);
 
-    public ILauncher GetLauncher(PackDefinition pack) => new PackLauncher(pack, launch, distributions, presentation, native, settings);
+    public ILauncher GetLauncher(PackDefinition pack) =>
+        new PackLauncher(pack, launch, distributions, presentation, native, mods, settings);
 }

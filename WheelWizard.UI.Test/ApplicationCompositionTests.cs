@@ -15,6 +15,7 @@ using Testably.Abstractions.Testing;
 using WheelWizard.ApplicationData;
 using WheelWizard.Localization;
 using WheelWizard.MiiImages.Views;
+using WheelWizard.Mods.Views;
 using WheelWizard.RrRooms.Views;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Views;
@@ -135,7 +136,15 @@ public class ApplicationCompositionTests
             await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             var navigation = services.GetRequiredService<INavigationService>();
             Assert.IsType<HomePage>(navigation.CurrentPage);
-            Type[] pages = [typeof(FriendsPage), typeof(RoomsPage), typeof(MiiListPage), typeof(UserProfilePage), typeof(SettingsPage)];
+            Type[] pages =
+            [
+                typeof(FriendsPage),
+                typeof(RoomsPage),
+                typeof(MiiListPage),
+                typeof(ModsPage),
+                typeof(UserProfilePage),
+                typeof(SettingsPage),
+            ];
             var sidebar = original.FindControl<StackPanel>("SidePanelButtons")!;
             var sidebarBounds = sidebar.Bounds;
             var sidebarPosition = sidebar.TranslatePoint(default, original);
