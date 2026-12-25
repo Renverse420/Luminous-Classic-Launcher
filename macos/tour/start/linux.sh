@@ -9,7 +9,7 @@ mkdir -p "$2"
 results=$(realpath "$2")
 compositor=$3
 export DISPLAY=:77
-Xvfb "$DISPLAY" -screen 0 1280x1024x24 -nolisten tcp >/dev/null 2>&1 &
+Xvfb "$DISPLAY" -screen 0 1280x1024x24 -nolisten tcp -noreset >/dev/null 2>&1 &
 screen=$!
 trap 'kill "$screen"' EXIT
 for _ in $(seq 50); do
