@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -201,6 +202,8 @@ public class ModsPageTests
         var retry = page.FindControl<ActionButton>("RetryButton")!;
         Assert.True(await UiTestWait.UntilAsync(() => page.FindControl<Control>("OnlineMessage")!.IsVisible));
         Assert.True(retry.IsVisible);
+        // Long enough for a search that was not stopped to come as well
+        await Task.Delay(700);
         await launcher.GameBanana.Received(1).FindAsync(Arg.Any<string>(), Arg.Any<ModOrder>(), Arg.Any<int>());
 
         launcher
@@ -293,7 +296,10 @@ public class ModsPageTests
         launcher.AddMod("Paper Karts", ["Driver.szs"]);
         var page = await launcher.OpenAsync();
         var toggle = Rows(page).Single().GetVisualDescendants().OfType<ToggleCheckBox>().Single();
-        await using var locked = launcher.Files.FileStream.New(launcher.ListPath, FileMode.Open, FileAccess.Read, FileShare.None);
+        launcher.Files.Intercept.Event(
+            _ => throw new IOException("The drive is gone."),
+            change => change.Path?.Contains("mods.json") == true
+        );
 
         await ClickAsync(toggle, check: true);
         (await launcher.WaitForAsync<MessageBoxWindow>()).Close();
@@ -500,7 +506,7 @@ public class ModsPageTests
             var page = (ModsPage)Get<INavigationService>().CurrentPage!;
             Assert.True(await UiTestWait.UntilAsync(() => page.Mods.Count == Library.Mods.Count && page.IsLoaded));
             // The count is written after the rows, in the same go.
-            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
             Assert.True(await UiTestWait.UntilAsync(() => page.FindControl<Control>("InstalledList")!.IsVisible == Library.Mods.Count > 0));
             _window.UpdateLayout();
             return page;

@@ -29,6 +29,7 @@ public static class ModsExtensions
             {
                 client.ConfigureWheelWizardClient(provider);
                 client.Timeout = TimeSpan.FromSeconds(10);
+                client.MaxResponseContentBufferSize = ModPictures.MaxBytes;
             }
         );
         services.AddSingleton<IModPictures, ModPictures>();
