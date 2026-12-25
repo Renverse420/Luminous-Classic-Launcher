@@ -10,11 +10,33 @@
             <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" />
         </ControlTemplate>
     </Window.Template>
-    <Grid>
-        <Grid x:Name="Entrance" Width="220" Height="220" HorizontalAlignment="Center" VerticalAlignment="Center"
-              RenderTransformOrigin="50%,50%">
-            <Image x:Name="Wheel" Source="/Resources/Images/Wheel.png" Stretch="Uniform" RenderTransformOrigin="50%,50%" />
-        </Grid>
+    <!-- Full opacity handling: the tile fades in as one picture, not each layer through the others. -->
+    <Grid RenderOptions.RequiresFullOpacityHandling="True">
+        <!-- The shape of the launcher's icon, with the pack that was played last. No theme is loaded this early. -->
+        <Panel x:Name="Tile" Width="208" Height="208" HorizontalAlignment="Center" VerticalAlignment="Center"
+               RenderOptions.BitmapInterpolationMode="HighQuality">
+            <Border CornerRadius="36" Background="#0B0C12" BoxShadow="0 6 24 0 #99000000" />
+            <Border CornerRadius="36" ClipToBounds="True">
+                <Panel>
+                    <Image x:Name="Scene" />
+                    <!-- A short piece of the lit line: this window runs along it and the picture inside stays where it is. -->
+                    <Border x:Name="LightWindow" Width="116" HorizontalAlignment="Left" ClipToBounds="True">
+                        <Border.OpacityMask>
+                            <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                                <GradientStop Offset="0" Color="#00FFFFFF" />
+                                <GradientStop Offset="0.7" Color="#FFFFFFFF" />
+                                <GradientStop Offset="1" Color="#00FFFFFF" />
+                            </LinearGradientBrush>
+                        </Border.OpacityMask>
+                        <Canvas>
+                            <Image x:Name="Light" Width="208" Height="208" />
+                        </Canvas>
+                    </Border>
+                    <Image x:Name="Figure" />
+                </Panel>
+            </Border>
+            <Border CornerRadius="36" BorderBrush="#2EFFFFFF" BorderThickness="1" />
+        </Panel>
         <!-- Only shown for slow one-time work, such as moving the packs to another drive. -->
         <Border x:Name="StatusBorder" IsVisible="False"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom"
@@ -23,4 +45,3 @@
         </Border>
     </Grid>
 </Window>
-

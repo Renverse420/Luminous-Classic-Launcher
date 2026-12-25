@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using WheelWizard.CustomDistributions;
 using WheelWizard.Views;
 
 namespace WheelWizard.UI.Test;
@@ -9,7 +10,10 @@ public class MacApplicationMenuTests
     [AvaloniaFact]
     public void DeferredStartup_RegistersApplicationMenuBeforeVisualResourcesLoad()
     {
-        var app = new App(() => throw new InvalidOperationException("Startup should not run during initialization."));
+        var app = new App(
+            Task.FromResult(PackId.Luminous),
+            () => throw new InvalidOperationException("Startup should not run during initialization.")
+        );
         app.Initialize();
 
         Assert.Equal("Luminous & Classic Launcher", app.Name);
