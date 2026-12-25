@@ -23,7 +23,7 @@ public class ModLibraryTests
 
         fixture.Library.Move(first, -1);
         fixture.Library.Move(third, 9);
-        fixture.Library.Change(first with { OnFor = ["classic"] });
+        fixture.Library.Change(first.Id, mod => mod with { OnFor = ["classic"] });
 
         var restarted = fixture.Restart();
         Assert.Equal(["first", "second", "third"], restarted.Mods.Select(mod => mod.Id));

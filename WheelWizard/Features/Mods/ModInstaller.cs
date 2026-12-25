@@ -61,8 +61,10 @@ public sealed class ModInstaller(IModLibrary library, IFileSystem files, TimePro
         {
             ClearLeftovers();
             var isArchive = files.File.Exists(source) && ArchiveTypes.Contains(files.Path.GetExtension(source).ToLowerInvariant());
-            var names = isArchive ? ListArchive(source) : ListFiles(source);
+            var names = (isArchive ? ListArchive(source) : ListFiles(source, cancellationToken)).Take(ModContent.MaxFiles + 1).ToList();
             var content = ModContent.Read(names);
+            if (names.Count > ModContent.MaxFiles || content.IsTooLarge)
+                return Fail(t("mods.too_many_files"));
             if (content.Parts.Count == 0)
                 return Fail(ReasonForNothing(content, names));
 
@@ -142,22 +144,28 @@ public sealed class ModInstaller(IModLibrary library, IFileSystem files, TimePro
             : t("mods.nothing_for_the_game");
     }
 
-    private List<string> ListArchive(string source)
+    private IEnumerable<string> ListArchive(string source)
     {
         using var stream = files.File.OpenRead(source);
         using var archive = ArchiveFactory.OpenArchive(stream);
-        return [.. archive.Entries.Where(entry => !entry.IsDirectory).Select(entry => Normalize(entry.Key))];
+        foreach (var entry in archive.Entries.Where(entry => !entry.IsDirectory))
+            yield return Normalize(entry.Key);
     }
 
-    private List<string> ListFiles(string source) =>
-        files.Directory.Exists(source)
-            ?
-            [
-                .. files
-                    .Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
-                    .Select(file => Normalize(files.Path.GetRelativePath(source, file))),
-            ]
-            : [files.Path.GetFileName(source)];
+    private IEnumerable<string> ListFiles(string source, CancellationToken cancellationToken)
+    {
+        if (!files.Directory.Exists(source))
+        {
+            yield return files.Path.GetFileName(source);
+            yield break;
+        }
+
+        foreach (var file in files.Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return Normalize(files.Path.GetRelativePath(source, file));
+        }
+    }
 
     private static string Normalize(string? path) => (path ?? "").Replace('\\', '/').Trim('/');
 

@@ -54,6 +54,21 @@ public class ModInstallerTests
     }
 
     [Fact]
+    public async Task ArchiveWithTooManyFolders_IsNotUnpacked()
+    {
+        var fixture = new ModFixture();
+        var archive = Zip(
+            fixture,
+            [.. from folder in Enumerable.Range(0, ModContent.MaxParts + 1) select ($"{folder}/la_bike-fk.szs", "x")]
+        );
+
+        var result = await Installer(fixture).UnpackAsync(archive, new("Mod"));
+
+        Assert.Contains("far more files or folders", result.Error!.Message);
+        Assert.Empty(fixture.Files.Directory.GetDirectories(fixture.Library.FolderPath));
+    }
+
+    [Fact]
     public async Task BrokenArchive_LeavesNothingBehind()
     {
         var fixture = new ModFixture();

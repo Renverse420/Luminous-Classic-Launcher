@@ -66,15 +66,20 @@ public sealed class ModActions(
     /// <summary>Asks which of the mod's versions to use, and uses it.</summary>
     public async Task ChooseVersionAsync(InstalledMod mod)
     {
-        if (await new ModVersionsWindow(mod).AskAsync() is { } chosen && await SucceedsAsync(library.Change(chosen)))
+        if (
+            await new ModVersionsWindow(mod).AskAsync() is { } chosen
+            && await SucceedsAsync(library.Change(mod.Id, current => current with { Parts = chosen.Parts }))
+        )
             await PlaceAsync();
     }
 
-    /// <summary>Switches a mod on or off for the pack that is selected.</summary>
-    public async Task<bool> SwitchAsync(InstalledMod mod, bool isOn)
+    /// <summary>Switches a mod on or off for a pack.</summary>
+    public async Task<bool> SwitchAsync(InstalledMod mod, PackDefinition pack, bool isOn)
     {
-        var pack = paths.ActivePack.Key;
-        var changed = library.Change(mod with { OnFor = isOn ? [.. mod.OnFor.Except([pack]), pack] : [.. mod.OnFor.Except([pack])] });
+        var changed = library.Change(
+            mod.Id,
+            current => current with { OnFor = [.. current.OnFor.Except([pack.Key]), .. isOn ? new[] { pack.Key } : []] }
+        );
         if (!await SucceedsAsync(changed))
             return false;
         await PlaceAsync();
@@ -127,6 +132,12 @@ public sealed class ModActions(
         catch (OperationCanceledException)
         {
             return false;
+        }
+        catch (Exception exception)
+        {
+            // From a click, so nobody else would catch it: the launcher would close.
+            logger.LogError(exception, "The mod could not be added");
+            result = new OperationError { Message = t("mods.unreadable", new { reason = exception.Message }), Exception = exception };
         }
         finally
         {
