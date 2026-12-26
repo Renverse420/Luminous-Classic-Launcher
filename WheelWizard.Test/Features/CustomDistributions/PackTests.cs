@@ -11,7 +11,9 @@ using WheelWizard.Settings.Types;
 using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.Platform;
 using WheelWizard.Shared.Processes;
+using WheelWizard.Test.Features.TrackUpdates;
 using WheelWizard.Test.Shared;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Test.Features.CustomDistributions;
 
@@ -504,6 +506,27 @@ public class PackTests
         Assert.All(cards, card => Assert.Equal((5, 8), (card.FreeBytes, card.TotalBytes)));
     }
 
+    [Fact]
+    public async Task SdCard_WhatATrackUpdateTookAwayGoesFromTheCardToo()
+    {
+        var fixture = new Fixture();
+        fixture.Publish(("luminous-beta-142", "Luminous Redux v2 Beta 142.zip", Zip(Full(142))));
+        Assert.True((await fixture.Distribution(Packs.Luminous).InstallAsync(new())).IsSuccess);
+        fixture.Tracks.GetGoneFiles(Packs.Luminous).Returns(["Ghosts/Experts/1_150.rkg", "Tracks/9.szs"]);
+        const string old = "/card/LumReduxBETA/Ghosts/Experts/1_150.rkg";
+        const string own = "/card/LumReduxBETA/Ghosts/Experts/2_150.rkg";
+        fixture.Write(old, "driven on the old track");
+        fixture.Write(own, "another");
+        var sd = fixture.SdCard();
+
+        var plan = sd.Plan(Packs.Luminous, "/card", includeWads: false).Value;
+        Assert.Equal(fixture.Fs.Path.GetFullPath(old), fixture.Fs.Path.GetFullPath(Assert.Single(plan.Outdated)));
+        Assert.True((await sd.CopyAsync(plan, new())).IsSuccess);
+
+        Assert.False(fixture.Fs.File.Exists(old));
+        Assert.True(fixture.Fs.File.Exists(own));
+    }
+
     [Theory]
     [InlineData("macos", false)]
     [InlineData("windows", true)]
@@ -547,7 +570,7 @@ public class PackTests
             Assert.Equal(formatName, drive.FormatName);
             Assert.True(drive.FreeBytes > 0);
             var copy = new SdCopyFile("Riivolution/pack.xml", source, $"{card}/Riivolution/pack.xml", 10);
-            Assert.True((await sd.CopyAsync(new([copy], 10, 0), new())).IsSuccess);
+            Assert.True((await sd.CopyAsync(new([copy], 10, 0, []), new())).IsSuccess);
 
             Assert.Equal("<wiidisc/>", files.File.ReadAllText(copy.Destination));
             Assert.Equal([copy.Destination], files.Directory.GetFiles($"{card}/Riivolution"));
@@ -658,9 +681,13 @@ public class PackTests
                 Settings,
                 DownloadService,
                 Paths,
-                Releases
+                Releases,
+                Tracks
             );
         }
+
+        /// <summary>A room server that never has any (the ones that do are in TrackUpdateTests).</summary>
+        public ITrackUpdateService Tracks { get; } = NoTrackUpdates.Make();
 
         public PackDistribution Distribution(PackDefinition pack) => Distributions.Get(pack);
 
@@ -670,7 +697,7 @@ public class PackTests
             environment.IsWindows.Returns(system == "windows");
             environment.IsMacOS.Returns(system == "macos");
             environment.IsLinux.Returns(system == "linux");
-            return new(files ?? Fs, Paths, Distributions, environment, NullLogger<SdCardInstaller>.Instance);
+            return new(files ?? Fs, Paths, Distributions, Tracks, environment, NullLogger<SdCardInstaller>.Instance);
         }
 
         /// <summary>What the releases repository holds from now on: (tag, asset name, zip bytes).</summary>

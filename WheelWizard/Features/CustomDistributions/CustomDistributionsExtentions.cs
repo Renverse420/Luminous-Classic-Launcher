@@ -1,3 +1,5 @@
+using WheelWizard.TrackUpdates;
+
 namespace WheelWizard.CustomDistributions;
 
 public static class CustomDistributionsExtentions
@@ -20,6 +22,7 @@ public static class CustomDistributionsExtentions
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddSingleton<IPackReleaseService, PackReleaseService>();
         services.AddSingleton<ICustomDistributionPaths, CustomDistributionPaths>();
+        services.AddTrackUpdates();
         services.AddSingleton<ICustomDistributionSingletonService, CustomDistributionSingletonService>();
         services.AddSingleton<ISdCardInstaller, SdCardInstaller>();
         services.AddSingleton<WheelWizard.Native.IRetroWfcLogin, WheelWizard.Native.RetroWfcLogin>();

@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Microsoft.Extensions.Logging;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.CustomDistributions;
 
@@ -27,13 +28,23 @@ public class CustomDistributionSingletonService : ICustomDistributionSingletonSe
         ISettingsManager settings,
         IDownloadService downloads,
         ICustomDistributionPaths paths,
-        IPackReleaseService releases
+        IPackReleaseService releases,
+        ITrackUpdateService tracks
     )
     {
         _paths = paths;
         _packs = Packs.All.ToDictionary(
             pack => pack.Id,
-            pack => new PackDistribution(pack, fileSystem, loggers.CreateLogger<PackDistribution>(), settings, downloads, paths, releases)
+            pack => new PackDistribution(
+                pack,
+                fileSystem,
+                loggers.CreateLogger<PackDistribution>(),
+                settings,
+                downloads,
+                paths,
+                releases,
+                tracks
+            )
         );
     }
 
