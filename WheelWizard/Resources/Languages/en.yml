@@ -106,6 +106,15 @@ en:
     dolphin: Dolphin
     general: General
     other: Other
+  changelog:
+    installed: "%{pack} · %{beta} installed"
+    installed_mark: "Installed"
+    new_mark: "Not installed yet"
+    not_installed: "%{pack} isn't installed yet"
+    page_info: "What changed in every beta. It is the list the game itself shows: press Changelog on the license page, or in Check for Updates."
+    problem_body: "It comes with the pack. Without the pack, the launcher gets it from the newest beta on the internet."
+    problem_title: "The changelog couldn't be read"
+    retry: "Try again"
   component:
     dropdown:
       empty: No options found
@@ -168,6 +177,7 @@ en:
       none: Nobody online yet
       one: 1 player online
       other: '%{count} players online'
+    whats_new: "What's new"
   hover:
     friends_online:
       none: There are currently no friends online
@@ -519,6 +529,7 @@ en:
     window_scale: Window Scale
     launch_on_startup: Launch on startup
   page_title:
+    changelog: Changelog
     friends: Friends
     home: Home
     mods: Mods

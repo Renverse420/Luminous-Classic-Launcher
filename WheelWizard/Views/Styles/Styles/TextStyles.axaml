@@ -39,6 +39,7 @@
         <Setter Property="Foreground" Value="{DynamicResource MutedTextColor}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="24,18,10,6" />
+        <Style Selector="^.folded"><Setter Property="Margin" Value="24,0,10,-2" /></Style>
     </Style>
 
     <Style Selector="TextBlock.TinyText, SelectableTextBlock.TinyText">
