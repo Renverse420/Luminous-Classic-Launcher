@@ -8,8 +8,10 @@ public sealed class ChangelogCard(PackChangelog changelog, ChangelogBeta beta)
     public string Name => beta.Name;
     public IReadOnlyList<string> Changes => beta.Changes;
 
-    /// <summary>The beta that is on this computer.</summary>
-    public bool IsInstalled { get; } = changelog.Installed is { } installed && beta.Number == installed.Number;
+    /// <summary>The beta that is on this computer, and the track update.</summary>
+    public bool IsInstalled { get; } =
+        changelog.Installed is { } installed
+        && (beta.TrackUpdate is { } number ? number == changelog.InstalledTracks : beta.Number == installed.Number);
 
     /// <summary>Out, but not on this computer yet. Without the pack that is every beta, so none is marked.</summary>
     public bool IsNew { get; } = changelog.Installed is not null && !changelog.IsInstalled(beta);

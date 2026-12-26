@@ -8,6 +8,7 @@ using WheelWizard.Models.Enums;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.IO;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.CustomDistributions;
 
@@ -23,7 +24,8 @@ public sealed class PackDistribution(
     ISettingsManager settings,
     IDownloadService downloads,
     ICustomDistributionPaths paths,
-    IPackReleaseService releases
+    IPackReleaseService releases,
+    ITrackUpdateService tracks
 ) : IDistribution
 {
     public PackDefinition Pack => pack;
@@ -35,6 +37,10 @@ public sealed class PackDistribution(
     private string Root => paths.GetRootFolderPath(pack);
 
     public PackVersion? InstalledVersion => fileSystem.File.Exists(paths.GetXmlFilePath(pack)) ? paths.ReadVersion(pack) : null;
+
+    /// <summary>"Beta 159", or "Beta 159, Track Update 4" with tracks that came after it. Nothing when the pack isn't installed.</summary>
+    public string? InstalledName =>
+        InstalledVersion is { } version ? TrackUpdate.WithBeta(version.Name, tracks.GetInstalledNumber(pack)) : null;
 
     public SemVersion? GetCurrentVersion() => InstalledVersion is { } version ? new SemVersion(version.Number, 0, 0) : null;
 
@@ -112,6 +118,7 @@ public sealed class PackDistribution(
             {
                 if (list.Value.All(release => release.Full is null))
                     return Fail($"There is no release of {pack.Title} to download yet.");
+                await BringTracksAsync(operation);
                 return Ok(); // already the newest
             }
 
@@ -139,6 +146,7 @@ public sealed class PackDistribution(
             var now = InstalledVersion;
             if (now?.Number != plan.To)
                 return Fail($"{pack.Title} should be {pack.BetaWord} {plan.To} now, but its Version.txt says {now?.Name ?? "nothing"}.");
+            await BringTracksAsync(operation);
             return Ok();
         }
         catch (OperationCanceledException) when (operation.CancellationToken.IsCancellationRequested)
@@ -150,6 +158,19 @@ public sealed class PackDistribution(
             logger.LogError(exception, "Installing {Pack} failed", pack.Title);
             return Fail($"Could not install {pack.Title}: {exception.Message}");
         }
+    }
+
+    /// <summary>
+    /// The tracks that were published after the beta's zip was made. All of the track update's files are looked at, whatever the folder
+    /// says it has: a patch zip can't take files away. The pack is installed without it, too; Play tries again.
+    /// </summary>
+    private async Task BringTracksAsync(DistributionOperation operation)
+    {
+        if (await tracks.FindAsync(pack, evenIfInstalled: true, operation.CancellationToken) is not { } update)
+            return;
+        var result = await tracks.InstallAsync(pack, update, operation);
+        if (result.IsFailure)
+            logger.LogWarning("{Pack} is installed without {Update}: {Problem}", pack.Title, update.Name, result.Error.Message);
     }
 
     /// <summary>Downloads one zip (or takes a whole earlier download), checks it, unpacks it and moves it into the root.</summary>

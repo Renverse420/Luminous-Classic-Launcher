@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using Microsoft.Extensions.Logging;
 using WheelWizard.Shared.IO;
 using WheelWizard.Shared.Platform;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.CustomDistributions;
 
@@ -30,7 +31,8 @@ public sealed record SdCardDrive(string RootPath, string Label, string Format, l
     public bool IsFat32 => FormatName.Equals("FAT32", StringComparison.OrdinalIgnoreCase);
 }
 
-public sealed record SdCopyPlan(IReadOnlyList<SdCopyFile> Files, long BytesToCopy, int Unchanged);
+/// <param name="Outdated">Files on the card that a track update has taken out of the pack: the ghost of a track that was replaced would drive on the new one.</param>
+public sealed record SdCopyPlan(IReadOnlyList<SdCopyFile> Files, long BytesToCopy, int Unchanged, IReadOnlyList<string> Outdated);
 
 /// <param name="Relative">'/'-separated, the same below the pack's root and the card's root.</param>
 public sealed record SdCopyFile(string Relative, string Source, string Destination, long Size);
@@ -58,6 +60,7 @@ public sealed class SdCardInstaller(
     IFileSystem fileSystem,
     ICustomDistributionPaths paths,
     ICustomDistributionSingletonService distributions,
+    ITrackUpdateService tracks,
     IRuntimeEnvironment environment,
     ILogger<SdCardInstaller> logger
 ) : ISdCardInstaller
@@ -171,7 +174,12 @@ public sealed class SdCardInstaller(
             bytes += size;
         }
 
-        return Ok(new SdCopyPlan(files, bytes, unchanged));
+        var outdated = tracks
+            .GetGoneFiles(pack)
+            .Select(relative => fileSystem.Path.Combine([cardRoot, pack.PackFolder, .. relative.Split('/')]))
+            .Where(path => fileSystem.File.Exists(path))
+            .ToList();
+        return Ok(new SdCopyPlan(files, bytes, unchanged, outdated));
     }
 
     public async Task<OperationResult<SdCopyResult>> CopyAsync(SdCopyPlan plan, DistributionOperation operation)
@@ -197,6 +205,8 @@ public sealed class SdCardInstaller(
                 operation.Report(new(Message: file.Relative, Percent: percent));
             }
 
+            foreach (var path in plan.Outdated)
+                fileSystem.File.Delete(path);
             return Ok(new SdCopyResult(plan.Files.Count, plan.Unchanged, copied));
         }
         catch (OperationCanceledException) when (operation.CancellationToken.IsCancellationRequested)
