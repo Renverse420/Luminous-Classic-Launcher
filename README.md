@@ -10,7 +10,7 @@ The two pictures at the top of the sidebar switch between Luminous Redux and CTG
 
 | Luminous Redux | CTGP Classic |
 | :---: | :---: |
-| ![Luminous Redux](docs/images/1.6.0/home-luminous.jpg) | ![CTGP Classic](docs/images/1.6.0/home-classic.jpg) |
+| ![Luminous Redux](docs/images/1.7.0/home-luminous.jpg) | ![CTGP Classic](docs/images/1.7.0/home-classic.jpg) |
 
 ### Install and update
 
@@ -18,7 +18,15 @@ Packs come from the releases of [Luminous-Classic-Releases](https://github.com/R
 
 | An update on its way | Settings > Packs |
 | :---: | :---: |
-| ![An update on its way](docs/images/1.6.0/update.jpg) | ![Settings > Packs](docs/images/1.6.0/packs.jpg) |
+| ![An update on its way](docs/images/1.7.0/update.jpg) | ![Settings > Packs](docs/images/1.7.0/packs.jpg) |
+
+### Changelog
+
+What changed in every beta of the chosen pack, from the sidebar or from *What's new* on Home. It is the same list as the game's own Changelog. Betas that are out but not installed yet are marked, so you can read what an update brings before you take it; this works without the pack, too.
+
+| What changed in every beta | An update's changes, before you take it |
+| :---: | :---: |
+| ![What changed in every beta](docs/images/1.7.0/changelog.jpg) | ![An update's changes, before you take it](docs/images/1.7.0/changelog-new.jpg) |
 
 ### Your files stay yours
 
@@ -36,7 +44,7 @@ Everything goes through the pack's `My Stuff` folder: the pack itself stays as i
 
 | Your mods | Mods on GameBanana |
 | :---: | :---: |
-| ![Your mods](docs/images/1.6.0/mods.jpg) | ![Mods on GameBanana](docs/images/1.6.0/mods-online.jpg) |
+| ![Your mods](docs/images/1.7.0/mods.jpg) | ![Mods on GameBanana](docs/images/1.7.0/mods-online.jpg) |
 
 ### Wii and Wii U
 
@@ -56,11 +64,11 @@ Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and th
 
 | Luminous & Classic rooms on Retro WFC | Direct Connection worldwides |
 | :---: | :---: |
-| ![Luminous & Classic rooms on Retro WFC](docs/images/1.6.0/rooms.jpg) | ![Direct Connection worldwides](docs/images/1.6.0/rooms-direct.jpg) |
+| ![Luminous & Classic rooms on Retro WFC](docs/images/1.7.0/rooms.jpg) | ![Direct Connection worldwides](docs/images/1.7.0/rooms-direct.jpg) |
 
 | Who is in a room | Your friends and where they play |
 | :---: | :---: |
-| ![Who is in a room](docs/images/1.6.0/room-details.jpg) | ![Your friends and where they play](docs/images/1.6.0/friends.jpg) |
+| ![Who is in a room](docs/images/1.7.0/room-details.jpg) | ![Your friends and where they play](docs/images/1.7.0/friends.jpg) |
 
 ### Everything else from Wheel Wizard
 
@@ -68,7 +76,7 @@ Dolphin set-up (or a managed Dolphin), the Mii editor, licenses, friends.
 
 | Licenses | Miis |
 | :---: | :---: |
-| ![Licenses](docs/images/1.6.0/profile.jpg) | ![Miis](docs/images/1.6.0/miis.jpg) |
+| ![Licenses](docs/images/1.7.0/profile.jpg) | ![Miis](docs/images/1.7.0/miis.jpg) |
 
 ### Installed or portable
 
@@ -115,6 +123,7 @@ WiiCompiled by patchzyy (GPL-3.0) translates Mario Kart Wii's PowerPC code into 
    - The pack's instructions stay exactly as they are: Retro WFC lets a pack in by the hash of its code, and the program reports the hash of the code it was made from. WiiCompiled ends a program that writes into the game's instructions, as the packs do for their Deflicker setting, so its runtime (compiled here too) is told to allow those few places. The setting has no effect in the native version.
    - Retro WFC's login code is built in. On a console the pack downloads it at every login and runs it, which a program translated beforehand can't do. The launcher downloads it from the same server, checks the server's signature as the consoles do (`RetroWfcLogin.cs`), and WiiCompiled's translator turns it into a part of the program. Play asks the server whether it is still the same (at most every 10 minutes) and builds again when it isn't. When the server can't be reached for the first build, everything but Retro WFC works, and the next Play with a connection adds it.
    - On Direct Connection that code has nothing to do, and the packs take it out of the game there. The native version can't, so its runtime keeps the two things of it away that need a login (`LoginCodePort.cs`): a network port of its own, where a Direct Connection host needs the port its join code stands for, and reports to the server.
+   - The packs tell Discord what the player is doing at every loading screen. WiiCompiled passed that on right there and waited up to a second for Discord's greeting, and the whole game stood still when Discord didn't answer. The programs built here have a thread of their own for it (`DiscordThread.cs`), so the game never waits for Discord.
 4. The program goes to `Native\<Pack>` in the launcher's data folder, with WiiCompiled's portable settings pointing at the disc's files and the installed pack. Saves are the pack's own (`riivolution/save`), the same files Dolphin uses. The native programs have a NAND of their own (the packs' settings and VR are in it); Dolphin's Miis are copied there at every start. On a Mac it is an app with the pack's name and icon. In the game, F10 (Fn+F10 on most Macs) opens WiiCompiled's settings: graphics, sound, and which controller (or the keyboard) each player uses; without a controller, pick the keyboard there first.
 
 On a Mac, macOS asks once for each pack whether it may find devices on your local network. Click **Allow**: without it, Direct Connection rooms with another computer in your home are not found. You can change it later in System Settings > Privacy & Security > Local Network.

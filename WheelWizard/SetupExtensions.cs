@@ -2,6 +2,7 @@ using WheelWizard.ApplicationData;
 using WheelWizard.ApplicationLifecycle;
 using WheelWizard.AutoUpdating;
 using WheelWizard.Branding;
+using WheelWizard.Changelog;
 using WheelWizard.CustomCharacters;
 using WheelWizard.CustomDistributions;
 using WheelWizard.DiscImages;
@@ -43,6 +44,7 @@ public static class SetupExtensions
         services.AddMiiAnimations();
         services.AddCustomDistributionService();
         services.AddMods();
+        services.AddChangelog();
         services.AddOnboarding();
         services.AddPresentation();
     }

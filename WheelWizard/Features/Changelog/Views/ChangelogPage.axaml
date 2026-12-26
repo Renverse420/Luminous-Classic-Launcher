@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             mc:Ignorable="d" d:DesignWidth="826" d:DesignHeight="656"
+             xmlns:loc="clr-namespace:WheelWizard.Localization"
+             xmlns:components="clr-namespace:WheelWizard.Views.Components"
+             xmlns:changelog="clr-namespace:WheelWizard.Changelog.Views"
+             x:Class="WheelWizard.Changelog.Views.ChangelogPage" ClipToBounds="False"
+             x:DataType="changelog:ChangelogPage">
+    <UserControl.Styles>
+        <!-- The betas' names have the color they have in the game's Changelog -->
+        <Style Selector="TextBlock.BetaName">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#FFC832" />
+        </Style>
+        <Style Selector="TextBlock.BetaChange">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="Foreground" Value="{DynamicResource Neutral100}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="{StaticResource TopRowSize}" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Classes="PageLine" />
+
+        <Grid Grid.Row="0" ColumnDefinitions="Auto,Auto,*" VerticalAlignment="Center">
+            <TextBlock Text="{loc:T page_title.changelog}" Classes="PageTitleText" />
+            <Border Grid.Column="1" Classes="PageInfo" ToolTip.Tip="{loc:T changelog.page_info}">
+                <PathIcon />
+            </Border>
+            <TextBlock Grid.Column="2" x:Name="PackText" Margin="18,3,12,0" FontSize="13.5" VerticalAlignment="Center"
+                       Foreground="{DynamicResource MutedTextColor}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" x:Name="BetaList" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto"
+                      IsScrollInertiaEnabled="True">
+            <ItemsControl ItemsSource="{Binding Betas}" Margin="0,16,0,20">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><StackPanel Spacing="10" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="changelog:ChangelogCard">
+                        <Border Classes="Card" Padding="18,13,18,15">
+                            <StackPanel Spacing="7">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Classes="BetaName" Text="{Binding Name}" VerticalAlignment="Center" />
+                                    <components:StatusBadge Variant="Success" Text="{loc:T changelog.installed_mark}" IsVisible="{Binding IsInstalled}"
+                                                            VerticalAlignment="Center" />
+                                    <components:StatusBadge Variant="Brand" Text="{loc:T changelog.new_mark}" IsVisible="{Binding IsNew}"
+                                                            VerticalAlignment="Center" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Changes}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate><StackPanel Spacing="3" /></ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="sys:String">
+                                            <Grid ColumnDefinitions="15,*">
+                                                <TextBlock Classes="BetaChange" Text="-" />
+                                                <TextBlock Grid.Column="1" Classes="BetaChange" Text="{Binding}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <components:Spinner Grid.Row="1" x:Name="LoadingSpinner" Width="34" Height="34" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            IsVisible="False" />
+        <StackPanel Grid.Row="1" x:Name="ProblemView" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="20" IsVisible="False">
+            <components:EmptyPageInfo IconData="{StaticResource Scroll}" Title="{loc:T changelog.problem_title}" BodyText="{loc:T changelog.problem_body}" />
+            <components:ActionButton HorizontalAlignment="Center" Tone="Secondary" IconData="{StaticResource Refresh}" Text="{loc:T changelog.retry}"
+                                     Click="Retry_OnClick" />
+        </StackPanel>
+    </Grid>
+</UserControl>
