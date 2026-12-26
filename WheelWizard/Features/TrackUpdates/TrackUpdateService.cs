@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Shared.IO;
 
@@ -50,6 +51,7 @@ public sealed class TrackUpdateService(
     IHttpClientFactory clients,
     ICustomDistributionPaths paths,
     IFileSystem fileSystem,
+    ILauncherPlacement placement,
     ILogger<TrackUpdateService> logger
 ) : ITrackUpdateService
 {
@@ -71,7 +73,7 @@ public sealed class TrackUpdateService(
     /// <summary>What <see cref="GetGoneFiles"/> needs, next to the pack's manifest.</summary>
     private sealed record InstalledList(int Number, IReadOnlyList<string> Gone);
 
-    /// <summary>A file an installation changes, below the pack's folder. Its number in the plan is its name in the work folder.</summary>
+    /// <summary>A file an installation changes, below the pack's folder.</summary>
     private sealed record PlannedFile(string Path, bool WasThere, bool IsGone);
 
     private readonly ConcurrentDictionary<PackId, TracksText> _texts = new();
@@ -84,12 +86,21 @@ public sealed class TrackUpdateService(
     private string ListPath(PackDefinition pack) => fileSystem.Path.Combine(paths.GetRootFolderPath(pack), "track-update.json");
 
     /// <summary>
-    /// An installation's work folder, next to the pack's: <c>new\n</c> is the plan's file n before it is in its place, <c>old\n</c> what was
-    /// there before. With a plan in it an installation has begun and not ended.
+    /// An installation's work folder, next to the pack's: <c>new</c> has the new files until they are in their places, <c>old</c> what was
+    /// there before, both laid out as the pack's folder. With a plan in it an installation has begun and not ended.
     /// </summary>
     private string WorkFolder(PackDefinition pack) => fileSystem.Path.Combine(paths.GetRootFolderPath(pack), "track-update");
 
+    private string InWork(PackDefinition pack, string which, string relative) =>
+        fileSystem.Path.Combine([WorkFolder(pack), which, .. relative.Split('/')]);
+
     private string PlanPath(PackDefinition pack) => fileSystem.Path.Combine(WorkFolder(pack), "plan.json");
+
+    /// <summary>
+    /// Nobody changes the tracks of a running game: it has their list in its memory and takes each track from the folder, so it would race
+    /// on other tracks than the ones it names. (Not every system keeps open files from being replaced.)
+    /// </summary>
+    private bool CanChangeFiles => !placement.IsGameRunning;
 
     public int GetInstalledNumber(PackDefinition pack) => GetInstalledText(pack).Number;
 
@@ -122,12 +133,21 @@ public sealed class TrackUpdateService(
         }
     }
 
+    /// <summary>
+    /// What the update takes away. Not a file that it also has with other capitals: most disks take both names for the same file.
+    /// </summary>
+    private static List<TrackUpdateFile> GoneFiles(TrackUpdate update)
+    {
+        var there = update.Files.Where(file => !file.IsGone).Select(file => file.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return update.Files.Where(file => file.IsGone && !there.Contains(file.Path)).ToList();
+    }
+
     /// <summary>The update is in by now, whether this works or not: without it an SD card only keeps a few old files.</summary>
     private void SaveGoneFiles(PackDefinition pack, TrackUpdate update)
     {
         try
         {
-            var gone = update.Files.Where(file => file.IsGone).Select(file => TrackUpdate.InPackFolder(file.Path)).ToList();
+            var gone = GoneFiles(update).Select(file => TrackUpdate.InPackFolder(file.Path)).ToList();
             fileSystem.File.WriteAllText(ListPath(pack), JsonSerializer.Serialize(new InstalledList(update.Number, gone)));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -199,12 +219,16 @@ public sealed class TrackUpdateService(
     public async Task<OperationResult> InstallAsync(PackDefinition pack, TrackUpdate update, DistributionOperation operation)
     {
         var downloads = fileSystem.Path.Combine(paths.GetDownloadFolderPath(pack), "Tracks");
-        if (!TakeBackHalfInstalled(pack))
-            return Fail($"{update.Name} could not be installed: {pack.Title}'s files are in use. Close the game and try again.");
+        if (!CanChangeFiles || !TakeBackHalfInstalled(pack))
+            return Fail($"{update.Name} was not installed: a game or Dolphin is still open. Close it, then press Play again.");
         try
         {
             operation.Report(new(Message: $"Looking at {pack.Title}'s tracks", CanCancel: true));
-            var wanted = await Task.Run(() => update.Files.Where(file => !IsThere(pack, file)).ToList(), operation.CancellationToken);
+            var gone = GoneFiles(update);
+            var wanted = await Task.Run(
+                () => update.Files.Where(file => file.IsGone ? gone.Contains(file) && !IsThere(pack, file) : !IsThere(pack, file)).ToList(),
+                operation.CancellationToken
+            );
             var files = wanted.Where(file => !file.IsGone).ToList();
 
             fileSystem.Directory.CreateDirectory(downloads);
@@ -268,74 +292,73 @@ public sealed class TrackUpdateService(
     /// </summary>
     private void PutInPlace(PackDefinition pack, IReadOnlyList<TrackUpdateFile> files, string downloads)
     {
-        var work = WorkFolder(pack);
-        var (newFolder, oldFolder) = (fileSystem.Path.Combine(work, "new"), fileSystem.Path.Combine(work, "old"));
-        fileSystem.Directory.CreateDirectory(newFolder);
-        fileSystem.Directory.CreateDirectory(oldFolder);
-        // Tracks.txt last: it says that all the others are there
-        var ordered = files.OrderBy(file => file.Path.EndsWith(TracksText.FileName, StringComparison.Ordinal)).ToList();
-        var plan = ordered
-            .Select(file => TrackUpdate.InPackFolder(file.Path))
-            .Select((path, i) => new PlannedFile(path, fileSystem.File.Exists(InFolder(pack, path)), ordered[i].IsGone))
-            .ToList();
-        for (var i = 0; i < ordered.Count; i++)
-            if (!ordered[i].IsGone)
-                fileSystem.File.Copy(
-                    fileSystem.Path.Combine(downloads, ordered[i].Sha256),
-                    fileSystem.Path.Combine(newFolder, $"{i}"),
-                    true
-                );
+        foreach (var file in files.Where(file => !file.IsGone))
+        {
+            using var from = fileSystem.File.OpenRead(fileSystem.Path.Combine(downloads, file.Sha256));
+            using var to = fileSystem.File.Create(WithFolder(InWork(pack, "new", TrackUpdate.InPackFolder(file.Path))));
+            from.CopyTo(to);
+            to.Flush(flushToDisk: true); // else a file could be empty after a power cut, and nobody would look at it again
+        }
 
+        // Tracks.txt last: it says that all the others are there
+        var plan = files
+            .OrderBy(file => file.Path.EndsWith(TracksText.FileName, StringComparison.Ordinal))
+            .Select(file => (Path: TrackUpdate.InPackFolder(file.Path), file.IsGone))
+            .Select(file => new PlannedFile(file.Path, fileSystem.File.Exists(InFolder(pack, file.Path)), file.IsGone))
+            .ToList();
         var planPath = PlanPath(pack);
-        using (var stream = fileSystem.File.Create(planPath + ".new"))
+        using (var stream = fileSystem.File.Create(WithFolder(planPath + ".new")))
         {
             JsonSerializer.Serialize(stream, plan);
             stream.Flush(flushToDisk: true);
         }
 
         fileSystem.File.Move(planPath + ".new", planPath, overwrite: true);
-        for (var i = 0; i < plan.Count; i++)
+        foreach (var file in plan)
         {
-            var target = InFolder(pack, plan[i].Path);
-            if (plan[i].WasThere)
-                fileSystem.File.Move(target, fileSystem.Path.Combine(oldFolder, $"{i}"), overwrite: true);
-            if (plan[i].IsGone)
-                continue;
-            fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(target)!);
-            fileSystem.File.Move(fileSystem.Path.Combine(newFolder, $"{i}"), target);
+            var target = InFolder(pack, file.Path);
+            if (file.WasThere)
+                fileSystem.File.Move(target, WithFolder(InWork(pack, "old", file.Path)), overwrite: true);
+            if (!file.IsGone)
+                fileSystem.File.Move(InWork(pack, "new", file.Path), WithFolder(target));
         }
 
         fileSystem.File.Delete(planPath);
-        DeleteFolder(work);
+        DeleteFolder(WorkFolder(pack));
+    }
+
+    private string WithFolder(string path)
+    {
+        fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(path)!);
+        return path;
     }
 
     public bool TakeBackHalfInstalled(PackDefinition pack)
     {
-        var work = WorkFolder(pack);
         try
         {
-            if (!fileSystem.Directory.Exists(work))
+            if (!fileSystem.Directory.Exists(WorkFolder(pack)))
                 return true;
-            var planPath = PlanPath(pack);
-            if (fileSystem.File.Exists(planPath))
+            if (fileSystem.File.Exists(PlanPath(pack)))
             {
-                var plan = ReadPlan(planPath);
-                for (var i = 0; i < plan.Count; i++)
+                if (!CanChangeFiles)
+                    return false;
+                foreach (var file in ReadPlan(pack))
                 {
-                    var target = InFolder(pack, plan[i].Path);
-                    var old = fileSystem.Path.Combine(work, "old", $"{i}");
+                    var target = InFolder(pack, file.Path);
+                    var old = InWork(pack, "old", file.Path);
                     // each step can be done twice: this can be stopped, too
-                    if (plan[i].WasThere && fileSystem.File.Exists(old))
+                    if (file.WasThere && fileSystem.File.Exists(old))
                         fileSystem.File.Move(old, target, overwrite: true);
-                    else if (!plan[i].WasThere && fileSystem.File.Exists(target))
+                    else if (!file.WasThere && fileSystem.File.Exists(target))
                         fileSystem.File.Delete(target);
                 }
 
-                fileSystem.File.Delete(planPath);
+                fileSystem.File.Delete(PlanPath(pack));
                 logger.LogWarning("An installation of {Pack}'s tracks had stopped half way: they are as before it", pack.Title);
             }
 
-            DeleteFolder(work);
+            DeleteFolder(WorkFolder(pack));
             return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -345,18 +368,29 @@ public sealed class TrackUpdateService(
         }
     }
 
-    /// <summary>It is written whole before the first file moves; should the disk have damaged it, there is nothing to go by.</summary>
-    private List<PlannedFile> ReadPlan(string path)
+    /// <summary>
+    /// It is written whole before the first file moves. Should the disk have damaged it, the old files still say themselves where they belong;
+    /// new ones that had none before them stay then, and no list names them.
+    /// </summary>
+    private List<PlannedFile> ReadPlan(PackDefinition pack)
     {
         try
         {
-            return JsonSerializer.Deserialize<List<PlannedFile>>(fileSystem.File.ReadAllText(path)) ?? [];
+            if (JsonSerializer.Deserialize<List<PlannedFile>>(fileSystem.File.ReadAllText(PlanPath(pack))) is { } plan)
+                return plan;
         }
         catch (JsonException exception)
         {
             logger.LogWarning(exception, "The plan of a half installed track update can't be read");
-            return [];
         }
+
+        var folder = fileSystem.Path.Combine(WorkFolder(pack), "old");
+        return !fileSystem.Directory.Exists(folder)
+            ? []
+            : fileSystem
+                .Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Select(path => new PlannedFile(fileSystem.Path.GetRelativePath(folder, path).Replace('\\', '/'), true, false))
+                .ToList();
     }
 
     /// <summary>Whether the pack's folder has that file already, or doesn't have it if it is gone.</summary>

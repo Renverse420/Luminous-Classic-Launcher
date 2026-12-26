@@ -305,7 +305,13 @@ public partial class OtherSettings : UserControl
             .AwaitAnswer();
 
         var root = cardRoot;
-        await Tracks.BringUpToDateAsync(pack, Operations); // the card gets the newest tracks
+        var current = await Tracks.BringUpToDateAsync(pack, Operations); // the card gets the newest tracks
+        if (current.IsFailure)
+        {
+            MessageTranslationHelper.ShowMessage(current.Error);
+            return;
+        }
+
         var plan = await Task.Run(() => SdCard.Plan(pack, root, wads));
         if (plan.IsFailure)
         {

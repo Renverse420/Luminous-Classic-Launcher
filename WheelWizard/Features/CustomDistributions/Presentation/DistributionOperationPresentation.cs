@@ -1,10 +1,13 @@
 using WheelWizard.CustomDistributions;
 using WheelWizard.Views.Dialogs;
+using WheelWizard.Views.Shell;
 
 namespace WheelWizard.CustomDistributions.Presentation;
 
 public sealed class DistributionOperationPresentation : IDistributionOperationPresentation
 {
+    public void Warn(string text) => ViewUtils.ShowSnackbar(text, ViewUtils.SnackbarType.Warning);
+
     public async Task<OperationResult> RunAsync(string title, Func<DistributionOperation, Task<OperationResult>> action)
     {
         var window = new ProgressWindow(title);

@@ -7,7 +7,9 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions.Testing;
 using Testably.Abstractions.Testing.FileSystem;
+using WheelWizard.ApplicationData.Placement;
 using WheelWizard.CustomDistributions;
+using WheelWizard.Shared;
 using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Test.Features.TrackUpdates;
@@ -189,13 +191,58 @@ public class TrackUpdateTests
         setup.KeepInUse("1.szs");
         Assert.False(setup.Service.TakeBackHalfInstalled(Packs.Luminous));
         var result = await setup.Service.InstallAsync(Packs.Luminous, update, new());
-        Assert.Contains("in use", result.Error!.Message);
+        Assert.Contains("still open", result.Error!.Message);
+        // Play and the SD card copy stop there, instead of using a mixture
+        Assert.True((await setup.Service.BringUpToDateAsync(Packs.Luminous, Setup.Window())).IsFailure);
 
         setup.GoOn(); // the game is closed
         Assert.NotNull(await setup.Service.FindAsync(Packs.Luminous));
         Assert.Equal(before, setup.All());
         Assert.True((await setup.Service.InstallAsync(Packs.Luminous, update, new())).IsSuccess);
         Assert.Equal(Setup.Two, setup.All());
+    }
+
+    /// <summary>A plan that the disk has damaged: every old file still says itself where it belongs.</summary>
+    [Fact]
+    public async Task ADamagedPlanBringsTheOldTracksBackToo()
+    {
+        using var setup = Setup.WithOneToTwo();
+        var before = setup.All();
+        await setup.StopBeforeTheLastFileAsync();
+        setup.Put("../track-update/plan.json", "[{");
+        Assert.True(setup.Service.TakeBackHalfInstalled(Packs.Luminous));
+        var after = setup.All();
+        Assert.Equal(before, after.Where(file => before.ContainsKey(file.Key)).ToDictionary());
+        Assert.Equal(["CTBRSTM/4_n.brstm", "CTBRSTM/5_n.brstm", "Tracks/4.szs"], after.Keys.Except(before.Keys)); // on no list
+    }
+
+    [Fact]
+    public async Task NobodyChangesTheTracksOfARunningGame()
+    {
+        using var setup = Setup.WithOneToTwo();
+        var before = setup.All();
+        setup.Placement.IsGameRunning.Returns(true);
+        var presentation = Setup.Window();
+        Assert.True((await setup.Service.BringUpToDateAsync(Packs.Luminous, presentation)).IsSuccess); // it plays on with the ones it has
+        presentation.Received(1).Warn(Arg.Is<string>(text => text.Contains("Track Update 2") && text.Contains("still open")));
+        Assert.Equal(before, setup.All());
+
+        setup.Placement.IsGameRunning.Returns(false);
+        Assert.True((await setup.Service.BringUpToDateAsync(Packs.Luminous, presentation)).IsSuccess);
+        Assert.Equal(Setup.Two, setup.All());
+    }
+
+    /// <summary>On most disks both names are the same file: it stays.</summary>
+    [Fact]
+    public async Task AFileThatOnlyGetsOtherCapitalsStays()
+    {
+        using var setup = new Setup();
+        setup.Put("Tracks/arena 2.szs", "an arena");
+        setup.Publish(1, ("/Binaries/Tracks.txt", "1 0\n"), ("/Race/Course/Arena 2.szs", "an arena"), ("/Race/Course/arena 2.szs", null));
+        var update = (await setup.Service.FindAsync(Packs.Luminous))!;
+        Assert.True((await setup.Service.InstallAsync(Packs.Luminous, update, new())).IsSuccess);
+        Assert.Equal("an arena", setup.Get("Tracks/arena 2.szs"));
+        Assert.Empty(setup.Service.GetGoneFiles(Packs.Luminous));
     }
 
     [Fact]
@@ -269,6 +316,7 @@ public class TrackUpdateTests
         public Dictionary<string, byte[]> Files { get; } = [];
         public List<string> Asked { get; } = [];
         public TrackUpdateService Service { get; }
+        public ILauncherPlacement Placement { get; } = Substitute.For<ILauncherPlacement>();
 
         public Setup(int? beta = 159)
         {
@@ -279,7 +327,7 @@ public class TrackUpdateTests
             paths.GetPackFolderPath(Packs.Luminous).Returns(_folder);
             paths.GetDownloadFolderPath(Packs.Luminous).Returns(_files.Path.GetFullPath("Downloads"));
             paths.ReadVersion(Packs.Luminous).Returns(beta is { } number ? new PackVersion(number, $"Beta {number}") : null);
-            Service = new(this, paths, _files, NullLogger<TrackUpdateService>.Instance);
+            Service = new(this, paths, _files, Placement, NullLogger<TrackUpdateService>.Instance);
             Put("Binaries/CodeR.pul", Code(Owner));
             _files.Intercept.Event(OnChange, _ => _isStop is not null);
         }
@@ -352,6 +400,16 @@ public class TrackUpdateTests
                 StringComparer.Ordinal
             );
 
+        /// <summary>A progress window that only lets the work run.</summary>
+        public static IDistributionOperationPresentation Window()
+        {
+            var presentation = Substitute.For<IDistributionOperationPresentation>();
+            presentation
+                .RunAsync(Arg.Any<string>(), Arg.Any<Func<DistributionOperation, Task<OperationResult>>>())
+                .Returns(call => call.Arg<Func<DistributionOperation, Task<OperationResult>>>()(new()));
+            return presentation;
+        }
+
         public bool HasWorkFolder => _files.Directory.Exists(_files.Path.Combine(_folder, "..", "track-update"));
 
         private Func<string, bool>? _isStop;
@@ -370,7 +428,8 @@ public class TrackUpdateTests
         public async Task StopBeforeTheLastFileAsync()
         {
             var update = (await Service.FindAsync(Packs.Luminous))!;
-            (_isStop, _isPowerCut, HasStopped) = (path => path.EndsWith("Tracks.txt", StringComparison.Ordinal), true, false);
+            var setAside = _files.Path.Combine("track-update", "old", "Binaries", "Tracks.txt");
+            (_isStop, _isPowerCut, HasStopped) = (path => path.EndsWith(setAside, StringComparison.Ordinal), true, false);
             await Assert.ThrowsAsync<PowerCutException>(() => Service.InstallAsync(Packs.Luminous, update, new()));
             GoOn();
         }
