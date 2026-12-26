@@ -96,8 +96,10 @@ public sealed partial class NativeBuildService(
     /// writes into the game's instructions (before, the Deflicker setting ended the program at the next race).
     /// 2: Retro WFC's login code is built in (<see cref="RetroWfcLogin"/>), and the pack's instructions stay exactly as they are: the runtime
     /// allows those writes instead (<see cref="PackWrites"/>).
+    /// 3: the game never waits for Discord (<see cref="DiscordThread"/>; before, it stood still for a second at every loading screen when Discord
+    /// didn't answer).
     /// </summary>
-    private const int Recipe = 2;
+    private const int Recipe = 3;
 
     private static readonly TimeSpan LoginCheckTime = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
@@ -509,6 +511,7 @@ public sealed partial class NativeBuildService(
         var original = projects.First(project => project.Name == projectName).Yaml;
         var projectFile = Path.Combine(ws, "projects", projectName, "recomp.yml");
         KoreanDisc.SetRuntime(ws, KoreanDisc.IsKorean(original));
+        DiscordThread.Use(ws);
         var region = NativeProject.Region(original) ?? throw new InvalidDataException("The project file names no region.");
         var entry = NativeProject.EntryPoint(original) ?? throw new InvalidDataException("The project file names no entry point.");
         var loginHook = NativeProject.LoginHook(original) ?? throw new InvalidDataException("The project file names no login hook.");
