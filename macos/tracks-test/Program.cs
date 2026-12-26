@@ -131,6 +131,7 @@ try
             .. one.Where(file => file.Item1 is not ("/Race/Course/3.szs" or "/Binaries/Tracks.txt" or "/Race/Course/572.szs")),
             ("/Binaries/Tracks.txt", Encoding.ASCII.GetBytes("2 5E6F7A8B\n#159 2026-12-27\nTrack Update 2\n- Updated\n#159 2026-12-26\nTrack Update 1\n- New: A Track by Somebody\n- Removed: Another\n")),
             ("/Race/Course/572.szs", Data(20, 9_000_000)), ("/Race/Course/3.szs", Data(13, 700_003)), ("/Race/Course/4.szs", Data(21, 5_000_000)),
+            ("/sound/strm/4_n.brstm", Data(22, 1_000_000)), ("/Race/Course/5.szs", null),
         ];
         server.Publish(2, two);
         update = (await tracks.FindAsync(pack))!;
@@ -147,15 +148,33 @@ try
             Check("Cancel in the middle: the same", result.IsFailure && Same(Hashes(), expected), result.IsFailure ? result.Error.Message : "installed?!");
         }
         Check("nothing is left of those tries", !Directory.Exists(Path.Combine(work, "Downloads", "Tracks")));
-        if (!OperatingSystem.IsWindows())
+        // one of the last files can't change places: the track list and the tracks before it have already, and go back
+        if (OperatingSystem.IsWindows())
+            using (File.Open(At("Tracks/5.szs"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                result = await Install(update);
+        else
         {
-            var mode = File.GetUnixFileMode(At("Tracks"));
-            File.SetUnixFileMode(At("Tracks"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
+            var mode = File.GetUnixFileMode(At("CTBRSTM"));
+            File.SetUnixFileMode(At("CTBRSTM"), UnixFileMode.UserRead | UnixFileMode.UserExecute);
             result = await Install(update);
-            Check("a folder that can't be written to: an error, no crash, and the pack doesn't say that it has update 2", result.IsFailure && tracks.GetInstalledNumber(pack) == 1, result.IsFailure ? result.Error.Message : "installed?!");
-            File.SetUnixFileMode(At("Tracks"), mode);
-            Check("and it still finds it", await tracks.FindAsync(pack) is { Number: 2 });
+            File.SetUnixFileMode(At("CTBRSTM"), mode);
         }
+        Check("a file in use, or a folder that can't be written to: every file is as before", result.IsFailure && Same(Hashes(), expected) && tracks.GetInstalledNumber(pack) == 1, result.IsFailure ? result.Error.Message.Replace(work, "<temp folder>") : "installed?!");
+        Check("nothing is left next to the pack", !Directory.Exists(Path.Combine(root, "track-update")));
+        Check("and it still finds it", await tracks.FindAsync(pack) is { Number: 2 });
+
+        // the computer went off in the middle of the last installation, as that would leave it: the list and a track are new, one is gone, a new one is there
+        var half = Path.Combine(root, "track-update");
+        Directory.CreateDirectory(Path.Combine(half, "old"));
+        Directory.CreateDirectory(Path.Combine(half, "new"));
+        (string Path, bool WasThere, bool IsGone)[] plan = [("Binaries/Config.pul", true, false), ("Tracks/5.szs", true, true), ("Tracks/99.szs", false, false), ("CTBRSTM/99_n.brstm", false, false), ("Binaries/Tracks.txt", true, false)];
+        File.Move(At("Binaries/Config.pul"), Path.Combine(half, "old", "0"));
+        Put("Binaries/Config.pul", Data(30, 100));
+        File.Move(At("Tracks/5.szs"), Path.Combine(half, "old", "1"));
+        Put("Tracks/99.szs", Data(31, 100));
+        File.WriteAllBytes(Path.Combine(half, "new", "3"), Data(32, 100));
+        File.WriteAllText(Path.Combine(half, "plan.json"), System.Text.Json.JsonSerializer.Serialize(plan.Select(file => new { file.Path, file.WasThere, file.IsGone })));
+        Check("an installation that the power ended: the next look for tracks takes it back", await tracks.FindAsync(pack) is { Number: 2 } && Same(Hashes(), expected) && !Directory.Exists(half));
         result = await Install(update);
         Expect(two);
         Check("then update 2 goes in", result.IsSuccess && Same(Hashes(), expected) && tracks.GetInstalledNumber(pack) == 2);
