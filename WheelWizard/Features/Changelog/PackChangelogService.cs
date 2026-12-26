@@ -3,14 +3,17 @@ using System.IO.Abstractions;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using WheelWizard.CustomDistributions;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Changelog;
 
 /// <param name="Installed">The beta on this computer, <see langword="null"/> when the pack isn't installed.</param>
-public sealed record PackChangelog(IReadOnlyList<ChangelogBeta> Betas, PackVersion? Installed)
+/// <param name="InstalledTracks">The track update on this computer; 0: none.</param>
+public sealed record PackChangelog(IReadOnlyList<ChangelogBeta> Betas, PackVersion? Installed, int InstalledTracks = 0)
 {
     /// <summary>The game marks the others too: they are out, but not on this computer yet.</summary>
-    public bool IsInstalled(ChangelogBeta beta) => Installed is { } installed && (beta.Number ?? 0) <= installed.Number;
+    public bool IsInstalled(ChangelogBeta beta) =>
+        Installed is { } installed && (beta.TrackUpdate is { } number ? number <= InstalledTracks : (beta.Number ?? 0) <= installed.Number);
 }
 
 public interface IPackChangelogService
@@ -19,7 +22,8 @@ public interface IPackChangelogService
     PackChangelog GetInstalled(PackDefinition pack);
 
     /// <summary>
-    /// The newest beta's list when that beta isn't installed yet: it has everything the installed one has, with the newer betas on top.
+    /// The newest beta's list when that beta or the newest track update isn't installed yet: it has everything the installed one has, with
+    /// the newer ones on top.
     /// <see langword="null"/> when nothing newer is out.
     /// </summary>
     Task<OperationResult<PackChangelog?>> GetNewerAsync(PackDefinition pack, CancellationToken cancellationToken = default);
@@ -29,6 +33,7 @@ public sealed class PackChangelogService(
     ICustomDistributionPaths paths,
     IPackReleaseService releases,
     IRemoteZip zips,
+    ITrackUpdateService tracks,
     IFileSystem files,
     ILogger<PackChangelogService> logger
 ) : IPackChangelogService
@@ -42,10 +47,10 @@ public sealed class PackChangelogService(
         try
         {
             var path = files.Path.Combine(paths.GetPackFolderPath(pack), "Binaries", PackChangelogFile.FileName);
-            return new(
-                installed is not null && files.File.Exists(path) ? PackChangelogFile.Parse(files.File.ReadAllText(path)) : [],
-                installed
-            );
+            if (installed is null || !files.File.Exists(path))
+                return new([], installed);
+            var text = tracks.GetInstalledText(pack);
+            return new(PackChangelogFile.Merge(PackChangelogFile.Parse(files.File.ReadAllText(path)), text), installed, text.Number);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -61,8 +66,15 @@ public sealed class PackChangelogService(
         if (list.IsFailure)
             return list.Error;
         var newest = list.Value.Where(release => release.Full is not null).MaxBy(release => release.Number);
+        var (text, installedTracks) = (await tracks.GetTextAsync(pack, cancellationToken), tracks.GetInstalledNumber(pack));
         if (newest is null || newest.Number <= installed?.Number)
-            return Ok<PackChangelog?>(null);
+        {
+            if (text.Number <= installedTracks || GetInstalled(pack).Betas is not { Count: > 0 } known)
+                return Ok<PackChangelog?>(null);
+            return Ok<PackChangelog?>(
+                new(PackChangelogFile.Merge([.. known.Where(beta => beta.TrackUpdate is null)], text), installed, installedTracks)
+            );
+        }
 
         if (!_published.TryGetValue((pack.Id, newest.Number), out var betas))
         {
@@ -72,7 +84,7 @@ public sealed class PackChangelogService(
             _published[(pack.Id, newest.Number)] = betas = read.Value;
         }
 
-        return Ok<PackChangelog?>(new(betas, installed));
+        return Ok<PackChangelog?>(new(PackChangelogFile.Merge(betas, text), installed, installedTracks));
     }
 
     private async Task<OperationResult<IReadOnlyList<ChangelogBeta>>> ReadAsync(

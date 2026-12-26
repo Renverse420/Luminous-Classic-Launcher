@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Settings;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Changelog.Views;
 
@@ -56,7 +57,7 @@ public partial class ChangelogPage : UserControl
         if (loading.IsCancellationRequested)
             return;
         PackText.Text = installed.Installed is { } beta
-            ? t("changelog.installed", new { pack = pack.Title, beta = beta.Name })
+            ? t("changelog.installed", new { pack = pack.Title, beta = TrackUpdate.WithBeta(beta.Name, installed.InstalledTracks) })
             : t("changelog.not_installed", new { pack = pack.Title });
         ProblemView.IsVisible = false;
         LoadingSpinner.IsVisible = installed.Betas.Count == 0;
