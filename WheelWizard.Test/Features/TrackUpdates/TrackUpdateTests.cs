@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions.Testing;
+using Testably.Abstractions.Testing.FileSystem;
 using WheelWizard.CustomDistributions;
 using WheelWizard.TrackUpdates;
 
@@ -17,6 +18,7 @@ internal static class NoTrackUpdates
     public static ITrackUpdateService Make()
     {
         var tracks = Substitute.For<ITrackUpdateService>();
+        tracks.TakeBackHalfInstalled(Arg.Any<PackDefinition>()).Returns(true);
         tracks.FindAsync(default!).ReturnsForAnyArgs((TrackUpdate?)null);
         tracks.GetInstalledText(default!).ReturnsForAnyArgs(TracksText.None);
         tracks.GetTextAsync(default!).ReturnsForAnyArgs(TracksText.None);
@@ -103,6 +105,99 @@ public class TrackUpdateTests
         Assert.Equal(0, setup.Service.GetInstalledNumber(Packs.Luminous));
     }
 
+    /// <summary>An installation is stopped at every one of its steps, once by a file that is in use and once by the power going off.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhereverItStopsThePackHasAllOfTheUpdateOrNothing(bool isPowerCut)
+    {
+        var (stops, whole) = (0, 0);
+        for (var isDone = false; !isDone; stops++)
+        {
+            using var setup = Setup.WithOneToTwo();
+            var before = setup.All();
+            var update = (await setup.Service.FindAsync(Packs.Luminous))!;
+            setup.StopAt(stops, isPowerCut);
+            try
+            {
+                var result = await setup.Service.InstallAsync(Packs.Luminous, update, new());
+                isDone = !setup.HasStopped;
+                if (!isPowerCut && setup.HasStopped && result.IsFailure)
+                    Assert.Equal(before, setup.All()); // it has gone back by itself
+            }
+            catch (PowerCutException)
+            {
+                // nothing more happens in this run of the launcher
+            }
+
+            setup.GoOn();
+            Assert.True(setup.Service.TakeBackHalfInstalled(Packs.Luminous));
+            var isNew = setup.Service.GetInstalledNumber(Packs.Luminous) == 2;
+            Assert.Equal(isNew ? Setup.Two : before, setup.All());
+            whole += isNew ? 1 : 0;
+            Assert.False(setup.HasWorkFolder);
+
+            // and the next Play brings it in, or it is there already
+            if (!isNew)
+                Assert.True((await setup.Service.InstallAsync(Packs.Luminous, update, new())).IsSuccess);
+            Assert.Equal(Setup.Two, setup.All());
+        }
+
+        Assert.InRange(stops, 20, 200);
+        Assert.InRange(whole, 1, stops - 15);
+    }
+
+    /// <summary>Going back can be stopped as well, at any step: it begins once more the next time.</summary>
+    [Fact]
+    public async Task GoingBackCanBeStoppedToo()
+    {
+        var (stops, isDone) = (0, false);
+        for (; !isDone; stops++)
+        {
+            using var setup = Setup.WithOneToTwo();
+            var before = setup.All();
+            await setup.StopBeforeTheLastFileAsync();
+            Assert.NotEqual(before, setup.All());
+
+            setup.StopAt(stops, isPowerCut: true);
+            try
+            {
+                setup.Service.TakeBackHalfInstalled(Packs.Luminous);
+                isDone = !setup.HasStopped;
+            }
+            catch (PowerCutException)
+            {
+                // the next start of the launcher
+            }
+
+            setup.GoOn();
+            Assert.True(setup.Service.TakeBackHalfInstalled(Packs.Luminous));
+            Assert.Equal(before, setup.All());
+            Assert.False(setup.HasWorkFolder);
+        }
+
+        Assert.InRange(stops, 8, 100);
+    }
+
+    [Fact]
+    public async Task NothingNewComesInWhileTheOldCannotGoBack()
+    {
+        using var setup = Setup.WithOneToTwo();
+        var before = setup.All();
+        var update = (await setup.Service.FindAsync(Packs.Luminous))!;
+        await setup.StopBeforeTheLastFileAsync();
+        setup.KeepInUse("1.szs");
+        Assert.False(setup.Service.TakeBackHalfInstalled(Packs.Luminous));
+        var result = await setup.Service.InstallAsync(Packs.Luminous, update, new());
+        Assert.Contains("in use", result.Error!.Message);
+
+        setup.GoOn(); // the game is closed
+        Assert.NotNull(await setup.Service.FindAsync(Packs.Luminous));
+        Assert.Equal(before, setup.All());
+        Assert.True((await setup.Service.InstallAsync(Packs.Luminous, update, new())).IsSuccess);
+        Assert.Equal(Setup.Two, setup.All());
+    }
+
     [Fact]
     public async Task WithoutAPackABetaThatCanOrAServerThereIsNothing()
     {
@@ -153,6 +248,8 @@ public class TrackUpdateTests
         Assert.Empty(TrackUpdate.FindTrustedKeys([]));
     }
 
+    private sealed class PowerCutException : Exception;
+
     private sealed class Sync(List<DistributionProgress> to) : IProgress<DistributionProgress>
     {
         public void Report(DistributionProgress value) => to.Add(value);
@@ -165,7 +262,8 @@ public class TrackUpdateTests
         public static readonly RSA LoginServersKey = RSA.Create(2048);
 
         private readonly MockFileSystem _files = new();
-        private readonly RSA _owner = RSA.Create(2048);
+        private static readonly RSA Owner = RSA.Create(2048),
+            Manager = RSA.Create(2048);
         private readonly string _folder;
 
         public Dictionary<string, byte[]> Files { get; } = [];
@@ -182,7 +280,8 @@ public class TrackUpdateTests
             paths.GetDownloadFolderPath(Packs.Luminous).Returns(_files.Path.GetFullPath("Downloads"));
             paths.ReadVersion(Packs.Luminous).Returns(beta is { } number ? new PackVersion(number, $"Beta {number}") : null);
             Service = new(this, paths, _files, NullLogger<TrackUpdateService>.Instance);
-            Put("Binaries/CodeR.pul", Code(_owner));
+            Put("Binaries/CodeR.pul", Code(Owner));
+            _files.Intercept.Event(OnChange, _ => _isStop is not null);
         }
 
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
@@ -203,6 +302,93 @@ public class TrackUpdateTests
         private string At(string relative) => _files.Path.Combine([_folder, .. relative.Split('/')]);
 
         public void Put(string relative, string text) => Put(relative, Encoding.UTF8.GetBytes(text));
+
+        /// <summary>A pack with track update 1, and 2 on the server: files that are new, others, the same, gone, and in a new folder.</summary>
+        public static Setup WithOneToTwo()
+        {
+            var setup = new Setup();
+            setup.Put("Binaries/Config.pul", "list 1");
+            setup.Put("Binaries/Tracks.txt", "1 00000001\n");
+            setup.Put("Tracks/1.szs", "one");
+            setup.Put("Tracks/2.szs", "two");
+            setup.Put("Tracks/3.szs", "three");
+            setup.Put("Ghosts/Experts/1_150.rkg", "driven on one");
+            setup.Publish(
+                2,
+                ("/Binaries/Config.pul", "list 2"),
+                ("/Binaries/Tracks.txt", "2 00000002\n"),
+                ("/Race/Course/1.szs", "another one"),
+                ("/Race/Course/2.szs", "two"),
+                ("/Race/Course/3.szs", null),
+                ("/Race/Course/4.szs", "four"),
+                ("/Experts/1_150.rkg", null),
+                ("/sound/strm/4_n.brstm", "its song"),
+                ("/sound/strm/5_n.brstm", "its song")
+            );
+            return setup;
+        }
+
+        public static readonly SortedDictionary<string, string> Two = new(StringComparer.Ordinal)
+        {
+            ["Binaries/Config.pul"] = "list 2",
+            ["Binaries/Tracks.txt"] = "2 00000002\n",
+            ["CTBRSTM/4_n.brstm"] = "its song",
+            ["CTBRSTM/5_n.brstm"] = "its song",
+            ["Tracks/1.szs"] = "another one",
+            ["Tracks/2.szs"] = "two",
+            ["Tracks/4.szs"] = "four",
+        };
+
+        /// <summary>What is in the pack's folder, without its code.</summary>
+        public SortedDictionary<string, string> All() =>
+            new(
+                _files
+                    .Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories)
+                    .Where(path => !path.EndsWith("CodeR.pul", StringComparison.Ordinal))
+                    .ToDictionary(
+                        path => _files.Path.GetRelativePath(_folder, path).Replace('\\', '/'),
+                        path => _files.File.ReadAllText(path)
+                    ),
+                StringComparer.Ordinal
+            );
+
+        public bool HasWorkFolder => _files.Directory.Exists(_files.Path.Combine(_folder, "..", "track-update"));
+
+        private Func<string, bool>? _isStop;
+        private bool _isPowerCut;
+
+        public bool HasStopped { get; private set; }
+
+        /// <summary>From the n-th change of a file on (creating, writing, moving, deleting): once, or for good when the power is gone.</summary>
+        public void StopAt(int step, bool isPowerCut)
+        {
+            var n = 0;
+            (_isStop, _isPowerCut, HasStopped) = (_ => n++ == step, isPowerCut, false);
+        }
+
+        /// <summary>An installation whose files have all changed places but Tracks.txt, when the power goes off.</summary>
+        public async Task StopBeforeTheLastFileAsync()
+        {
+            var update = (await Service.FindAsync(Packs.Luminous))!;
+            (_isStop, _isPowerCut, HasStopped) = (path => path.EndsWith("Tracks.txt", StringComparison.Ordinal), true, false);
+            await Assert.ThrowsAsync<PowerCutException>(() => Service.InstallAsync(Packs.Luminous, update, new()));
+            GoOn();
+        }
+
+        public void KeepInUse(string name) =>
+            (_isStop, _isPowerCut, HasStopped) = (path => path.EndsWith(name, StringComparison.Ordinal), false, false);
+
+        public void GoOn() => (_isStop, _isPowerCut, HasStopped) = (null, false, false);
+
+        private void OnChange(ChangeDescription change)
+        {
+            if (HasStopped && _isPowerCut)
+                throw new PowerCutException();
+            if (_isStop?.Invoke(change.Path) != true)
+                return;
+            HasStopped = true;
+            throw _isPowerCut ? new PowerCutException() : new IOException("The file is in use.");
+        }
 
         private void Put(string relative, byte[] data)
         {
@@ -245,12 +431,11 @@ public class TrackUpdateTests
 
         public void Damage(int number, int at) => Files[$"/tracks/luminous/revision/{number}"][at] ^= 1;
 
-        public void Publish(int number, params (string Path, string? Text)[] files) => Publish(number, files, _owner);
+        public void Publish(int number, params (string Path, string? Text)[] files) => Publish(number, files, Owner);
 
         /// <summary>As the Track Tool makes it. No text: the file is gone.</summary>
         public void Publish(int number, (string Path, string? Text)[] files, RSA owner)
         {
-            using var manager = RSA.Create(2048);
             static byte[] Signed(byte[] body, RSA key) =>
                 [.. body, .. key.SignData(body, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)];
 
@@ -258,7 +443,7 @@ public class TrackUpdateTests
             "LUTC"u8.CopyTo(certificate);
             BinaryPrimitives.WriteUInt16BigEndian(certificate.AsSpan(4), 1);
             BinaryPrimitives.WriteUInt32BigEndian(certificate.AsSpan(8), 0x129A);
-            KeyWords(manager).CopyTo(certificate, 0x40);
+            KeyWords(Manager).CopyTo(certificate, 0x40);
             certificate = Signed(certificate, owner);
 
             var list = new byte[0x20 + certificate.Length + 0x60 * files.Length];
@@ -289,7 +474,7 @@ public class TrackUpdateTests
             BinaryPrimitives.WriteUInt32BigEndian(root.AsSpan(0x18), 159);
             BinaryPrimitives.WriteUInt32BigEndian(root.AsSpan(0x1C), (uint)list.Length);
             SHA256.HashData(list).CopyTo(root, 0x20);
-            Files[$"/tracks/luminous/revision/{number}"] = [.. Signed(root, manager), .. list];
+            Files[$"/tracks/luminous/revision/{number}"] = [.. Signed(root, Manager), .. list];
             Files["/tracks/luminous"] = Encoding.UTF8.GetBytes(
                 $$"""{"pack":"Luminous Redux","revision":{{number}},"name":"Track Update {{number}}","newestBeta":159}"""
             );
