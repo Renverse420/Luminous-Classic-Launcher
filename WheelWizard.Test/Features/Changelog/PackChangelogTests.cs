@@ -8,6 +8,8 @@ using Testably.Abstractions.Testing;
 using WheelWizard.Changelog;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Shared;
+using WheelWizard.Test.Features.TrackUpdates;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Test.Features.Changelog;
 
@@ -234,6 +236,40 @@ public class PackChangelogTests
         }
     }
 
+    [Fact]
+    public async Task TrackUpdatesStandAmongTheBetas()
+    {
+        var setup = new Setup();
+        setup.Install(Packs.Luminous, 160, "Beta 160\n- Code\nBeta 159\n- First\nBeta 158\n- Old");
+        setup
+            .Tracks.GetInstalledText(Packs.Luminous)
+            .Returns(
+                TracksText.Parse("2 0000ABCD\n#160 2026-12-30\nTrack Update 2\n- New: B\n#159 2026-12-28\nTrack Update 1\n- New: A\n")
+            );
+        setup.Tracks.GetInstalledNumber(Packs.Luminous).Returns(2);
+        setup.Publish(Packs.Luminous, 160, (100, null));
+
+        var installed = setup.Service.GetInstalled(Packs.Luminous);
+        Assert.Equal(["Track Update 2", "Beta 160", "Track Update 1", "Beta 159", "Beta 158"], installed.Betas.Select(beta => beta.Name));
+        Assert.All(installed.Betas, beta => Assert.True(installed.IsInstalled(beta)));
+        Assert.Null((await setup.Service.GetNewerAsync(Packs.Luminous)).Value);
+
+        // a third one is out, but not here yet
+        setup
+            .Tracks.GetTextAsync(Packs.Luminous, Arg.Any<CancellationToken>())
+            .Returns(
+                TracksText.Parse(
+                    "3 0000ABCE\n#160 2026-12-31\nTrack Update 3\n- Removed: A\n#160 2026-12-30\nTrack Update 2\n- New: B\n#159 2026-12-28\nTrack Update 1\n- New: A\n"
+                )
+            );
+        var newer = (await setup.Service.GetNewerAsync(Packs.Luminous)).Value!;
+        Assert.Equal(
+            ["Track Update 3", "Track Update 2", "Beta 160", "Track Update 1", "Beta 159", "Beta 158"],
+            newer.Betas.Select(beta => beta.Name)
+        );
+        Assert.Equal(["Track Update 3"], newer.Betas.Where(beta => !newer.IsInstalled(beta)).Select(beta => beta.Name));
+    }
+
     /// <summary>The launcher's folders, a releases page and the zips on it.</summary>
     private sealed class Setup : IRemoteZip
     {
@@ -243,13 +279,14 @@ public class PackChangelogTests
 
         public IPackReleaseService Releases { get; } = Substitute.For<IPackReleaseService>();
         public PackChangelogService Service { get; }
+        public ITrackUpdateService Tracks { get; } = NoTrackUpdates.Make();
         public List<string> Read { get; } = [];
 
         public Setup()
         {
             _paths.ReadVersion(default!).ReturnsForAnyArgs((PackVersion?)null);
             _paths.GetPackFolderPath(default!).ReturnsForAnyArgs(call => _files.Path.GetFullPath(call.Arg<PackDefinition>().PackFolder));
-            Service = new(_paths, Releases, this, _files, NullLogger<PackChangelogService>.Instance);
+            Service = new(_paths, Releases, this, Tracks, _files, NullLogger<PackChangelogService>.Instance);
         }
 
         public void Install(PackDefinition pack, int beta, string changelog)

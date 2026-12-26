@@ -22,7 +22,7 @@ public partial class SettingsVersionInfo : UserControl
 
         RrVersionText.Text = string.Join(
             "\n",
-            Packs.All.Select(pack => $"{pack.Title}: {CustomDistributionSingletonService.Get(pack).InstalledVersion?.Name ?? "-"}")
+            Packs.All.Select(pack => $"{pack.Title}: {CustomDistributionSingletonService.Get(pack).InstalledName ?? "-"}")
         );
 
         ReleaseText.Text = DevelopmentMode.IsEnabled ? "Dev" : "Release";

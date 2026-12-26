@@ -10,6 +10,7 @@ using WheelWizard.Native.Presentation;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Desktop.Storage;
 using WheelWizard.Shared.MessageTranslations;
+using WheelWizard.TrackUpdates;
 using WheelWizard.Views.Components;
 using WheelWizard.Views.Dialogs;
 using WheelWizard.Views.Shell;
@@ -28,6 +29,7 @@ public partial class OtherSettings : UserControl
     private ICustomDistributionSingletonService Distributions { get; }
     private IDistributionOperationPresentation Operations { get; }
     private ISdCardInstaller SdCard { get; }
+    private ITrackUpdateService Tracks { get; }
     private ISettingsManager SettingsService { get; }
     private INativeBuildService Native { get; }
     private INativePresentation NativeUi { get; }
@@ -39,6 +41,7 @@ public partial class OtherSettings : UserControl
         ICustomDistributionSingletonService distributions,
         IDistributionOperationPresentation operations,
         ISdCardInstaller sdCard,
+        ITrackUpdateService tracks,
         ISettingsManager settingsService,
         INativeBuildService native,
         INativePresentation nativeUi
@@ -52,6 +55,7 @@ public partial class OtherSettings : UserControl
         Distributions = distributions;
         Operations = operations;
         SdCard = sdCard;
+        Tracks = tracks;
         SettingsService = settingsService;
         InitializeComponent();
         _settingsAreDisabled = !SettingsService.DolphinPathsSetupCorrectly();
@@ -91,7 +95,7 @@ public partial class OtherSettings : UserControl
         rows.Children.Add(
             Row(
                 "Installed beta",
-                installed is null ? "Not installed" : $"{installed.Name} · in {Paths.GetRootFolderPath(pack)}",
+                installed is null ? "Not installed" : $"{distribution.InstalledName} · in {Paths.GetRootFolderPath(pack)}",
                 installButton,
                 "SettingsRowTop"
             )
@@ -301,6 +305,7 @@ public partial class OtherSettings : UserControl
             .AwaitAnswer();
 
         var root = cardRoot;
+        await Tracks.BringUpToDateAsync(pack, Operations); // the card gets the newest tracks
         var plan = await Task.Run(() => SdCard.Plan(pack, root, wads));
         if (plan.IsFailure)
         {

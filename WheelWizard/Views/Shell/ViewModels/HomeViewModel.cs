@@ -181,9 +181,11 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             var distribution = _distributions.Get(pack);
             var installed = distribution.InstalledVersion;
             if (status == WheelWizardStatus.OutOfDate && await distribution.GetNewestReleaseAsync() is { } newest)
-                return $"{installed?.Name ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
+                return $"{distribution.InstalledName ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
             if (installed is not null)
-                return status == WheelWizardStatus.NoServerButInstalled ? $"{installed.Name} installed" : $"{installed.Name} · newest";
+                return status == WheelWizardStatus.NoServerButInstalled
+                    ? $"{distribution.InstalledName} installed"
+                    : $"{distribution.InstalledName} · newest";
             if (status == WheelWizardStatus.NotInstalled && await distribution.GetNewestReleaseAsync() is { } release)
                 return $"{pack.BetaWord} {release.Number} available";
         }

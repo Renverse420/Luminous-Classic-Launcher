@@ -3,6 +3,7 @@ using WheelWizard.Models.Enums;
 using WheelWizard.Mods;
 using WheelWizard.Native;
 using WheelWizard.Settings;
+using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Launching;
 
@@ -14,6 +15,7 @@ public sealed class PackLauncher(
     IDistributionOperationPresentation presentation,
     INativeBuildService native,
     IModLaunch mods,
+    ITrackUpdateService tracks,
     ISettingsManager settings
 ) : ILauncher
 {
@@ -25,6 +27,8 @@ public sealed class PackLauncher(
 
     public async Task<OperationResult> Launch()
     {
+        // First, because mods can be made for the pack's own tracks. Without them the game starts with the tracks that are there
+        await tracks.BringUpToDateAsync(pack, presentation);
         var prepared = await mods.PrepareAsync(pack);
         if (prepared.IsFailure)
             return prepared;
