@@ -84,6 +84,8 @@ public sealed class PackDistribution(
         try
         {
             operation.Report(new(Message: $"Removing {pack.Title}"));
+            if (!tracks.TakeBackHalfInstalled(pack))
+                return Task.FromResult<OperationResult>(Fail($"{pack.Title}'s files are in use. Close the game and try again."));
             foreach (var entry in LoadManifest())
                 DeleteFromRoot(entry);
             // Files a manifest never listed (an install from before one was kept): the pack's own folders, minus what is the user's.
@@ -108,6 +110,9 @@ public sealed class PackDistribution(
         try
         {
             operation.Report(new(Message: "Looking for the newest beta"));
+            // before the new beta's files come: later it would bring old ones back over them
+            if (!tracks.TakeBackHalfInstalled(pack))
+                return Fail($"{pack.Title}'s files are in use. Close the game and try again.");
             var list = await releases.GetReleasesAsync(pack, refresh: true, operation.CancellationToken);
             if (list.IsFailure)
                 return list.Error;
