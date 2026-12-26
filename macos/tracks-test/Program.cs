@@ -40,6 +40,7 @@ try
         services.AddLogging(logging => logging.AddProvider(new Said()));
         services.AddTrackUpdates();
         services.AddSingleton(paths);
+        services.AddSingleton(DispatchProxy.Create<WheelWizard.ApplicationData.Placement.ILauncherPlacement, NoGame>());
         services.AddSingleton<System.IO.Abstractions.IFileSystem>(new Testably.Abstractions.RealFileSystem());
         using var provider = services.BuildServiceProvider();
         var tracks = provider.GetRequiredService<ITrackUpdateService>();
@@ -128,7 +129,8 @@ try
         // update 2: things that go wrong first
         (string, byte[]?)[] two =
         [
-            .. one.Where(file => file.Item1 is not ("/Race/Course/3.szs" or "/Binaries/Tracks.txt" or "/Race/Course/572.szs")),
+            .. one.Where(file => file.Item1 is not ("/Race/Course/3.szs" or "/Binaries/Tracks.txt" or "/Binaries/Config.pul" or "/Race/Course/572.szs")),
+            ("/Binaries/Config.pul", Data(23, 102_000)),
             ("/Binaries/Tracks.txt", Encoding.ASCII.GetBytes("2 5E6F7A8B\n#159 2026-12-27\nTrack Update 2\n- Updated\n#159 2026-12-26\nTrack Update 1\n- New: A Track by Somebody\n- Removed: Another\n")),
             ("/Race/Course/572.szs", Data(20, 9_000_000)), ("/Race/Course/3.szs", Data(13, 700_003)), ("/Race/Course/4.szs", Data(21, 5_000_000)),
             ("/sound/strm/4_n.brstm", Data(22, 1_000_000)), ("/Race/Course/5.szs", null),
@@ -168,11 +170,17 @@ try
         Directory.CreateDirectory(Path.Combine(half, "old"));
         Directory.CreateDirectory(Path.Combine(half, "new"));
         (string Path, bool WasThere, bool IsGone)[] plan = [("Binaries/Config.pul", true, false), ("Tracks/5.szs", true, true), ("Tracks/99.szs", false, false), ("CTBRSTM/99_n.brstm", false, false), ("Binaries/Tracks.txt", true, false)];
-        File.Move(At("Binaries/Config.pul"), Path.Combine(half, "old", "0"));
+        string InHalf(string relative)
+        {
+            var path = Path.Combine([half, .. relative.Split('/')]);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            return path;
+        }
+        File.Move(At("Binaries/Config.pul"), InHalf("old/Binaries/Config.pul"));
         Put("Binaries/Config.pul", Data(30, 100));
-        File.Move(At("Tracks/5.szs"), Path.Combine(half, "old", "1"));
+        File.Move(At("Tracks/5.szs"), InHalf("old/Tracks/5.szs"));
         Put("Tracks/99.szs", Data(31, 100));
-        File.WriteAllBytes(Path.Combine(half, "new", "3"), Data(32, 100));
+        File.WriteAllBytes(InHalf("new/CTBRSTM/99_n.brstm"), Data(32, 100));
         File.WriteAllText(Path.Combine(half, "plan.json"), System.Text.Json.JsonSerializer.Serialize(plan.Select(file => new { file.Path, file.WasThere, file.IsGone })));
         Check("an installation that the power ended: the next look for tracks takes it back", await tracks.FindAsync(pack) is { Number: 2 } && Same(Hashes(), expected) && !Directory.Exists(half));
         result = await Install(update);
@@ -377,6 +385,12 @@ internal sealed class Said : ILoggerProvider, ILogger
         if (IsEnabled(level))
             Console.WriteLine($"      log: {format(state, exception)}");
     }
+}
+
+/// <summary>No game is running.</summary>
+public class NoGame : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name == "get_IsGameRunning" ? false : throw new NotSupportedException(method.Name);
 }
 
 /// <summary>The launcher's folders, all below the temporary one.</summary>
