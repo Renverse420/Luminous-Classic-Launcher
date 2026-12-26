@@ -37,6 +37,13 @@ public interface ITrackUpdateService
 
     /// <summary>Files (below the pack's folder) that the installed track update has taken away: old copies on an SD card can go, too.</summary>
     IReadOnlyList<string> GetGoneFiles(PackDefinition pack);
+
+    /// <summary>
+    /// Takes back an installation that stopped in the middle, because a file was in use or the computer went off: every file is as it was
+    /// before. <see cref="FindAsync"/> and <see cref="InstallAsync"/> do that first; so does whoever else changes the pack's folder.
+    /// <see langword="false"/>: it doesn't work now, the folder still has files of both, and nobody may put anything new there.
+    /// </summary>
+    bool TakeBackHalfInstalled(PackDefinition pack);
 }
 
 public sealed class TrackUpdateService(
@@ -64,6 +71,9 @@ public sealed class TrackUpdateService(
     /// <summary>What <see cref="GetGoneFiles"/> needs, next to the pack's manifest.</summary>
     private sealed record InstalledList(int Number, IReadOnlyList<string> Gone);
 
+    /// <summary>A file an installation changes, below the pack's folder. Its number in the plan is its name in the work folder.</summary>
+    private sealed record PlannedFile(string Path, bool WasThere, bool IsGone);
+
     private readonly ConcurrentDictionary<PackId, TracksText> _texts = new();
 
     private string InFolder(PackDefinition pack, string relative) =>
@@ -72,6 +82,14 @@ public sealed class TrackUpdateService(
     private string TextPath(PackDefinition pack) => InFolder(pack, $"Binaries/{TracksText.FileName}");
 
     private string ListPath(PackDefinition pack) => fileSystem.Path.Combine(paths.GetRootFolderPath(pack), "track-update.json");
+
+    /// <summary>
+    /// An installation's work folder, next to the pack's: <c>new\n</c> is the plan's file n before it is in its place, <c>old\n</c> what was
+    /// there before. With a plan in it an installation has begun and not ended.
+    /// </summary>
+    private string WorkFolder(PackDefinition pack) => fileSystem.Path.Combine(paths.GetRootFolderPath(pack), "track-update");
+
+    private string PlanPath(PackDefinition pack) => fileSystem.Path.Combine(WorkFolder(pack), "plan.json");
 
     public int GetInstalledNumber(PackDefinition pack) => GetInstalledText(pack).Number;
 
@@ -104,6 +122,20 @@ public sealed class TrackUpdateService(
         }
     }
 
+    /// <summary>The update is in by now, whether this works or not: without it an SD card only keeps a few old files.</summary>
+    private void SaveGoneFiles(PackDefinition pack, TrackUpdate update)
+    {
+        try
+        {
+            var gone = update.Files.Where(file => file.IsGone).Select(file => TrackUpdate.InPackFolder(file.Path)).ToList();
+            fileSystem.File.WriteAllText(ListPath(pack), JsonSerializer.Serialize(new InstalledList(update.Number, gone)));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Could not save which files {Update} took out of {Pack}", update.Name, pack.Title);
+        }
+    }
+
     public async Task<TrackUpdate?> FindAsync(
         PackDefinition pack,
         bool evenIfInstalled = false,
@@ -112,6 +144,7 @@ public sealed class TrackUpdateService(
     {
         if (paths.ReadVersion(pack) is not { } beta)
             return null;
+        TakeBackHalfInstalled(pack);
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         patience.CancelAfter(Patience);
         try
@@ -166,6 +199,8 @@ public sealed class TrackUpdateService(
     public async Task<OperationResult> InstallAsync(PackDefinition pack, TrackUpdate update, DistributionOperation operation)
     {
         var downloads = fileSystem.Path.Combine(paths.GetDownloadFolderPath(pack), "Tracks");
+        if (!TakeBackHalfInstalled(pack))
+            return Fail($"{update.Name} could not be installed: {pack.Title}'s files are in use. Close the game and try again.");
         try
         {
             operation.Report(new(Message: $"Looking at {pack.Title}'s tracks", CanCancel: true));
@@ -204,25 +239,9 @@ public sealed class TrackUpdateService(
                         return result;
                 }
 
-            // From here on nothing is waited for: a pack with half of an update has the wrong tracks for its list
             operation.Report(new(Message: $"Installing {update.Name}", CanCancel: false));
-            // Tracks.txt last: it says that all the others are there
-            foreach (var file in wanted.OrderBy(file => file.Path.EndsWith(TracksText.FileName, StringComparison.Ordinal)))
-            {
-                var target = InFolder(pack, TrackUpdate.InPackFolder(file.Path));
-                if (file.IsGone)
-                {
-                    fileSystem.File.Delete(target);
-                    continue;
-                }
-
-                fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(target)!);
-                fileSystem.File.Copy(fileSystem.Path.Combine(downloads, file.Sha256), target + ".lcltmp", overwrite: true);
-                fileSystem.File.Move(target + ".lcltmp", target, overwrite: true);
-            }
-
-            var gone = update.Files.Where(file => file.IsGone).Select(file => TrackUpdate.InPackFolder(file.Path)).ToList();
-            fileSystem.File.WriteAllText(ListPath(pack), JsonSerializer.Serialize(new InstalledList(update.Number, gone)));
+            PutInPlace(pack, wanted, downloads);
+            SaveGoneFiles(pack, update);
             return Ok();
         }
         catch (OperationCanceledException) when (operation.CancellationToken.IsCancellationRequested)
@@ -233,11 +252,110 @@ public sealed class TrackUpdateService(
             when (exception is HttpRequestException or IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             logger.LogWarning(exception, "{Update} of {Pack} was not installed", update.Name, pack.Title);
+            TakeBackHalfInstalled(pack);
             return Fail($"{update.Name} could not be installed: {exception.Message}");
         }
         finally
         {
             DeleteFolder(downloads);
+        }
+    }
+
+    /// <summary>
+    /// All of the files or none: a pack with half of an update has the wrong tracks for its list, and plays them with others online. The new
+    /// ones first come next to the pack's folder, so that a full disk shows before anything has changed. Then every file changes places in a
+    /// moment, and until the last one has, the plan says how to go back.
+    /// </summary>
+    private void PutInPlace(PackDefinition pack, IReadOnlyList<TrackUpdateFile> files, string downloads)
+    {
+        var work = WorkFolder(pack);
+        var (newFolder, oldFolder) = (fileSystem.Path.Combine(work, "new"), fileSystem.Path.Combine(work, "old"));
+        fileSystem.Directory.CreateDirectory(newFolder);
+        fileSystem.Directory.CreateDirectory(oldFolder);
+        // Tracks.txt last: it says that all the others are there
+        var ordered = files.OrderBy(file => file.Path.EndsWith(TracksText.FileName, StringComparison.Ordinal)).ToList();
+        var plan = ordered
+            .Select(file => TrackUpdate.InPackFolder(file.Path))
+            .Select((path, i) => new PlannedFile(path, fileSystem.File.Exists(InFolder(pack, path)), ordered[i].IsGone))
+            .ToList();
+        for (var i = 0; i < ordered.Count; i++)
+            if (!ordered[i].IsGone)
+                fileSystem.File.Copy(
+                    fileSystem.Path.Combine(downloads, ordered[i].Sha256),
+                    fileSystem.Path.Combine(newFolder, $"{i}"),
+                    true
+                );
+
+        var planPath = PlanPath(pack);
+        using (var stream = fileSystem.File.Create(planPath + ".new"))
+        {
+            JsonSerializer.Serialize(stream, plan);
+            stream.Flush(flushToDisk: true);
+        }
+
+        fileSystem.File.Move(planPath + ".new", planPath, overwrite: true);
+        for (var i = 0; i < plan.Count; i++)
+        {
+            var target = InFolder(pack, plan[i].Path);
+            if (plan[i].WasThere)
+                fileSystem.File.Move(target, fileSystem.Path.Combine(oldFolder, $"{i}"), overwrite: true);
+            if (plan[i].IsGone)
+                continue;
+            fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(target)!);
+            fileSystem.File.Move(fileSystem.Path.Combine(newFolder, $"{i}"), target);
+        }
+
+        fileSystem.File.Delete(planPath);
+        DeleteFolder(work);
+    }
+
+    public bool TakeBackHalfInstalled(PackDefinition pack)
+    {
+        var work = WorkFolder(pack);
+        try
+        {
+            if (!fileSystem.Directory.Exists(work))
+                return true;
+            var planPath = PlanPath(pack);
+            if (fileSystem.File.Exists(planPath))
+            {
+                var plan = ReadPlan(planPath);
+                for (var i = 0; i < plan.Count; i++)
+                {
+                    var target = InFolder(pack, plan[i].Path);
+                    var old = fileSystem.Path.Combine(work, "old", $"{i}");
+                    // each step can be done twice: this can be stopped, too
+                    if (plan[i].WasThere && fileSystem.File.Exists(old))
+                        fileSystem.File.Move(old, target, overwrite: true);
+                    else if (!plan[i].WasThere && fileSystem.File.Exists(target))
+                        fileSystem.File.Delete(target);
+                }
+
+                fileSystem.File.Delete(planPath);
+                logger.LogWarning("An installation of {Pack}'s tracks had stopped half way: they are as before it", pack.Title);
+            }
+
+            DeleteFolder(work);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(exception, "Could not take back a half installed track update of {Pack}", pack.Title);
+            return false;
+        }
+    }
+
+    /// <summary>It is written whole before the first file moves; should the disk have damaged it, there is nothing to go by.</summary>
+    private List<PlannedFile> ReadPlan(string path)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<PlannedFile>>(fileSystem.File.ReadAllText(path)) ?? [];
+        }
+        catch (JsonException exception)
+        {
+            logger.LogWarning(exception, "The plan of a half installed track update can't be read");
+            return [];
         }
     }
 
