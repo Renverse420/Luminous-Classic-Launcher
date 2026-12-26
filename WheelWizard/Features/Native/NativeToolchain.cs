@@ -57,6 +57,9 @@ public abstract class NativeToolchain
     /// <summary>What else a build folder depends on, e.g. the compiler's version; empty when the path above says it all.</summary>
     public virtual string CompilerVersion => string.Empty;
 
+    /// <summary>Whether NVIDIA DLSS can be built in (<see cref="DlssSource"/>).</summary>
+    public virtual bool TakesDlss => false;
+
     /// <summary>CMake's arguments for this system: the compiler, its settings and the libraries.</summary>
     public abstract IEnumerable<string> ConfigureArguments(string toolkit, string workspace);
 

@@ -9,3 +9,13 @@ public sealed class WindowsFactAttribute : FactAttribute
             Skip = "Needs Windows";
     }
 }
+
+/// <summary>The same for a test with data.</summary>
+public sealed class WindowsTheoryAttribute : TheoryAttribute
+{
+    public WindowsTheoryAttribute()
+    {
+        if (!OperatingSystem.IsWindows())
+            Skip = "Needs Windows";
+    }
+}

@@ -84,7 +84,7 @@
         <EmbeddedResource Include="Resources\Languages\*.yml" />
         <!-- The names of the files on the game's discs (GameFiles) -->
         <EmbeddedResource Include="Features\Mods\GameFiles.txt" LogicalName="WheelWizard.Mods.GameFiles.txt" />
-        <!-- The icons of the packs' native programs, compiled into them (NativeToolchain) -->
+        <!-- The icons of the packs' native programs, compiled into them (NativeToolchain), and what brings NVIDIA DLSS into them (DlssSource) -->
         <EmbeddedResource Include="Resources\Native\*" LogicalName="WheelWizard.Native.%(Filename)%(Extension)" />
         <!-- The Korean disc's translation project (KoreanDisc) -->
         <EmbeddedResource Include="Resources\Native\Korea\*" LogicalName="WheelWizard.Native.Korea.%(Filename)%(Extension)" />

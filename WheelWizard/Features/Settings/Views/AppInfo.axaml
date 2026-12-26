@@ -75,8 +75,25 @@
 
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
                         <components:FormFieldLabel Text="Native builds: WiiCompiled" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this computer with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own setup from its GitHub release and builds on this computer from your disc and the installed pack; nothing of it is part of the launcher. It is not made or endorsed by WiiCompiled's authors." />
+                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this computer with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own setup from its GitHub release and builds on this computer from your disc and the installed pack; only the launcher's own changes to its source code are part of the launcher. They hold parts of aurora, © 2022 Luke Street, under the MIT License. The launcher is not made or endorsed by WiiCompiled's authors." />
                         <components:ActionButton Text="WiiCompiled on GitHub" FontSize="12" Tag="https://github.com/patchzyy/Wiicompiled"
+                                               HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- NVIDIA DLSS (NVIDIA's license), downloaded for the native builds by those who switch it on -->
+            <Border x:Name="DlssBlock" Classes="AboutBlockStyle" Margin="0">
+                <Grid ColumnDefinitions="60,*">
+                    <Path Grid.Column="0" Data="{StaticResource WheelIcon}" Stretch="Uniform"
+                          HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Fill="{DynamicResource AccentColor}" Width="32"/>
+                    <Border Grid.Column="0" Classes="AboutBlockLineStyle" HorizontalAlignment="Right"/>
+
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
+                        <components:FormFieldLabel Text="Native builds: NVIDIA DLSS" Margin="0,0,0,2"/>
+                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Native builds can use NVIDIA DLSS on NVIDIA RTX cards. When you switch it on, the launcher downloads NVIDIA's files from NVIDIA's GitHub page, under NVIDIA's license; they are not part of the launcher. The launcher and the packs are not made or endorsed by NVIDIA." />
+                        <components:ActionButton x:Name="DlssLicense" Text="NVIDIA's license" FontSize="12"
                                                HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                     </StackPanel>
                 </Grid>

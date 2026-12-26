@@ -6,7 +6,10 @@ using WheelWizard.Views.Dialogs;
 
 namespace WheelWizard.Native.Presentation;
 
-/// <summary>The steps between the native version and the person: building it (asking first when WiiCompiled isn't here yet), and choosing it for Play.</summary>
+/// <summary>
+/// The steps between the native version and the person: building it (asking first when WiiCompiled isn't here yet), choosing it for Play, and
+/// NVIDIA DLSS in it.
+/// </summary>
 public interface INativePresentation
 {
     /// <summary>Builds the pack's native version in a progress window; true when it is ready afterwards.</summary>
@@ -23,6 +26,12 @@ public interface INativePresentation
 
     /// <summary>After a build from the Build button: offers to play it from now on, when Play still starts Dolphin.</summary>
     Task OfferNativeAsync(PackDefinition pack);
+
+    /// <summary>
+    /// Switches NVIDIA DLSS on or off, for both packs. Switching it on asks first and downloads NVIDIA's files. When that is cancelled or
+    /// doesn't work, everything stays as it was.
+    /// </summary>
+    Task SwitchDlssAsync(bool on);
 }
 
 public sealed class NativePresentation(
@@ -50,6 +59,11 @@ public sealed class NativePresentation(
                         + "Direct Connection, together with Dolphin and Wii players.\n\nIn the game, F10 "
                         + (OperatingSystem.IsMacOS() ? "(Fn+F10 on most Mac keyboards) " : "")
                         + "opens its settings: pick your controller or the keyboard there."
+                        + (
+                            native.CanUseDlss && !native.UsesDlss
+                                ? "\n\nWith your NVIDIA RTX card the game can also use DLSS for a sharper picture: you can switch it on in Settings > Packs."
+                                : ""
+                        )
                 )
                 .SetButtonText("Build", t("action.cancel"))
                 .AwaitAnswer();
@@ -97,5 +111,41 @@ public sealed class NativePresentation(
             .AwaitAnswer();
         if (yes)
             SettingsEditing.Set(settings, NativePlay.SettingOf(settings, pack), NativePlay.Native);
+    }
+
+    public async Task SwitchDlssAsync(bool on)
+    {
+        if (on)
+        {
+            var accepted = await new YesNoWindow()
+                .SetMainText("Use NVIDIA DLSS in the native version?")
+                .SetExtraText(
+                    "With DLSS your NVIDIA RTX card makes the picture sharper and smoother. It works in the native version of both packs, not in "
+                        + "Dolphin.\n\n"
+                        + (
+                            NativePlay.IsChosenForAny(settings, native)
+                                ? ""
+                                : $"Play starts Dolphin now. To play with DLSS, also choose {NativePlay.Name} on Home.\n\n"
+                        )
+                        + $"The launcher downloads NVIDIA's files for it ({NvidiaDlssRelease.Pinned.Megabytes} MB) from NVIDIA's page on GitHub. "
+                        + "They have a license that only an adult can accept: if you aren't one yet, ask your parents first.\n\n"
+                        + "If the native version was built without DLSS, its next start builds it again, which takes a few minutes.\n\n"
+                        + "In the game, F10 opens the settings. There you can change the quality of DLSS or turn it off, and turn on DLSS frame "
+                        + "generation for more pictures per second. Frame generation is off until you pick it: it needs an RTX 40 or 50 card and a "
+                        + "screen with more than 60 Hz. The Resolution setting does nothing while DLSS is on."
+                )
+                .SetLink(NvidiaDlssRelease.Pinned.LicenseUrl, "Read NVIDIA's license")
+                .SetButtonText("Accept and download", t("action.cancel"))
+                .AwaitAnswer();
+            if (!accepted)
+                return;
+        }
+        var result = on
+            ? await operations.RunAsync("Downloading NVIDIA DLSS", native.GetDlssFilesAsync)
+            : await native.RemoveDlssFilesAsync();
+        if (result.IsFailure)
+            MessageTranslationHelper.ShowMessage(result.Error);
+        else if (native.HasDlssFiles == on) // a cancelled download ends without an error
+            SettingsEditing.Set(settings, settings.NATIVE_DLSS, on);
     }
 }

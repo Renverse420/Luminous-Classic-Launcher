@@ -5,6 +5,7 @@ using Testably.Abstractions;
 using WheelWizard.Shared.Calendar;
 using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.IO;
+using WheelWizard.Shared.Platform;
 using WheelWizard.Shared.Processes;
 using WheelWizard.Shared.Services;
 
@@ -17,6 +18,7 @@ public static class SharedExtensions
         services.AddSingleton<IUnixCommandService, UnixCommandService>();
         services.AddSingleton<IUnixProcessService, UnixProcessService>();
         services.AddSingleton<IProcessLauncher, ProcessLauncher>();
+        services.AddSingleton<IGraphicsCards, GraphicsCards>();
         services.AddDownloads();
         services.AddSingleton<IApplicationProcess, ApplicationProcess>();
         services.AddSingleton<ISeasonalCalendar, SeasonalCalendar>();

@@ -72,8 +72,51 @@ public partial class OtherSettings : UserControl
     private void BuildPackSections()
     {
         PackSections.Children.Clear();
+        if (Native.CanUseDlss || Native.UsesDlss)
+            PackSections.Children.Add(BuildDlssSection());
         foreach (var pack in Packs.All)
             PackSections.Children.Add(BuildPackSection(pack));
+    }
+
+    // One switch for both packs. It is also there without the card, so that a portable launcher's can be switched off on any computer
+    private Control BuildDlssSection()
+    {
+        var dlss = new ToggleCheckBox
+        {
+            Name = "DlssSwitch",
+            Variant = ToggleVariant.Switch,
+            IsChecked = Native.UsesDlss,
+            IsEnabled = !_settingsAreDisabled,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        dlss.IsCheckedChanged += async (_, _) =>
+        {
+            await NativeUi.SwitchDlssAsync(dlss.IsChecked == true);
+            BuildPackSections(); // with the switch as it is now: after a "Cancel" nothing has changed
+        };
+        return new StackPanel
+        {
+            Margin = new(0, 10, 0, 0),
+            Children =
+            {
+                new FormFieldLabel { Text = NativePlay.Name, Margin = new(2, 0, 0, 8) },
+                Row("NVIDIA DLSS", DescribeDlss(), dlss, "SettingsRowSingle"),
+            },
+        };
+    }
+
+    private string DescribeDlss()
+    {
+        if (!Native.CanUseDlss)
+            return "No NVIDIA RTX card was found, so the native version plays without DLSS now.";
+        var isWaiting = Native.UsesDlss && !NativePlay.IsChosenForAny(SettingsService, Native);
+        return "Your NVIDIA RTX card makes the picture sharper and smoother, in the native version of both packs. "
+            + (
+                isWaiting
+                    ? $"Play starts Dolphin now, which has no DLSS: pick {NativePlay.Name} at \"Play with\" below."
+                    : "In the game's settings (F10) you pick its quality or Off, and frame generation."
+            );
     }
 
     private Control BuildPackSection(PackDefinition pack)
@@ -225,19 +268,22 @@ public partial class OtherSettings : UserControl
         rows.Children.Add(
             Row(
                 "Native version",
-                $"{status.Text} Saves are the same as in Dolphin. Delete takes away both packs' native builds, WiiCompiled and the extracted disc.",
+                $"{status.Text} Saves are the same as in Dolphin. Delete takes away both packs' native builds, {WhatElseIsDeleted}.",
                 buttons,
                 "SettingsRowMiddle"
             )
         );
     }
 
+    private string WhatElseIsDeleted =>
+        Native.HasDlssFiles ? "WiiCompiled, NVIDIA's DLSS files and the extracted disc" : "WiiCompiled and the extracted disc";
+
     private async Task DeleteNativeAsync()
     {
         var sure = await new YesNoWindow()
             .SetMainText("Delete the native versions?")
             .SetExtraText(
-                $"Both packs' native builds, WiiCompiled and the extracted disc go (from {Native.FolderPath}). Saves stay in the packs' folders, and the native version's settings and VR in its NAND."
+                $"Both packs' native builds, {WhatElseIsDeleted} go (from {Native.FolderPath}). Saves stay in the packs' folders, and the native version's settings and VR in its NAND."
             )
             .SetButtonText(t("action.delete"), t("action.cancel"))
             .AwaitAnswer();

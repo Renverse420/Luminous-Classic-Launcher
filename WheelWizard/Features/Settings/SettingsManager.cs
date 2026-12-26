@@ -217,6 +217,8 @@ public class SettingsManager : ISettingsManager, IDisposable
         // How Play starts the pack: "dolphin" or "native" (the pack built for this computer with WiiCompiled).
         LUMINOUS_PLAY_WITH = RegisterWhWz("LuminousPlayWith", "dolphin", value => value is "dolphin" or "native");
         CLASSIC_PLAY_WITH = RegisterWhWz("ClassicPlayWith", "dolphin", value => value is "dolphin" or "native");
+        // One for both packs: their native versions are built in the same workspace. Which quality is used is set in the game.
+        NATIVE_DLSS = RegisterWhWz("NativeDlss", false);
         FOCUSED_USER = RegisterWhWz("FavoriteUser", 0, value => value >= 0 && value < 4);
 
         ENABLE_ANIMATIONS = RegisterWhWz("EnableAnimations", true);
@@ -322,6 +324,7 @@ public class SettingsManager : ISettingsManager, IDisposable
     public Setting<int> CLASSIC_SAVE_CHOICE { get; }
     public Setting<string> LUMINOUS_PLAY_WITH { get; }
     public Setting<string> CLASSIC_PLAY_WITH { get; }
+    public Setting<bool> NATIVE_DLSS { get; }
     public Setting<int> FOCUSED_USER { get; }
     public Setting<bool> ENABLE_ANIMATIONS { get; }
     public Setting<bool> LOADING_MIIS { get; }

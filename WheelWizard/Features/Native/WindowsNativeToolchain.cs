@@ -45,6 +45,8 @@ public sealed partial class WindowsNativeToolchain : NativeToolchain
 
     public override string Compiler(string toolkit) => Llvm(toolkit, "clang++");
 
+    public override bool TakesDlss => true;
+
     public override void Unpack(string package, string folder, Action<int> progress, CancellationToken token)
     {
         using var zip = AppendedZip.Open(new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16));

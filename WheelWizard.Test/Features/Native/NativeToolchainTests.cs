@@ -129,6 +129,14 @@ public class NativeToolchainTests
     }
 
     [Fact]
+    public void Dlss_IsForWindowsOnly()
+    {
+        Assert.True(new WindowsNativeToolchain().TakesDlss);
+        Assert.False(new MacNativeToolchain(Architecture.Arm64).TakesDlss);
+        Assert.False(new MacNativeToolchain(Architecture.X64).TakesDlss);
+    }
+
+    [Fact]
     public void EveryPack_HasItsOwnProgramAndIcons()
     {
         var windows = new WindowsNativeToolchain();

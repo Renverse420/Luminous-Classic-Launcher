@@ -9,7 +9,7 @@ namespace WheelWizard.Test.Features.Native;
 public class NativeTests
 {
     // The shipped NTSC-J project file (WiiCompiled v0.9.12), its parts the launcher reads and writes.
-    private const string JapaneseProject = """
+    internal const string JapaneseProject = """
         schema_version: 1
         workspace_root: ../..
 
@@ -235,6 +235,77 @@ public class NativeTests
             "[graphics]\nbackend = \"d3d12\"\n\n[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Classic/ctgpclassicB\"]\nretro_rewind_root = \"\"\n\n[input]\nport0 = \"keyboard\"\n",
             updated
         );
+    }
+
+    [Fact]
+    public void ConfigToml_WithDlss_NamesNvidiasFiles_AndSwitchesItOnOnce()
+    {
+        static string Config(string? existing, string? dlss) =>
+            NativeBuildService.ConfigToml(existing, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Luminous\LumReduxBETA", dlss);
+
+        var first = Config(null, @"C:\Native\DLSS\1.0");
+        Assert.Equal(
+            "[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Luminous/LumReduxBETA\"]\n"
+                + "dlss_root = \"C:/Native/DLSS/1.0\"\n\n[video]\ndlss = \"quality\"\n",
+            first
+        );
+        Assert.Equal(first, Config(first, @"C:\Native\DLSS\1.0"));
+
+        // What the player picks in the game stays, whatever happens in the launcher
+        var played = first.Replace("\"quality\"", "\"off\"\ndlss_generated_frames = 0") + "\n[audio]\nmuted = true\n";
+        Assert.Equal(played.Replace("DLSS/1.0", "DLSS/2.0"), Config(played, @"C:\Native\DLSS\2.0"));
+        var without = Config(played, null);
+        Assert.Equal(played.Replace("dlss_root = \"C:/Native/DLSS/1.0\"\n", ""), without);
+        Assert.Equal(played, Config(without, @"C:\Native\DLSS\1.0"));
+
+        // The game's own settings were there before DLSS was
+        var saved = Config(
+            "[video]\nwindow_width = 1280\n# dlss = \"dlaa\"\n\n[controller]\ndlss = \"no setting of this one\"\n",
+            @"C:\Native\DLSS\1.0"
+        );
+        Assert.Contains("\n[video]\ndlss = \"quality\"\nwindow_width = 1280\n# dlss = \"dlaa\"\n\n[controller]\n", saved);
+        Assert.Single(saved.Split('\n'), "dlss = \"quality\"");
+    }
+
+    /// <summary>"Quality" would be fewer pixels than before for somebody who had set the game's resolution high.</summary>
+    [Theory]
+    [InlineData("resolution_multiplier = 1.0", "quality")]
+    [InlineData("resolution_multiplier = 0.0", "quality")] // as large as the window
+    [InlineData("resolution_multiplier = 3", "quality")]
+    [InlineData("resolution_multiplier = 4.0", "dlaa")]
+    [InlineData("resolution_multiplier = 8 # mine", "dlaa")]
+    [InlineData("resolution_multiplier = \"high\"", "quality")]
+    public void ConfigToml_WithDlss_StartsWithAllPixels_WhereTheResolutionWasHigh(string setting, string mode)
+    {
+        var text = NativeBuildService.ConfigToml($"[video]\n{setting}\n", "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
+        Assert.EndsWith($"[video]\ndlss = \"{mode}\"\n{setting}\n", text);
+    }
+
+    /// <summary>Written by a person, in ways that the game doesn't use itself. With a section or a key made twice it couldn't read the file anymore.</summary>
+    [Theory]
+    [InlineData("[video] # mine\nvsync = true", "[video] # mine\ndlss = \"quality\"\nvsync = true")]
+    [InlineData("[ \"video\" ]\nvsync = true", "[ \"video\" ]\ndlss = \"quality\"\nvsync = true")]
+    [InlineData("[video]\n\"dlss\" = \"off\"", "[video]\n\"dlss\" = \"off\"")]
+    public void ConfigToml_WithDlss_TakesHandWrittenSections(string written, string expected)
+    {
+        var paths = "[paths] # mine, too\n\"dvd_root\" = \"D:/old\"\n\n";
+        var text = NativeBuildService.ConfigToml(paths + written + "\n", "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
+        Assert.Equal(
+            "[paths] # mine, too\ndvd_root = \"C:/Disc\"\nnand_root = \"C:/NAND\"\noverlay_roots = [\"C:/Pack\"]\ndlss_root = \"C:/DLSS\"\n\n"
+                + expected
+                + "\n",
+            text
+        );
+    }
+
+    [Theory]
+    [InlineData("video.vsync = true\n\n[paths]\n")]
+    [InlineData("video = { vsync = true }\n\n[paths]\n")]
+    public void ConfigToml_WithDlss_LeavesTheChoiceToTheGame_WhereItCantAddTo(string written)
+    {
+        var text = NativeBuildService.ConfigToml(written, "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
+        Assert.StartsWith(written, text);
+        Assert.EndsWith("dlss_root = \"C:/DLSS\"\n", text);
     }
 
     [Fact]

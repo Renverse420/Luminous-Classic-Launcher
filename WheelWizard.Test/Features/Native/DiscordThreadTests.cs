@@ -5,7 +5,7 @@ namespace WheelWizard.Test.Features.Native;
 public class DiscordThreadTests
 {
     // The end of WiiCompiled's discord_presence.cpp, where the game's thread comes in, and the include that the change goes next to
-    private const string Source = """
+    internal const string Source = """
         #include <mutex>
         #include <optional>
 

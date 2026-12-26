@@ -26,6 +26,7 @@ public static class CustomDistributionsExtentions
         services.AddSingleton<ICustomDistributionSingletonService, CustomDistributionSingletonService>();
         services.AddSingleton<ISdCardInstaller, SdCardInstaller>();
         services.AddSingleton<WheelWizard.Native.IRetroWfcLogin, WheelWizard.Native.RetroWfcLogin>();
+        services.AddSingleton<WheelWizard.Native.INvidiaDlss, WheelWizard.Native.NvidiaDlss>();
         services.AddSingleton<WheelWizard.Native.INativeBuildService, WheelWizard.Native.NativeBuildService>();
         return services;
     }

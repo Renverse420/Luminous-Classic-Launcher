@@ -12,6 +12,8 @@ public partial class AppInfo : UserControl
     {
         InitializeComponent();
         NativeBuildsBlock.IsVisible = native.IsSupported;
+        DlssBlock.IsVisible = native.CanUseDlss || native.UsesDlss;
+        DlssLicense.Tag = NvidiaDlssRelease.Pinned.LicenseUrl;
     }
 
     private void OpenLick_OnClick(object? sender, RoutedEventArgs e)

@@ -53,6 +53,9 @@ public interface ISettingsProperties
     Setting<string> LUMINOUS_PLAY_WITH { get; }
 
     Setting<string> CLASSIC_PLAY_WITH { get; }
+
+    /// <summary>Whether the native versions of both packs use NVIDIA DLSS.</summary>
+    Setting<bool> NATIVE_DLSS { get; }
     Setting<int> FOCUSED_USER { get; }
     Setting<bool> ENABLE_ANIMATIONS { get; }
     Setting<bool> LOADING_MIIS { get; }

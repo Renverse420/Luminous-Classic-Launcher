@@ -39,6 +39,7 @@ public sealed class PackLauncher(
 
     private async Task<OperationResult> LaunchNativeAsync()
     {
+        await BringDlssUpToDateAsync();
         await native.CheckLoginCodeAsync(pack);
         if (native.GetStatus(pack).State != NativeBuildState.Ready)
         {
@@ -53,6 +54,16 @@ public sealed class PackLauncher(
                 return Ok();
         }
         return native.Launch(pack);
+    }
+
+    /// <summary>NVIDIA's files, should they be missing though DLSS is on. The game plays without them, too: if they can't be had, a note says so.</summary>
+    private async Task BringDlssUpToDateAsync()
+    {
+        if (!native.NeedsDlssFiles)
+            return;
+        var result = await presentation.RunAsync("Downloading NVIDIA DLSS", native.GetDlssFilesAsync);
+        if (result.IsFailure)
+            presentation.Warn($"The game starts without DLSS. {result.Error.Message}");
     }
 
     public Task<OperationResult> Install() => presentation.RunAsync(distributions.Get(pack), DistributionAction.Install);
