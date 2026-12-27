@@ -1,4 +1,4 @@
-NVIDIA DLSS Super Resolution and DLSS Frame Generation for WiiCompiled 0.9.12.
+NVIDIA DLSS Super Resolution and DLSS Frame Generation for WiiCompiled 0.9.14.
 
 Changes by Renverse, December 2026, to WiiCompiled (https://github.com/patchzyy/Wiicompiled, GPL-3.0) and to the copy of
 aurora in it (https://github.com/encounter/aurora, MIT License). They are under the licenses of these projects. The
@@ -32,7 +32,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 diff --git a/runtime/include/aurora_events.h b/runtime/include/aurora_events.h
-index d4a7a5ca1a8164fcc93d06d604faece433ef4561..57184135e06cc4603c0e8f5f94a1e99034922ad5 100644
+index a6261b0f52112dc140f8e5f3692ecdeab9a11eb2..21244bad539fb9ec489cca0b76759ed7f181d556 100644
 --- a/runtime/include/aurora_events.h
 +++ b/runtime/include/aurora_events.h
 @@ -10,6 +10,7 @@
@@ -113,10 +113,10 @@ index 0000000000000000000000000000000000000000..01a843a4358e40b13375a1599388aa9c
 +    uint32_t m_steadyPace = 1;
 +};
 diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
-index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd002a56cb 100644
+index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..98b1fc02d8fa42155e750d184ea45dd7d172385e 100644
 --- a/runtime/include/runtime_config.h
 +++ b/runtime/include/runtime_config.h
-@@ -47,6 +47,8 @@ struct RuntimeUserConfig {
+@@ -49,6 +49,8 @@ struct RuntimeUserConfig {
      std::optional<std::string> displayMode;
      std::optional<uint32_t> frameInterpolationFps;
      std::optional<bool> metalFxSpatialUpscaling;
@@ -125,7 +125,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
      std::optional<bool> skipUnreadyPipelines;
      std::optional<bool> vsync;
      std::optional<bool> gxWorker;
-@@ -90,6 +92,7 @@ struct RuntimeUserConfig {
+@@ -92,6 +94,7 @@ struct RuntimeUserConfig {
      std::optional<std::string> discordClientId;
      std::optional<std::string> nandRoot;
      std::optional<std::string> dvdRoot;
@@ -133,7 +133,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
      // The one canonical Retro Rewind installation, owned and updated by the frontend. Setup records
      // it here instead of copying the pack, so an asset-only update is visible on the next launch.
      std::optional<std::string> retroRewindRoot;
-@@ -177,6 +180,17 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
+@@ -179,6 +182,17 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
      return std::find(values.begin(), values.end(), value) != values.end();
  }
  
@@ -151,7 +151,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
  inline bool IsSupportedFrameInterpolationFps(uint32_t value) {
      return value == 0 || value == 120 || value == 180 || value == 240 || value == 300 || value == 360;
  }
-@@ -337,6 +351,9 @@ inline void EnsureConfigFile() {
+@@ -339,6 +353,9 @@ inline void EnsureConfigFile() {
                "[paths]\n"
                "# dvd_root = \"D:\\\\MarioKartWii\\\\DATA\"\n"
                "# nand_root = \"D:\\\\WiiNand\"\n"
@@ -161,7 +161,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
                "# retro_rewind_root = \"D:\\\\RetroRewind\\\\RetroRewind6\"\n"
                "# overlay_roots = [\"D:\\\\RetroRewind\"]\n";
      RuntimeHostFile::WriteAtomically(path, output.str(), false);
-@@ -486,6 +503,14 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+@@ -488,6 +505,14 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
      }
      config.metalFxSpatialUpscaling =
          FindConfigValue<bool>(document, "video", "metalfx_spatial_upscaling");
@@ -176,7 +176,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
      config.skipUnreadyPipelines = FindConfigValue<bool>(document, "video", "skip_unready_pipelines");
      config.vsync = FindConfigValue<bool>(document, "video", "vsync");
      config.gxWorker = FindConfigValue<bool>(document, "video", "gx_worker");
-@@ -537,6 +562,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+@@ -539,6 +564,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
  
      config.nandRoot = FindConfigValue<std::string>(document, "paths", "nand_root");
      config.dvdRoot = FindConfigValue<std::string>(document, "paths", "dvd_root");
@@ -184,7 +184,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
      config.retroRewindRoot = FindConfigValue<std::string>(document, "paths", "retro_rewind_root");
      if (auto roots = FindConfigValue<std::vector<std::string>>(document, "paths", "overlay_roots")) {
          for (auto& root : *roots) {
-@@ -699,6 +725,22 @@ inline bool SetMetalFxSpatialUpscaling(bool value) {
+@@ -739,6 +765,22 @@ inline bool SetMetalFxSpatialUpscaling(bool value) {
      return WriteSetting("video", "metalfx_spatial_upscaling", value ? "true" : "false");
  }
  
@@ -207,7 +207,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
  inline bool SetDisplayMode(std::string value) {
      if (!IsSupportedDisplayMode(value)) {
          return false;
-@@ -942,6 +984,16 @@ inline float ResolutionMultiplier(float fallback = 1.0f) {
+@@ -990,6 +1032,16 @@ inline float ResolutionMultiplier(float fallback = 1.0f) {
      return std::max(0.0f, Get().resolutionMultiplier.value_or(fallback));
  }
  
@@ -224,7 +224,7 @@ index fa151e354598e6556ca2a215d049763d60183038..68905394b351fc1b9d7362ab6f690cdd
  inline bool MetalFxSpatialUpscaling(bool fallback = false) {
      return Get().metalFxSpatialUpscaling.value_or(fallback);
  }
-@@ -1149,6 +1201,12 @@ inline std::filesystem::path ResolvedDvdRoot() {
+@@ -1197,6 +1249,12 @@ inline std::filesystem::path ResolvedDvdRoot() {
      return configured.empty() ? std::filesystem::path{} : ResolveRelativeToConfig(configured);
  }
  
@@ -255,10 +255,10 @@ index 8fe19608b68e52c0529dcb988bf27eb010b6e0f1..1d8776d61618cb2595a94d8cc782d714
  
  bool StartNewInstance() noexcept {
 diff --git a/runtime/src/hle/vi.cpp b/runtime/src/hle/vi.cpp
-index b79d8d6b3ae0675c6028eefcd67fb0b512eb08f1..73fdad99600c50db6d5b0a00975469769508c940 100644
+index 45edfb58ba2b12c584a3abb4360e29efd3ff8201..300a059226ece87aa6cdea7a42f553614ba94401 100644
 --- a/runtime/src/hle/vi.cpp
 +++ b/runtime/src/hle/vi.cpp
-@@ -9,6 +9,7 @@
+@@ -10,6 +10,7 @@
  #include "platform/host_platform.h"
  #include "runtime_log.h"
  #include "perf_stats.h"
@@ -266,7 +266,7 @@ index b79d8d6b3ae0675c6028eefcd67fb0b512eb08f1..73fdad99600c50db6d5b0a0097546976
  #include "late_tick_start.h"
  
  #include <dolphin/vi.h>
-@@ -535,6 +536,13 @@ uint32_t CurrentGuestThread() {
+@@ -549,6 +550,13 @@ uint32_t CurrentGuestThread() {
      return Fiber::GuestFiberManager::IsInitialized() ? Fiber::GuestFiberManager::GetCurrentGuestThread() : 0;
  }
  
@@ -280,7 +280,7 @@ index b79d8d6b3ae0675c6028eefcd67fb0b512eb08f1..73fdad99600c50db6d5b0a0097546976
  // Starts the next tick late enough that its controller read lands shortly before the retrace the
  // game will wait for. `retracesElapsed` describes the frame just sealed.
  void HoldForLateTickStart(uint32_t retracesElapsed) {
-@@ -643,7 +651,7 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
+@@ -658,7 +666,7 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
              anchorNanos = s_lastPresentAnchorNanos + intervalNanos;
          }
          s_lastPresentAnchorNanos = anchorNanos;
@@ -290,10 +290,10 @@ index b79d8d6b3ae0675c6028eefcd67fb0b512eb08f1..73fdad99600c50db6d5b0a0097546976
          // Retrace-context presents (VI black, boot) have no display period of
          // their own to subdivide; present as soon as the frame is ready. The
 diff --git a/runtime/src/main.cpp b/runtime/src/main.cpp
-index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11fd76111c 100644
+index dd952c7784c60dfb6600c40f061ca0ed27e4aecb..f67cdee141e419f8c25538e160a694aabe192ce6 100644
 --- a/runtime/src/main.cpp
 +++ b/runtime/src/main.cpp
-@@ -775,6 +775,14 @@ void SetRuntimeExitCodeImpl(int code) {
+@@ -818,6 +818,14 @@ void SetRuntimeExitCodeImpl(int code) {
      g_exitCodeSet.store(true, std::memory_order_relaxed);
  }
  
@@ -308,15 +308,15 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
  } // namespace
  
  namespace {
-@@ -987,6 +995,7 @@ void WriteCrashArtifacts(std::string_view reason, std::string_view extraDetails,
-                    "object pointer; the crash log heuristics have details.";
+@@ -1035,6 +1043,7 @@ void WriteCrashArtifacts(std::string_view reason, std::string_view extraDetails,
+         message << "\n\n" << note;
      }
      WriteCrashArtifacts("missing_target", message.str(), &target);
 +    SetRuntimeExitCodeImpl(EXIT_FAILURE);
      ShowRuntimeFatalPopup("Missing translated function", message.str());
      MarkFatalErrorReported();
      std::exit(EXIT_FAILURE);
-@@ -1229,7 +1238,7 @@ LONG ReportFatalSehAndExit(EXCEPTION_POINTERS* info) {
+@@ -1302,7 +1311,7 @@ LONG ReportFatalSehAndExit(EXCEPTION_POINTERS* info) {
      // Guard against re-entrancy: if we crash while reporting, don't recurse
      static std::atomic_flag s_inCrashHandler = ATOMIC_FLAG_INIT;
      if (s_inCrashHandler.test_and_set()) {
@@ -325,7 +325,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
      }
  
      // Report the structured exception with detailed information
-@@ -1261,7 +1270,7 @@ LONG ReportFatalSehAndExit(EXCEPTION_POINTERS* info) {
+@@ -1344,7 +1353,7 @@ LONG ReportFatalSehAndExit(EXCEPTION_POINTERS* info) {
      std::fflush(stdout);
      std::fflush(stderr);
      
@@ -334,7 +334,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
  }
  
  void InstallSehLogger() {
-@@ -1376,7 +1385,7 @@ void InstallPosixMemoryFaultHandler() {
+@@ -1459,7 +1468,7 @@ void InstallPosixMemoryFaultHandler() {
  void AbortSignalHandler(int signum) {
      // Guard against re-entrancy if multiple aborts are raised in quick succession
      if (g_abortSignalHandled.test_and_set()) {
@@ -343,7 +343,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
      }
  
      // abort() bypasses atexit, so the guest-memory fault summary has to be
-@@ -1393,14 +1402,14 @@ void AbortSignalHandler(int signum) {
+@@ -1476,14 +1485,14 @@ void AbortSignalHandler(int signum) {
      if (g_fatalErrorReported.load(std::memory_order_acquire)) {
          std::fflush(stderr);
          std::fflush(stdout);
@@ -360,7 +360,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
  }
  
  } // namespace
-@@ -1441,13 +1450,20 @@ static void AtExitHandler() {
+@@ -1524,13 +1533,20 @@ static void AtExitHandler() {
      std::fflush(stderr);
  }
  
@@ -382,7 +382,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
      }
      std::string terminateDetails;
      if (auto ex = std::current_exception()) {
-@@ -1478,7 +1494,7 @@ static void TerminateHandler() {
+@@ -1561,7 +1577,7 @@ static void TerminateHandler() {
          SystemBridge::DumpCpuState(cpu);
      }
      std::fflush(stderr);
@@ -391,7 +391,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
  }
  
  // Runtime entry point: loads the configuration, brings up aurora and runs the game.
-@@ -1497,6 +1513,7 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1580,6 +1596,7 @@ int RuntimeMain(int argc, char** argv) {
      RememberLaunchArguments(argc, argv);
      std::signal(SIGABRT, AbortSignalHandler);
      // Install exit/terminate handlers to ensure we get crash info
@@ -399,7 +399,7 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
      std::atexit(AtExitHandler);
      std::set_terminate(TerminateHandler);
      
-@@ -1544,6 +1561,8 @@ int RuntimeMain(int argc, char** argv) {
+@@ -1659,6 +1676,8 @@ int RuntimeMain(int argc, char** argv) {
          const std::string auroraCachePath = RuntimeConfigFile::PathToUtf8(rendererCacheDirectory);
          auroraConfig.userPath = auroraUserPath.c_str();
          auroraConfig.cachePath = auroraCachePath.c_str();
@@ -409,10 +409,10 @@ index b23c14dc28cf8030f9cc177bb8a03c0dd0c6c6b5..ccbd7735be5b68808d0d7b4cd74b0f11
          auroraConfig.logLevel = LOG_DEBUG;
          RuntimeConfigFile::MigrateLegacyForceAspect();
 diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
-index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa215c00607f 100644
+index 615922e03a47756abc20560642f186798540b67d..b0d10c90faaa27c270c637382ac44dab8a8ea415 100644
 --- a/runtime/src/settings_overlay.cpp
 +++ b/runtime/src/settings_overlay.cpp
-@@ -134,6 +134,34 @@ bool g_widescreen = RuntimeConfigFile::WidescreenEnabled(true);
+@@ -136,6 +136,34 @@ bool g_widescreen = RuntimeConfigFile::WidescreenEnabled(true);
  #if defined(__APPLE__)
  bool g_metalFxSpatialUpscaling = RuntimeConfigFile::MetalFxSpatialUpscaling(false);
  #endif
@@ -447,7 +447,7 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
  uint32_t g_disabledPostProcessingPaths = RuntimeConfigFile::DisabledPostProcessingPaths(0);
  std::array<int32_t, PAD_MAX_CONTROLLERS> g_configuredControllerIndices = [] {
      std::array<int32_t, PAD_MAX_CONTROLLERS> indices{};
-@@ -210,6 +238,31 @@ bool IsHighFrameRateMode() {
+@@ -212,6 +240,31 @@ bool IsHighFrameRateMode() {
      return kFrameInterpolationTargetFps[static_cast<size_t>(g_frameInterpolationMode)] > 60;
  }
  
@@ -479,7 +479,7 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
  void SetResolutionScale(float scale) {
      GX_SYNC_INLINE();
      g_resolutionScale = scale;
-@@ -1164,6 +1217,95 @@ void DrawAudioSettings() {
+@@ -1173,6 +1226,95 @@ void DrawAudioSettings() {
      }
  }
  
@@ -575,7 +575,7 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
  void DrawGraphicsSettings() {
      g_displayMode = static_cast<int>(aurora_get_display_mode());
      if (ImGui::BeginCombo("Aspect ratio (restart required)", g_widescreen ? "16:9" : "4:3")) {
-@@ -1231,6 +1373,8 @@ void DrawGraphicsSettings() {
+@@ -1240,6 +1382,8 @@ void DrawGraphicsSettings() {
      const char* currentFrameInterpolationMode =
          kFrameInterpolationModes[static_cast<size_t>(g_frameInterpolationMode)];
      bool frameInterpolationModeChanged = false;
@@ -584,8 +584,8 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
      if (ImGui::BeginCombo("Race frame interpolation (experimental)", currentFrameInterpolationMode)) {
          for (int mode = 0; mode < static_cast<int>(kFrameInterpolationModes.size()); ++mode) {
              const bool selected = g_frameInterpolationMode == mode;
-@@ -1258,6 +1402,8 @@ void DrawGraphicsSettings() {
-     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 380.0f);
+@@ -1267,6 +1411,8 @@ void DrawGraphicsSettings() {
+     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + Scaled(380.0f));
      ImGui::TextDisabled("Frame interpolation is experimental, you might find visual artifacts");
      ImGui::PopTextWrapPos();
 +    ImGui::EndDisabled();
@@ -593,8 +593,8 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
  #if defined(__APPLE__)
      const bool metalFxSupported = aurora_is_metalfx_spatial_supported();
      ImGui::BeginDisabled(!metalFxSupported);
-@@ -1706,11 +1852,17 @@ void DrawRendererSection(double refreshRate, bool vsync) {
- void DrawFpsOverlay() {
+@@ -1715,12 +1861,19 @@ void DrawRendererSection(double refreshRate, bool vsync) {
+ void DrawFpsOverlay(float menuHeight) {
      AuroraPresentTiming presentTiming{};
      aurora_get_present_timing(&presentTiming);
 -    const uint32_t targetFps = kFrameInterpolationTargetFps[static_cast<size_t>(g_frameInterpolationMode)];
@@ -607,13 +607,15 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
 +        DlssGeneratesFrames()
 +            ? std::min(targetFps, static_cast<uint32_t>(std::lround(presentTiming.framesPerSecond / 30.0)) * 30)
 +            : targetFps;
-     const bool unevenPacing =
--        !g_vsync && !interpolationInactive && refreshRate > 0.0 && targetFps > refreshRate + 1.0;
-+        !g_vsync && !interpolationInactive && refreshRate > 0.0 && shownFps > refreshRate + 1.0;
+     static PacingWarning warning;
+     const bool unevenPacing = !StartupScreenVisible() &&
+-        warning.Visible(targetFps, refreshRate, g_vsync, interpolationInactive, Clock::now());
++        warning.Visible(shownFps > refreshRate + 1.0 ? targetFps : 0, refreshRate, g_vsync, interpolationInactive,
++                        Clock::now());
      PerfStats::SetOverlayEnabled(g_debugOverlay);
      const bool showFps = g_showFps || g_debugOverlay;
      if (!showFps && !unevenPacing && !interpolationInactive) {
-@@ -1747,14 +1899,13 @@ void DrawFpsOverlay() {
+@@ -1757,14 +1910,13 @@ void DrawFpsOverlay(float menuHeight) {
          }
          if (interpolationInactive) {
              ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.25f, 1.0f),
@@ -631,20 +633,31 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
          }
          if (g_debugOverlay) {
              ImGui::SetWindowFontScale(0.9f);
-@@ -1915,8 +2066,10 @@ void DrawTopBar() {
+@@ -1922,8 +2074,8 @@ float DrawTopBar() {
+     if (!ImGui::BeginMainMenuBar()) return 0.0f;
+     const float barScale = MenuBarScale(viewport->Size.x);
+     ImGui::SetWindowFontScale(barScale);
+-    const auto beginMenu = [barScale](const char* label) {
+-        if (!ImGui::BeginMenu(label)) return false;
++    const auto beginMenu = [barScale](const char* label, bool enabled = true) {
++        if (!ImGui::BeginMenu(label, enabled)) return false;
+         // Popups inherit the compact bar font but use full-sized controls.
+         ImGui::SetWindowFontScale(1.0f / barScale);
+         return true;
+@@ -1935,8 +2087,10 @@ float DrawTopBar() {
          return std::fabs(item.scale - g_resolutionScale) < 0.001f;
      });
      const char* resolutionLabel = resolutionIt != kResolutions.end() ? resolutionIt->label : "Custom";
 -    const std::string resolutionMenuLabel = std::string("Resolution: ") + resolutionLabel;
--    if (ImGui::BeginMenu(resolutionMenuLabel.c_str())) {
+-    if (beginMenu(resolutionMenuLabel.c_str())) {
 +    const bool dlssSetsResolution = DlssSetsResolution();
 +    const std::string resolutionMenuLabel =
 +        std::string("Resolution: ") + (dlssSetsResolution ? "set by DLSS" : resolutionLabel);
-+    if (ImGui::BeginMenu(resolutionMenuLabel.c_str(), !dlssSetsResolution)) {
++    if (beginMenu(resolutionMenuLabel.c_str(), !dlssSetsResolution)) {
          for (const auto& resolution : kResolutions) {
              const bool selected = std::fabs(resolution.scale - g_resolutionScale) < 0.001f;
              const bool disabled = IsHighFrameRateMode() && IsHighResolutionScale(resolution.scale);
-@@ -2018,6 +2171,19 @@ void UpdateCursorAutoHide() {
+@@ -2040,6 +2194,19 @@ void UpdateCursorAutoHide() {
      }
  }
  
@@ -664,7 +677,7 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
  // Alt+Enter toggles the display mode inside aurora without going through the
  // F10 combo, so the active mode is compared against the last persisted one
  // every frame and written back on change.
-@@ -2057,6 +2223,10 @@ void InitializeRuntimeSettings() noexcept {
+@@ -2079,6 +2246,10 @@ void InitializeRuntimeSettings() noexcept {
      const uint32_t targetFps = kFrameInterpolationTargetFps[static_cast<size_t>(g_frameInterpolationMode)];
      LimitResolutionForFrameRate();
      aurora_set_frame_interpolation_fps(targetFps);
@@ -675,14 +688,14 @@ index 8db9537bb3fd4c92dbe25469118fe94839d95371..3d0fa6fceffd47134340f762dabefa21
      aurora_set_display_mode(static_cast<AuroraDisplayMode>(g_displayMode));
      g_displayMode = static_cast<int>(aurora_get_display_mode());
      aurora_set_disable_copy_filter(g_disableCopyFilter);
-@@ -2143,6 +2313,7 @@ void Draw() noexcept {
+@@ -2165,6 +2336,7 @@ void Draw() noexcept {
      // ImGui is only touched on this thread; the render worker replays a frozen copy.
      ApplyConfiguredMappings();
      PersistDisplayModeIfChanged();
 +    FollowGeneratedFrames();
      UpdateCursorAutoHide();
      UpdateBootShaderState();
-     if (!StartupScreenVisible()) {
+     float menuHeight = 0.0f;
 diff --git a/aurora-main/cmake/aurora_core.cmake b/aurora-main/cmake/aurora_core.cmake
 index f9c1ee6bb7239374c7a4f19c6130c4ac82575055..0193a9a83b7c4a3839562cf64427b66103f3cae4 100644
 --- a/aurora-main/cmake/aurora_core.cmake
@@ -939,7 +952,7 @@ index 0000000000000000000000000000000000000000..bbca3838f5386066c5e0f4f3364a13c4
 +set_source_files_properties("dawn/TracyPlatform.cpp" PROPERTIES COMPILE_OPTIONS "-fno-rtti")
 +set_source_files_properties("gx/frame_interpolation.cpp" "gx/scene_motion.cpp" PROPERTIES COMPILE_OPTIONS "-fno-finite-math-only")
 diff --git a/aurora-main/lib/aurora.cpp b/aurora-main/lib/aurora.cpp
-index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb49141f4e 100644
+index 225683249148bac870abd65e02fdca2ebbc5f5ac..66b5f0d2eb2973655592c0f303c35e11c084858d 100644
 --- a/aurora-main/lib/aurora.cpp
 +++ b/aurora-main/lib/aurora.cpp
 @@ -12,6 +12,7 @@
@@ -1000,7 +1013,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
        lastPresentCallNanos = 0;
        show = show && !headless;
        if (show && blockingPresent) {
-@@ -606,9 +628,9 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -612,9 +634,9 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          if (rmlBindGroup && !rmlOverlay) {
            presentBindGroup = rmlBindGroup;
          } else {
@@ -1012,7 +1025,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
              presentBindGroup = webgpu::create_copy_bind_group(resampledSource);
            }
          }
-@@ -693,7 +715,8 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -699,7 +721,8 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        }
  
        if (g_metalfxPendingOutput) {
@@ -1022,7 +1035,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
          g_metalfxPendingOutput = nullptr;
        }
        if (finalPresent) {
-@@ -705,6 +728,16 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -711,6 +734,16 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          if (reportNativeReady) {
            gfx::presentation::report_native_ready(schedule, readyNanos);
          }
@@ -1039,7 +1052,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
          gfx::presentation::wait_until(presentAt);
          const uint64_t wakeNanos = gfx::presentation::now_nanos();
          wgpu::ConvertibleStatus status = wgpu::Status::Error;
-@@ -766,8 +799,21 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -771,8 +804,21 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
      // Interpolated slots replay the frame with blended transforms and present between frames:
      // slot k of N+1 goes out at base + k * interval / (N + 1), the native frame last.
      // A display no faster than the native frame rate cannot show them, so present native frames right away.
@@ -1063,7 +1076,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
      const uint32_t groupSize = slots + 1;
      const auto deadline = [&](uint32_t slot) -> uint64_t {
        return slots != 0 && schedule.baseNanos != 0 && schedule.intervalNanos != 0
-@@ -813,6 +859,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -818,6 +864,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        groupPresented = groupPresented || lastPresentCallNanos != 0;
      };
      for (uint32_t slot = 0; slot < slots; ++slot) {
@@ -1074,7 +1087,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
        uint64_t presentAt = deadline(slot);
        if (grid) {
          if (const auto drop = vblank_present(slot, presentAt); drop != VBlankDrop::None) {
-@@ -832,12 +882,22 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -837,12 +887,22 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        }
        const wgpu::CommandEncoderDescriptor slotDescriptor{.label = "Interpolated frame encoder"};
        auto slotEncoder = g_device.CreateCommandEncoder(&slotDescriptor);
@@ -1099,7 +1112,7 @@ index 14aee7edbe5c77e1d0362fbfa155530e5e6fdd76..420878378d0a9a8987d481215c9c52bb
      // Without interpolation the native frame holds a steady phase on the retrace grid. A frame that
      // lost its slots while interpolation is on keeps presenting as soon as it is ready.
      const bool steadyNative = slots == 0 && gx::frame_interpolation_fps() == 0 && schedule.intervalNanos != 0;
-@@ -849,23 +909,17 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -854,23 +914,17 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          show = true;
          presentAt = 0;
        }
@@ -1257,7 +1270,7 @@ index 8b224f7561f10bc9e5b328c559e84f8caf9ff354..d1b0ac2ef9cd8f0a9fe09840b09c53b2
                           : wgpu::ColorWriteMask::None,
      };
 diff --git a/aurora-main/lib/gfx/encoding.cpp b/aurora-main/lib/gfx/encoding.cpp
-index 20531e48f39c7a1721a237860637069feda56f53..7c9bd8cf0dacdaf1c792765c5a94d7c10ec7a603 100644
+index 500073c15b04d3a1c373dab75eb1912ae8f788af..dac61e2a8f4b4f4c5813f34643caaccf2ce957aa 100644
 --- a/aurora-main/lib/gfx/encoding.cpp
 +++ b/aurora-main/lib/gfx/encoding.cpp
 @@ -124,10 +124,19 @@ void render_pass(const wgpu::RenderPassEncoder& pass, FramePacket& frame, Render
@@ -1359,10 +1372,10 @@ index fd2830fb47daa8789974b6cbee4d1198a3b86948..6f6b39d9473847c1b4b4bd14291744fe
  
  } // namespace aurora::gfx
 diff --git a/aurora-main/lib/gfx/frame.cpp b/aurora-main/lib/gfx/frame.cpp
-index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe8233b392a61 100644
+index 402e48273125c052eb937ecbaa03cb40bf38edd8..b9247a7b3812c13b432e93b41cb0000790b7d1c0 100644
 --- a/aurora-main/lib/gfx/frame.cpp
 +++ b/aurora-main/lib/gfx/frame.cpp
-@@ -10,10 +10,12 @@
+@@ -11,10 +11,12 @@
  #include "recording.hpp"
  #include "render_worker.hpp"
  #include "resource_cache.hpp"
@@ -1375,7 +1388,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
  #ifdef AURORA_ENABLE_RMLUI
  #include "../rmlui/pipeline.hpp"
  #endif
-@@ -337,7 +339,9 @@ wgpu::TextureFormat depth_format() noexcept { return webgpu::g_graphicsConfig.de
+@@ -339,7 +341,9 @@ wgpu::TextureFormat depth_format() noexcept { return webgpu::g_graphicsConfig.de
  
  uint32_t sample_count() noexcept { return webgpu::g_graphicsConfig.msaaSamples; }
  
@@ -1386,7 +1399,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
    RenderTargetLayout layout{
        .colorAttachmentCount = 1,
        .colorAttachments = {{{
-@@ -357,6 +361,14 @@ RenderTargetLayout scene_render_target_layout() noexcept {
+@@ -359,6 +363,14 @@ RenderTargetLayout scene_render_target_layout() noexcept {
          .height = webgpu::g_normalBuffer.size.height,
      };
    }
@@ -1401,7 +1414,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
    finalize_render_target_layout(layout);
    return layout;
  }
-@@ -610,6 +622,7 @@ void initialize() {
+@@ -616,6 +628,7 @@ void initialize() {
  void shutdown() {
    render_worker::synchronize();
    render_worker::shutdown();
@@ -1409,7 +1422,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
    g_processEventsQueued.store(false, std::memory_order_release);
    g_lastPresentNs.store(0, std::memory_order_release);
    g_presentPeriodNs.store(0, std::memory_order_release);
-@@ -684,6 +697,15 @@ bool wait_for_staging_buffer(size_t slot) {
+@@ -691,6 +704,15 @@ bool wait_for_staging_buffer(size_t slot) {
    }
  }
  
@@ -1425,7 +1438,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
  size_t acquire_frame_slot() {
    ZoneScopedN("Acquire frame slot");
    const auto waitStart = PresentClock::now();
-@@ -755,10 +777,13 @@ bool begin_frame() {
+@@ -762,10 +784,13 @@ bool begin_frame() {
    begin_recording(frame, frameSlot);
    begin_pipeline_frame();
    gx::begin_frame_interpolation();
@@ -1440,7 +1453,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
    });
    g_cpuFrameStart = PresentClock::now();
    return true;
-@@ -782,15 +807,23 @@ void end_frame(EndFrameCallback callback) {
+@@ -797,15 +822,23 @@ void end_frame(EndFrameCallback callback) {
    ++g_frameIndex;
    // Interpolated copies are written into the mapped staging buffer, so this precedes the unmap.
    gx::finalize_frame_interpolation();
@@ -1466,7 +1479,7 @@ index 0014f0836198dbbb8e725b550575ae084fb5498b..f1dd0865fac9a32a853c731a30dbe823
      auto encoder = std::move(packet.encoder);
      const auto stats = packet.stats;
      auto afterSubmitCallbacks = std::move(packet.afterSubmitCallbacks);
-@@ -799,17 +832,23 @@ void end_frame(EndFrameCallback callback) {
+@@ -814,17 +847,23 @@ void end_frame(EndFrameCallback callback) {
      const InterpolationReplay replay{
          .slots = interpolationSlots,
          .encode =
@@ -1507,7 +1520,7 @@ index 4a21fce7cd101490a4e4acf3bf298c9f015db5ad..286348be0ab0a28e4e4a3723331eb4c6
  void end_frame(EndFrameCallback callback);
  uint32_t current_frame() noexcept;
 diff --git a/aurora-main/lib/gfx/frame_packet.hpp b/aurora-main/lib/gfx/frame_packet.hpp
-index 39a1cd0af572d2524ab09d7d21393c447bef7be5..5a8863de244477937dea1009a65e291aeda8335e 100644
+index 3e3614734d66a10d58851d97c55bb02a939b19e8..f73739dbb38cec0681df1967e38005102265156f 100644
 --- a/aurora-main/lib/gfx/frame_packet.hpp
 +++ b/aurora-main/lib/gfx/frame_packet.hpp
 @@ -2,6 +2,7 @@
@@ -1543,7 +1556,7 @@ index 39a1cd0af572d2524ab09d7d21393c447bef7be5..5a8863de244477937dea1009a65e291a
  };
  
  struct FrameOp {
-@@ -244,6 +255,7 @@ struct FramePacket {
+@@ -245,6 +256,7 @@ struct FramePacket {
    size_t stagingBuffer = 0;
    StagingHighWater copied;
    AuroraStats stats{};
@@ -1629,7 +1642,7 @@ index ffc6477e908bca56308e0ddf8cdd392b41fa01ce..08e90616bac8c1d1d58fdb6b7e2689c5
  PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking = false);
  PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking = false);
 diff --git a/aurora-main/lib/gfx/recording.cpp b/aurora-main/lib/gfx/recording.cpp
-index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e7fbd0285 100644
+index c433ea8f96442ecff27131a0c940a067d51e8bca..8491e5176c5d18f8b2360d5b39a19816a63beca2 100644
 --- a/aurora-main/lib/gfx/recording.cpp
 +++ b/aurora-main/lib/gfx/recording.cpp
 @@ -10,6 +10,7 @@
@@ -1733,7 +1746,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  
    g_recorder.cachedViewport = g_recorder.suspendedEfbViewport;
    g_recorder.cachedScissor = g_recorder.suspendedEfbScissor;
-@@ -603,8 +658,130 @@ void enqueue_pass(FramePacket& frame, uint32_t passIndex) {
+@@ -604,8 +659,130 @@ void enqueue_pass(FramePacket& frame, uint32_t passIndex) {
    frame.ops.emplace_back(capture_frame_op(frame, FrameOpType::RenderPass, passIndex));
    enqueue_op(frame, opIndex);
  }
@@ -1864,7 +1877,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  namespace detail {
  
  void begin_recording(FramePacket& packet, size_t frameSlot) {
-@@ -618,11 +795,18 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
+@@ -619,11 +796,18 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
    g_recorder.drawCallCount = 0;
    g_recorder.mergedDrawCallCount = 0;
    g_recorder.suspendedEfbPass.reset();
@@ -1884,7 +1897,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
    pass.colorAttachments[SceneColorAttachmentIndex].clearValue = gx::g_gxState.clearColor;
    pass.clearDepthValue = gx::clear_depth_value();
    g_recorder.currentRenderPass = 0;
-@@ -630,6 +814,10 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
+@@ -631,6 +815,10 @@ void begin_recording(FramePacket& packet, size_t frameSlot) {
    g_recorder.cachedScissor = gx::mapped_render_scissor();
    push_command(CommandType::SetViewport, Command::Data{.setViewport = g_recorder.cachedViewport});
    push_command(CommandType::SetScissor, Command::Data{.setScissor = g_recorder.cachedScissor});
@@ -1895,7 +1908,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  }
  
  RecordedFrame end_recording() {
-@@ -638,6 +826,7 @@ RecordedFrame end_recording() {
+@@ -639,6 +827,7 @@ RecordedFrame end_recording() {
    AURORA_ASSERT(g_recorder.currentRenderPass == UINT32_MAX,
                  "end_frame called before finish finalized the current render pass");
    auto& frame = g_recorder.frame();
@@ -1903,7 +1916,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
    frame.stats.drawCallCount = g_recorder.drawCallCount;
    frame.stats.mergedDrawCallCount = g_recorder.mergedDrawCallCount;
    frame.stats.lastVertSize = frame.verts.size();
-@@ -680,6 +869,10 @@ void shutdown_recording() {
+@@ -681,6 +870,10 @@ void shutdown_recording() {
    g_recorder.frameSlot = 0;
    g_recorder.suppressRenderWorker = false;
    g_recorder.normalRequested = false;
@@ -1914,7 +1927,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  }
  
  namespace testing {
-@@ -867,6 +1060,18 @@ Vec2<uint32_t> get_render_target_size() noexcept {
+@@ -868,6 +1061,18 @@ Vec2<uint32_t> get_render_target_size() noexcept {
    return {windowSize.fb_width, windowSize.fb_height};
  }
  
@@ -1933,7 +1946,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  void set_viewport(const Viewport& cmd) noexcept {
    if (cmd != g_recorder.cachedViewport) {
      push_command(CommandType::SetViewport, Command::Data{.setViewport = cmd});
-@@ -898,6 +1103,11 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+@@ -899,6 +1104,11 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
    auto& prevPass = current_render_passes()[g_recorder.currentRenderPass];
    prevPass.requireReadyPipelines |= options.persistent;
    prevPass.resolveTarget = std::move(texture);
@@ -1945,7 +1958,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
    prevPass.resolveRect = rect;
    prevPass.resolveFormat = resolveFormat;
    prevPass.resolveSourceFormat = sourceFormat;
-@@ -940,6 +1150,8 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+@@ -941,6 +1151,8 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
        .copySourceDepthView = prevPass.copySourceDepthView,
        .copySourceNormalTexture = prevPass.copySourceNormalTexture,
        .msaaSamples = msaaSamples,
@@ -1954,7 +1967,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
        .clearDepthValue = clearDepthValue,
        .clearDepth = clearDepth && fullTarget,
        .hasDepth = prevPass.hasDepth,
-@@ -950,7 +1162,8 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+@@ -951,7 +1163,8 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
    for (uint32_t i = 0; i < newPass.colorAttachmentCount; ++i) {
      auto& color = newPass.colorAttachments[i];
      color.loadOp = wgpu::LoadOp::Undefined;
@@ -1964,7 +1977,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
        color.clear = true;
      } else {
        color.clear = false;
-@@ -992,7 +1205,9 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
+@@ -993,7 +1206,9 @@ void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bo
  }
  
  void queue_palette_conv(tex_palette_conv::ConvRequest req) {
@@ -1975,7 +1988,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
    AURORA_ASSERT(!renderPass.sealed, "Attempted to append palette conversion to sealed render pass {}",
                  g_recorder.currentRenderPass);
    renderPass.paletteConvs.push_back(std::move(req));
-@@ -1063,6 +1278,7 @@ void begin_offscreen(uint32_t width, uint32_t height) {
+@@ -1064,6 +1279,7 @@ void begin_offscreen(uint32_t width, uint32_t height) {
    AURORA_ASSERT(width != 0 && height != 0, "begin_offscreen requires nonzero dimensions ({}x{})", width, height);
    AURORA_ASSERT(g_recorder.active() && g_recorder.currentRenderPass != UINT32_MAX,
                  "begin_offscreen called outside of an active recording frame");
@@ -1983,7 +1996,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  
    if (g_recorder.inOffscreen) {
      finish_current_offscreen();
-@@ -1107,6 +1323,7 @@ bool resolve_pass(const ResolveDesc& desc, ResolvedTargets& out) {
+@@ -1108,6 +1324,7 @@ bool resolve_pass(const ResolveDesc& desc, ResolvedTargets& out) {
      Log.warn("resolve_pass: called outside an active render pass");
      return false;
    }
@@ -1991,7 +2004,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  
    bool wantDepth = desc.depth;
    if (wantDepth && !tex_copy_conv::snapshot_depth_supported()) {
-@@ -1183,6 +1400,7 @@ bool push_readback_op(std::shared_ptr<readback::Job> job, bool efbSource) {
+@@ -1184,6 +1401,7 @@ bool push_readback_op(std::shared_ptr<readback::Job> job, bool efbSource) {
      if (g_recorder.inOffscreen) {
        return false;
      }
@@ -1999,7 +2012,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
      auto& pass = current_render_passes()[g_recorder.currentRenderPass];
      job->depthView = pass.copySourceDepthView;
      job->colorView = pass.copySourceView;
-@@ -1240,6 +1458,7 @@ bool push_encoder_task_from_fifo(EncoderTaskId type, const void* payload, size_t
+@@ -1241,6 +1459,7 @@ bool push_encoder_task_from_fifo(EncoderTaskId type, const void* payload, size_t
      Log.warn("push_encoder_task: unsupported while an offscreen pass is active");
      return false;
    }
@@ -2007,7 +2020,7 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
  
    // Seal the current EFB pass, record the task between it and a continuation
    // pass that loads the existing contents. EFB writes persist into the continuation, so
-@@ -1294,6 +1513,7 @@ void finish() {
+@@ -1295,6 +1514,7 @@ void finish() {
    }
    AURORA_ASSERT(!g_recorder.inOffscreen, "finish called while offscreen rendering is active");
    if (g_recorder.currentRenderPass != UINT32_MAX) {
@@ -2015,18 +2028,20 @@ index eaa6c8ae66c066bf7927b3d5f1afdeb9e82bd853..abf21aea1fea3eb9c4749e15b142dd0e
      auto& frame = current_frame_packet();
      frame.uniforms.append_zeroes(gx::MaxUniformSize);
      frame.renderPasses[g_recorder.currentRenderPass].captureDepthSnapshot = true;
-@@ -1395,6 +1615,16 @@ Range push_texture_data(const uint8_t* data, u32 bytesPerRow, u32 rowsPerImage)
+@@ -1399,6 +1619,18 @@ Range push_texture_data(const uint8_t* data, u32 bytesPerRow, u32 rowsPerImage)
    return range;
  }
  
 +std::pair<std::span<uint8_t>, Range> map_storage(size_t length) {
-+  auto& storage = current_frame_packet().storage;
++  auto& frame = current_frame_packet();
 +  const size_t alignment = resources().limits.minStorageBufferOffsetAlignment;
-+  if (!region_fits(storage, length, alignment)) {
++  if (!region_fits(frame.storage, length, alignment)) {
 +    return {};
 +  }
-+  const auto range = map_uninitialized(storage, length, alignment);
-+  return {std::span{storage.data() + range.offset, range.size}, range};
++  auto range = map_uninitialized(frame.storage, length, alignment);
++  const std::span memory{frame.storage.data() + range.offset, range.size};
++  range.offset += frame.storageBase; // as push_storage: its place on the device
++  return {memory, range};
 +}
 +
  uint32_t align_uniform(uint32_t value) {
@@ -2097,7 +2112,7 @@ index 83b3e3573726da5bde8137e2e5b1132b98246f18..4044b800f13f6815a8bd048ec7bc7c8f
  void set_scissor(const ClipRect& scissor) noexcept;
  void push_debug_group(std::string label);
 diff --git a/aurora-main/lib/gfx/render_worker.cpp b/aurora-main/lib/gfx/render_worker.cpp
-index 0cdb4116d977b9f4ccb5fd03890759568d51fd44..77e34c4f9dfd3de12267fa3d03149b5196b6ff54 100644
+index a2d7b8f0751d337bc165420b3bdb281041b6db9f..b337a1e69ce2f13c4c4dd918d935d8ba7e49efb7 100644
 --- a/aurora-main/lib/gfx/render_worker.cpp
 +++ b/aurora-main/lib/gfx/render_worker.cpp
 @@ -32,6 +32,15 @@ void complete_sync(const std::shared_ptr<SyncState>& sync) {
@@ -2130,7 +2145,7 @@ index 0cdb4116d977b9f4ccb5fd03890759568d51fd44..77e34c4f9dfd3de12267fa3d03149b51
      if (item->type == ItemType::Shutdown) {
        break;
      }
-@@ -113,6 +117,26 @@ std::optional<QueueItem> BoundedQueue::pop_for(std::chrono::milliseconds timeout
+@@ -115,6 +119,27 @@ std::optional<QueueItem> BoundedQueue::pop_for(std::chrono::milliseconds timeout
    return item;
  }
  
@@ -2139,16 +2154,17 @@ index 0cdb4116d977b9f4ccb5fd03890759568d51fd44..77e34c4f9dfd3de12267fa3d03149b51
 +  constexpr auto Oversleep = std::chrono::milliseconds{1};
 +  std::unique_lock lock{m_mutex};
 +  thread::wait_for(m_notEmpty, lock, deadline - Oversleep - std::chrono::steady_clock::now(),
-+                   [&] { return m_closed || !m_items.empty(); });
-+  if (m_items.empty()) {
++                   [&] { return m_closed || m_size != 0; });
++  if (m_size == 0) {
 +    return std::nullopt;
 +  }
-+  const auto type = m_items.front().type;
++  const auto type = m_items[m_head].type;
 +  if (type != ItemType::BeginFrame && type != ItemType::EncodePass && type != ItemType::SubmitScene) {
 +    return std::nullopt;
 +  }
-+  auto item = std::move(m_items.front());
-+  m_items.pop_front();
++  auto item = std::move(m_items[m_head]);
++  m_head = (m_head + 1) % m_items.size();
++  --m_size;
 +  lock.unlock();
 +  m_notFull.notify_one();
 +  return item;
@@ -2157,7 +2173,7 @@ index 0cdb4116d977b9f4ccb5fd03890759568d51fd44..77e34c4f9dfd3de12267fa3d03149b51
  void BoundedQueue::close() {
    {
      std::lock_guard lock{m_mutex};
-@@ -237,6 +261,24 @@ void enqueue_encode_pass(uint64_t frameId, uint32_t passIndex, WorkCallback work
+@@ -243,6 +268,24 @@ void enqueue_encode_pass(uint64_t frameId, uint32_t passIndex, WorkCallback work
    });
  }
  
@@ -2183,10 +2199,10 @@ index 0cdb4116d977b9f4ccb5fd03890759568d51fd44..77e34c4f9dfd3de12267fa3d03149b51
    enqueue({
        .type = ItemType::EndFrame,
 diff --git a/aurora-main/lib/gfx/render_worker.hpp b/aurora-main/lib/gfx/render_worker.hpp
-index 018134402e9e57e04f9a21cb6073eb9b39ba4ad8..222f3001131f0b38d9e806d5da09522bea9656bf 100644
+index 00be1f2399e66f6279b10464cdec889cb9f50933..b772a3ceb90a6caeec9b2333ba2fdac1f9d0a4ff 100644
 --- a/aurora-main/lib/gfx/render_worker.hpp
 +++ b/aurora-main/lib/gfx/render_worker.hpp
-@@ -19,6 +19,7 @@ namespace aurora::gfx::render_worker {
+@@ -18,6 +18,7 @@ namespace aurora::gfx::render_worker {
  enum class ItemType : uint8_t {
    BeginFrame,
    EncodePass,
@@ -2194,7 +2210,7 @@ index 018134402e9e57e04f9a21cb6073eb9b39ba4ad8..222f3001131f0b38d9e806d5da09522b
    EndFrame,
    Sync,
    Shutdown,
-@@ -46,6 +47,8 @@ public:
+@@ -45,6 +46,8 @@ public:
  
    bool push(QueueItem item);
    std::optional<QueueItem> pop_for(std::chrono::milliseconds timeout, bool& closed);
@@ -3653,26 +3669,26 @@ index 2dc045dbdde0ef41083c164adf57be650158cf9b..7638b1b3ebc5f6a2dbec6ce456e5e3a8
  using EndFrameCallback =
      std::function<void(wgpu::CommandEncoder&, std::vector<AfterSubmitCallback>, const InterpolationReplay&)>;
 diff --git a/aurora-main/lib/gx/command_processor.cpp b/aurora-main/lib/gx/command_processor.cpp
-index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead36cfc952 100644
+index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..422e13079811f038f3077da2ab820ddb899aeb98 100644
 --- a/aurora-main/lib/gx/command_processor.cpp
 +++ b/aurora-main/lib/gx/command_processor.cpp
-@@ -2,6 +2,7 @@
- 
+@@ -3,6 +3,7 @@
  #include "../gfx/presentation.hpp"
  #include "../gfx/recording.hpp"
+ #include "../gfx/resources.hpp"
 +#include "../gfx/temporal.hpp"
  #include "../internal.hpp"
  #include "dolphin/gd/GDGeometry.h"
  #include "dolphin/gx/GXAurora.h"
-@@ -19,6 +20,7 @@
- #include <algorithm>
+@@ -22,6 +23,7 @@
  #include <cmath>
  #include <cstdint>
+ #include <numeric>
 +#include <optional>
  #include <span>
  #include <vector>
  
-@@ -151,6 +153,8 @@ struct DrawCache {
+@@ -144,6 +146,8 @@ struct DrawCache {
    uint32_t interpUniformBase = UINT32_MAX;
    u32 interpCurrentMatrix = 0;
    bool interpRecorded = false;
@@ -3681,7 +3697,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
  };
  DrawCache sDrawCache;
  
-@@ -336,6 +340,108 @@ bool draw_fits_staging(size_t vertBytes, size_t indexBytes) noexcept {
+@@ -322,6 +326,108 @@ bool draw_fits_staging(size_t vertBytes, size_t indexBytes) noexcept {
    return false;
  }
  
@@ -3790,7 +3806,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
  u8 line_mode_for_prim(GXPrimitive prim) noexcept {
    switch (prim) {
    case GX_LINES:
-@@ -641,6 +747,7 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8*
+@@ -624,6 +730,7 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8*
      state.dirty &= ~DirtyUniform;
      cache.interpUniformBase = UINT32_MAX;
      cache.interpRecorded = false;
@@ -3798,23 +3814,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
      if (recordInterpolation) {
        const size_t projectionOffset = 16 + (cache.shaderInfo.lineMode != 0 ? 16 : 0);
        const size_t positionOffset = projectionOffset + sizeof(Mat4x4<float>);
-@@ -655,12 +762,14 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8*
-       const HashType textureSignature = xxh3_hash(cache.bindGroups.textureBindGroup);
-       const HashType material =
-           xxh3_hash(usage.topologySignature, xxh3_hash(cache.bindGroups.textureBindGroup, pipelineSignature));
-+      const HashType geometry = draw_geometry_signature(vertices, vtxCount, vtxStride);
-       const auto ranges = record_interpolation_draw(
-           FrameInterpolationDrawIdentity{
--              .combined = xxh3_hash(draw_geometry_signature(vertices, vtxCount, vtxStride), material),
-+              .combined = xxh3_hash(geometry, material),
-               .pipeline = pipelineSignature,
-               .texture = textureSignature,
-               .matrixTopology = usage.topologySignature,
-+              .geometry = xxh3_hash(geometry, xxh3_hash(usage.topologySignature, pipelineSignature)),
-           },
-           projection, usage.mask,
-           InterpolatedUniformLayout{
-@@ -671,16 +780,22 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8*
+@@ -648,16 +755,22 @@ static void push_gx_draw(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, const u8*
                .normalOffset = normalOffset,
                .currentMatrix = std::min<size_t>(state.currentPnMtx, MaxPnMtx - 1),
                .indexedMatrices = indexedMatrices,
@@ -3839,7 +3839,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
    if (cache.config.shaderConfig.fogRangeEnabled) {
      const auto key = fog_range_lut_key();
      if (!cache.hasFogRange || cache.fogRangeKey != key) {
-@@ -765,6 +880,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
+@@ -742,6 +855,8 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
      return;
    }
  
@@ -3848,7 +3848,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
    const bool cleanState = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0 &&
                            prim != GX_LINES && prim != GX_LINESTRIP && prim != GX_POINTS;
    auto* lastDraw = cleanState ? gfx::get_last_draw_command<DrawData>() : nullptr;
-@@ -812,7 +929,7 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
+@@ -804,7 +919,7 @@ static void draw_prim(GXPrimitive prim, GXVtxFmt fmt, u16 vtxCount, ByteReader&
      lastDraw->vtxCount += vtxCount;
      lastDraw->indexCount += numIndices;
      if (sDrawCache.interpRecorded && frame_interpolation_active() && vtxCount != 0) {
@@ -3857,7 +3857,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
      }
      gfx::detail::increment_merged_draw_count();
      return;
-@@ -1054,6 +1171,7 @@ void handle_aurora(ByteReader& reader) noexcept {
+@@ -1046,6 +1161,7 @@ void handle_aurora(ByteReader& reader) noexcept {
        vtxSize = calc_vtx_size(fmt);
      }
      const u32 totalVtxBytes = vtxCount * vtxSize;
@@ -3866,7 +3866,7 @@ index 54f9d933138ca0191bf4849df63bbba6c061e2f8..5d093175ec3bc1e4c526e5e0932ecead
        reader.skip(idxBytes);
        reader.skip(totalVtxBytes);
 diff --git a/aurora-main/lib/gx/frame_interpolation.cpp b/aurora-main/lib/gx/frame_interpolation.cpp
-index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50cbc884208 100644
+index a6a8ae17afc196a6528c658af1ec8832915efaaf..837dc7a9beb86326966d9e64007b48c187128a4e 100644
 --- a/aurora-main/lib/gx/frame_interpolation.cpp
 +++ b/aurora-main/lib/gx/frame_interpolation.cpp
 @@ -4,6 +4,8 @@
@@ -3886,7 +3886,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
  #include <cmath>
  #include <condition_variable>
  #include <cstring>
-@@ -175,6 +178,11 @@ struct FrameTransformEntry {
+@@ -176,6 +179,11 @@ struct FrameTransformEntry {
    // on where they will be. Not for indexed draws: PNMTXIDX slot identity pairs those.
    Mat3x4<float> predictedPosition{};
    bool hasPrediction = false;
@@ -3898,7 +3898,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
  };
  
  struct Quaternion {
-@@ -197,6 +205,13 @@ struct PendingUniformInterpolation {
+@@ -198,6 +206,13 @@ struct PendingUniformInterpolation {
    bool indexedMatrices = false;
  };
  
@@ -3912,7 +3912,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
  std::vector<FrameTransformEntry> s_previousFrameTransforms;
  std::vector<FrameTransformEntry> s_currentFrameTransforms;
  std::unordered_map<HashType, std::vector<size_t>> s_previousTransformIndices;
-@@ -954,15 +969,16 @@ void begin_frame_interpolation() noexcept {
+@@ -1022,15 +1037,16 @@ void begin_frame_interpolation() noexcept {
      s_previousInterpolationFps = targetFps;
    }
    // The presenter drops every slot on a display no faster than the native frame rate, so such
@@ -3935,7 +3935,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
        std::memory_order_release);
    // Normally empty (finalize swapped and recycled); an aborted frame can leave
    // entries behind, whose matrix blocks go back to the pool here.
-@@ -979,6 +995,7 @@ void begin_frame_interpolation() noexcept {
+@@ -1047,6 +1063,7 @@ void begin_frame_interpolation() noexcept {
    clear_index_map_keep_nodes(s_currentTransformIndices, s_previousFrameTransforms.size());
    clear_index_map_keep_nodes(s_currentStableTransformIndices, s_previousFrameTransforms.size());
    s_pendingUniformInterpolations.clear();
@@ -3943,7 +3943,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
    s_perspectiveCandidates = 0;
    s_perspectiveMatchable = 0;
    s_perspectiveMatches = 0;
-@@ -986,15 +1003,248 @@ void begin_frame_interpolation() noexcept {
+@@ -1054,15 +1071,248 @@ void begin_frame_interpolation() noexcept {
    s_frameInterpolationReplaySafe.store(true, std::memory_order_release);
  }
  
@@ -3980,8 +3980,8 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
 +      ViewMotion{.viewport = viewport, .area = area != s_viewAreas.end() ? area->area : gfx::Viewport{}});
 +}
 +
-+// Pairs draws that the interpolation leaves alone because their textures changed.
-+void match_by_geometry(std::vector<size_t>& partners) {
++// Pairs draws of the same geometry and material that the interpolation left alone.
++void match_the_rest(std::vector<size_t>& partners) {
 +  static std::unordered_map<HashType, std::vector<size_t>> unmatched;
 +  static std::vector<uint8_t> taken;
 +  clear_index_map_keep_nodes(unmatched, s_previousFrameTransforms.size());
@@ -3993,7 +3993,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
 +  }
 +  for (size_t i = 0; i < s_previousFrameTransforms.size(); ++i) {
 +    if (taken[i] == 0) {
-+      unmatched[s_previousFrameTransforms[i].identity.geometry].push_back(i);
++      unmatched[s_previousFrameTransforms[i].identity.combined].push_back(i);
 +    }
 +  }
 +  for (size_t i = 0; i < partners.size(); ++i) {
@@ -4001,7 +4001,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
 +    if (partners[i] != SIZE_MAX || entry.motionRows == nullptr) {
 +      continue;
 +    }
-+    const auto group = unmatched.find(entry.identity.geometry);
++    const auto group = unmatched.find(entry.identity.combined);
 +    if (group == unmatched.end()) {
 +      continue;
 +    }
@@ -4053,7 +4053,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
 +  static std::unordered_map<HashType, size_t> poseOwners;
 +  partners = matches;
 +  poseOwners.clear();
-+  match_by_geometry(partners);
++  match_the_rest(partners);
 +
 +  for (size_t i = 0; i < s_currentFrameTransforms.size(); ++i) {
 +    const auto& entry = s_currentFrameTransforms[i];
@@ -4196,7 +4196,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
    }
    // Below this bound a direct all-pairs build is cheaper than setting up the
    // spatial grid; the produced edge set is identical either way.
-@@ -1340,10 +1590,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1466,10 +1716,6 @@ void finalize_frame_interpolation() noexcept {
        uint32_t palette = 0;
        uint32_t slot = 0;
      };
@@ -4207,7 +4207,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
      static std::vector<PaletteSlotKey> paletteSlotKeys;
      static std::vector<ResolvedSlot> resolvedSlots;
      static std::vector<size_t> resolvedProjectionEntry;
-@@ -1424,6 +1670,10 @@ void finalize_frame_interpolation() noexcept {
+@@ -1550,6 +1796,10 @@ void finalize_frame_interpolation() noexcept {
        runStart = runEnd;
      }
  
@@ -4218,7 +4218,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
      for (const auto& task : s_pendingUniformInterpolations) {
        if (task.currentTransformIndex >= preparedTransformState.size() ||
            preparedTransformState[task.currentTransformIndex] != 0) {
-@@ -1540,7 +1790,7 @@ void finalize_frame_interpolation() noexcept {
+@@ -1780,7 +2030,7 @@ void finalize_frame_interpolation() noexcept {
            [&](size_t index) { interpolatePendingUniform(s_pendingUniformInterpolations[index]); });
      }
    }
@@ -4227,7 +4227,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
    s_pendingUniformInterpolations.clear();
    // The index maps are emptied node-preservingly by the next
    // begin_frame_interpolation.
-@@ -1581,10 +1831,15 @@ uint32_t interpolated_frame_count() noexcept {
+@@ -1821,10 +2071,15 @@ uint32_t interpolated_frame_count() noexcept {
    return s_activeInterpolationSamples.load(std::memory_order_acquire);
  }
  
@@ -4243,7 +4243,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
  }
  
  void mark_frame_interpolation_replay_unsafe() noexcept {
-@@ -1598,10 +1853,30 @@ bool frame_interpolation_replay_safe() noexcept {
+@@ -1838,10 +2093,30 @@ bool frame_interpolation_replay_safe() noexcept {
    return s_frameInterpolationReplaySafe.load(std::memory_order_acquire);
  }
  
@@ -4275,7 +4275,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
    auto& snapshot = s_currentFrameTransforms.back().transform;
    if (!snapshot.indexedMatrices) {
      // One-matrix draws all read the current matrix index, which a merge cannot
-@@ -1625,9 +1900,10 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
+@@ -1865,9 +2140,10 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
    snapshot.usedMatrixMask |= addedSlots;
  }
  
@@ -4289,15 +4289,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
    // Split-screen cameras can draw identical meshes in unrelated view spaces.
    // Scope exact, material-only and sibling-palette history to the guest viewport.
    // Logical coordinates keep render-scale changes out of the camera identity.
-@@ -1638,6 +1914,7 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
-   auto identity = drawIdentity;
-   identity.combined = combine_identity(identity.combined, viewportIdentity);
-   identity.pipeline = combine_identity(identity.pipeline, viewportIdentity);
-+  identity.geometry = combine_identity(identity.geometry, viewportIdentity);
-   FrameTransformSnapshot snapshot{
-       .projection = projection,
-       .viewportIdentity = viewportIdentity,
-@@ -1667,6 +1944,7 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1907,6 +2183,7 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
    s_currentFrameTransforms.emplace_back(FrameTransformEntry{
        .identity = identity,
        .transform = std::move(snapshot),
@@ -4306,7 +4298,7 @@ index b7ec4811c078d78e3e306244b83fb524903691f3..a0ec17886ec2de9c6e19f2a748ebe50c
    s_currentTransformIndices[identity.combined].push_back(currentTransformIndex);
    const HashType stableIdentity = stable_identity(identity);
 diff --git a/aurora-main/lib/gx/frame_interpolation.hpp b/aurora-main/lib/gx/frame_interpolation.hpp
-index 250a917a09e88faad1366d7a500c00f2830b8ceb..283b3bc1a6d64815ac84719ac670ca51ec966933 100644
+index b85f98d74bace47a147285e6173095337562a2bb..5ae5996120e13eeba3d1c67490aff8577f1f4f63 100644
 --- a/aurora-main/lib/gx/frame_interpolation.hpp
 +++ b/aurora-main/lib/gx/frame_interpolation.hpp
 @@ -5,6 +5,11 @@
@@ -4321,17 +4313,7 @@ index 250a917a09e88faad1366d7a500c00f2830b8ceb..283b3bc1a6d64815ac84719ac670ca51
  
  // Frame interpolation: generates intermediate presentation frames between two consecutive 60 Hz
  // guest frames by re-staging each perspective draw's uniform block with interpolated transforms.
-@@ -20,6 +25,9 @@ struct FrameInterpolationDrawIdentity {
-   // Hash of the per-vertex PNMTXIDX stream. Matrix values animate, but this topology decides which
-   // absolute palette slot each vertex reads, so it must match across a pair.
-   HashType matrixTopology = 0;
-+  // The geometry with the material's settings but without its textures, which some draws exchange while they move
-+  // (a blinking eye).
-+  HashType geometry = 0;
- };
- 
- // Where the transforms live inside a draw's staged uniform block. Offsets are
-@@ -70,6 +78,8 @@ void finalize_frame_interpolation() noexcept;
+@@ -75,6 +80,8 @@ void finalize_frame_interpolation() noexcept;
  void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& diagnostics) noexcept;
  bool has_interpolated_frame() noexcept;
  uint32_t interpolated_frame_count() noexcept;
@@ -4340,7 +4322,7 @@ index 250a917a09e88faad1366d7a500c00f2830b8ceb..283b3bc1a6d64815ac84719ac670ca51
  void mark_frame_interpolation_replay_unsafe() noexcept;
  // Drops the interpolation tasks staged into the currently mapped uniform range. Required of
  // anything that unmaps or rotates that range before the frame is finalized.
-@@ -78,13 +88,22 @@ bool frame_interpolation_replay_safe() noexcept;
+@@ -83,13 +90,22 @@ bool frame_interpolation_replay_safe() noexcept;
  
  // Records one perspective draw and maps its intermediate uniform copies, returning the mapped
  // range per slot (empty when the draw has no counterpart). Called by build_uniform.
@@ -5435,6 +5417,28 @@ index c5f849a412b1498bb0b8ad09f3cf500a51c49d44..d04f5e6eb5b4790d32acbfd16f24cf48
    if (tex.ref && tex.ref->hasArbitraryMips) {
      const float viewportScale =
          std::min(g_gxState.renderViewport.width / std::max(g_gxState.logicalViewport.width, 1.f),
+diff --git a/aurora-main/lib/imgui.cpp b/aurora-main/lib/imgui.cpp
+index 406f83cad6debf6c4c3a249147da7c83a1ae184b..a0d7e19de0907124980fb3b3f8269788078423b6 100644
+--- a/aurora-main/lib/imgui.cpp
++++ b/aurora-main/lib/imgui.cpp
+@@ -1,5 +1,6 @@
+ #include "imgui.hpp"
+ 
++#include <algorithm>
+ #include <cstddef>
+ #include <cmath>
+ #include <cstring>
+@@ -280,6 +281,10 @@ void render(const wgpu::RenderPassEncoder& pass, const DrawData& drawData) noexc
+     ImGui_ImplSDLRenderer3_RenderDrawData(data, renderer);
+     SDL_RenderPresent(renderer);
+   } else {
++    // The window can have changed its size after this frame began. What lies outside the picture may not be drawn.
++    const auto& surface = webgpu::g_graphicsConfig.surfaceConfiguration;
++    data->DisplaySize.x = std::min(data->DisplaySize.x, static_cast<float>(surface.width) / data->FramebufferScale.x);
++    data->DisplaySize.y = std::min(data->DisplaySize.y, static_cast<float>(surface.height) / data->FramebufferScale.y);
+     pass.PushDebugGroup("Aurora: Dear Imgui");
+     ImGui_ImplWGPU_RenderDrawData(data, pass.Get());
+     pass.PopDebugGroup();
 diff --git a/aurora-main/lib/webgpu/dlss.hpp b/aurora-main/lib/webgpu/dlss.hpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..6bb092192f64b6c407c2caec30a4746621bfdb19
@@ -7218,10 +7222,10 @@ index 0000000000000000000000000000000000000000..d4e0055ccc938ba347e510b62ab2c814
 +};
 +} // namespace aurora::webgpu::ngx
 diff --git a/aurora-main/lib/window.cpp b/aurora-main/lib/window.cpp
-index 9de7da5d46b5b73aa54086338a14f3de74b8b882..c6db18a626781b559ce3f83f9e67c3bbba2812f4 100644
+index 3b40b91bb18789ee40dc3287807ef5ff5bf31256..44e233647cdba9399ab1062191e046f23512221a 100644
 --- a/aurora-main/lib/window.cpp
 +++ b/aurora-main/lib/window.cpp
-@@ -871,8 +871,9 @@ void set_display_mode(AuroraDisplayMode mode) {
+@@ -870,8 +870,9 @@ void set_display_mode(AuroraDisplayMode mode) {
    } else {
      const SDL_DisplayID display = SDL_GetDisplayForWindow(g_window);
      const SDL_DisplayMode* desktop = display != 0 ? SDL_GetDesktopDisplayMode(display) : nullptr;
