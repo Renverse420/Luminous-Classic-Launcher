@@ -18,19 +18,19 @@ public static class NativeToolkitRelease
 {
     public const string Owner = "patchzyy";
     public const string Repository = "Wiicompiled";
-    public const string Tag = "v0.9.12";
+    public const string Tag = "v0.9.14";
     public static string ProjectUrl => $"https://github.com/{Owner}/{Repository}";
 
     public static readonly NativeToolkitPackage Windows = new(
         "WiiCompiled-Setup.exe",
-        294006771,
-        "8ddb2916405d3cf61627f254832abe57ea473ed0b3bcf33f9e9e094446e14311"
+        294350243,
+        "9db3592c34f2b3546aa9ccf61152b860a88e7f620b98a9c8411f01844abbb53d"
     );
 
     public static readonly NativeToolkitPackage Mac = new(
         "WiiCompiled-Setup-macos.run",
-        177758936,
-        "ee61c98cd26d929af97967d8e815519e250aa46e5f2c0d1dd84c50737a7ebc20"
+        177922776,
+        "e301d5597a4cfc5f106917e5f4f22066bc1cf18e5f026da6fc0b360cf350a888"
     );
 
     /// <summary>Tests: a local copy of the setup instead of the download (still checked against the SHA-256).</summary>

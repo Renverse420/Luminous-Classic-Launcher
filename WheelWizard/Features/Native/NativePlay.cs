@@ -21,4 +21,8 @@ public static class NativePlay
     /// <summary>Native is chosen and this computer can run it.</summary>
     public static bool IsChosen(ISettingsManager settings, INativeBuildService native, PackDefinition pack) =>
         native.IsSupported && settings.Get(SettingOf(settings, pack)) == Native;
+
+    /// <summary>One of the packs is played like that. If not, what is only in the native version (<see cref="DlssSource"/>) doesn't show yet.</summary>
+    public static bool IsChosenForAny(ISettingsManager settings, INativeBuildService native) =>
+        Packs.All.Any(pack => IsChosen(settings, native, pack));
 }

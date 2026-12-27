@@ -158,6 +158,13 @@ public class SettingsManagerTests
     }
 
     [Fact]
+    public void NvidiaDlss_IsOffUntilSomebodySwitchesItOn()
+    {
+        using var manager = CreateManager(new MockFileSystem(), out _, out _);
+        Assert.False(manager.NATIVE_DLSS.Value); // it brings NVIDIA's license, a download and a new build
+    }
+
+    [Fact]
     public void ValidateCorePathSettings_ReturnsAllExpectedIssues_WhenDefaultsAreInvalid()
     {
         var manager = CreateManager(new RealFileSystem(), out _, out _);

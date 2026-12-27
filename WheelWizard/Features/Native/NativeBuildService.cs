@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,6 +10,7 @@ using WheelWizard.CustomDistributions;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
+using WheelWizard.Shared.Processes;
 
 namespace WheelWizard.Native;
 
@@ -23,6 +25,7 @@ public enum NativeBuildState
 /// <summary>What one native build was made from; when any of it changes the build is out of date.</summary>
 /// <param name="LoginSha256">Retro WFC's login code at the time of the build; empty when the server couldn't be reached.</param>
 /// <param name="RetroWfc">Whether that code is built in; false too when the translator couldn't take it.</param>
+/// <param name="Dlss">The changes that brought NVIDIA DLSS in (<see cref="DlssSource.Fingerprint"/>); empty for a build without it.</param>
 public sealed record NativeBuildInfo(
     string Tag,
     int PackNumber,
@@ -35,7 +38,8 @@ public sealed record NativeBuildInfo(
     DateTime BuiltUtc,
     int Recipe = 0,
     string LoginSha256 = "",
-    bool RetroWfc = false
+    bool RetroWfc = false,
+    string Dlss = ""
 );
 
 public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
@@ -69,6 +73,27 @@ public interface INativeBuildService
 
     /// <summary>Deletes what the native builds put on this computer (the tools, the extracted disc, the builds); not saves, not the native NAND.</summary>
     Task<OperationResult> RemoveAllAsync();
+
+    /// <summary>Whether NVIDIA DLSS is something for this computer: its native version can have it, and it has an NVIDIA RTX card.</summary>
+    bool CanUseDlss { get; }
+
+    /// <summary>Whether DLSS is switched on, for both packs. Never where the native version can't have it.</summary>
+    bool UsesDlss { get; }
+
+    /// <summary>Whether NVIDIA's own files for DLSS are here. The game plays without them too, but then without DLSS.</summary>
+    bool HasDlssFiles { get; }
+
+    /// <summary>
+    /// Whether Play should get those files first: DLSS is on, but they are gone, or this launcher version uses newer ones. After a try that
+    /// didn't work, not for the next ten minutes.
+    /// </summary>
+    bool NeedsDlssFiles { get; }
+
+    /// <summary>Downloads what is missing of NVIDIA's files.</summary>
+    Task<OperationResult> GetDlssFilesAsync(DistributionOperation operation);
+
+    /// <summary>Deletes NVIDIA's files. The builds stay as they are.</summary>
+    Task<OperationResult> RemoveDlssFilesAsync();
 }
 
 /// <summary>
@@ -76,8 +101,8 @@ public interface INativeBuildService
 /// from the player's disc and the installed pack. What differs between the systems is in <see cref="NativeToolchain"/>. Layout of
 /// <c>&lt;data&gt;/Native</c>: <c>WiiCompiled/&lt;tag&gt;</c> (tools + workspace), <c>Disc</c> (the disc's data partition), <c>Build/&lt;pack&gt;</c>
 /// (CMake/Ninja), <c>&lt;Pack&gt;</c> (the program, its libraries, <c>UserData</c> with Config.toml, logs and shader cache), <c>NAND</c>
-/// (shared by both packs' programs) and <c>Logs</c> (the build steps' output). Saves go where the pack's XML sends them, the
-/// pack's own <c>riivolution/save</c>: the same files Dolphin uses.
+/// (shared by both packs' programs), <c>DLSS/&lt;version&gt;</c> (NVIDIA's files, when a player wants them) and <c>Logs</c> (the build steps'
+/// output). Saves go where the pack's XML sends them, the pack's own <c>riivolution/save</c>: the same files Dolphin uses.
 /// </summary>
 public sealed partial class NativeBuildService(
     IApplicationDataLocation applicationData,
@@ -86,7 +111,9 @@ public sealed partial class NativeBuildService(
     ISettingsManager settings,
     IDownloadService downloads,
     IDolphinPaths dolphinPaths,
-    IRetroWfcLogin retroWfcLogin
+    IRetroWfcLogin retroWfcLogin,
+    INvidiaDlss nvidiaDlss,
+    IProcessLauncher processes
 ) : INativeBuildService
 {
     /// <summary>
@@ -98,19 +125,29 @@ public sealed partial class NativeBuildService(
     /// allows those writes instead (<see cref="PackWrites"/>).
     /// 3: the game never waits for Discord (<see cref="DiscordThread"/>; before, it stood still for a second at every loading screen when Discord
     /// didn't answer).
+    /// What only a build with NVIDIA DLSS has doesn't count here: <see cref="DlssSource.Fingerprint"/> stands for that.
     /// </summary>
     private const int Recipe = 3;
 
     private static readonly TimeSpan LoginCheckTime = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan LoginCheckEvery = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan DlssRetryEvery = TimeSpan.FromMinutes(10);
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
+    // The steps' programs: a compiler that went on after the launcher was closed would have the files open that the next build has to change
+    private static readonly HelperProcesses Tools = new();
+
     // By game id: Retro WFC's login code as last seen, and when it was asked for
     private readonly ConcurrentDictionary<string, string> _loginNow = new();
     private readonly ConcurrentDictionary<string, DateTime> _loginChecked = new();
+
+    private DateTime _dlssFailed;
+
+    // Whether the build that runs now has DLSS in it: if it fails, the player hears how to get one without
+    private bool _buildsDlss;
 
     private readonly NativeToolchain? _toolchain = NativeToolchain.ForThisSystem();
 
@@ -131,6 +168,7 @@ public sealed partial class NativeBuildService(
     public string NandFolderPath => Path.Combine(FolderPath, "NAND");
     private string LogsDir => Path.Combine(FolderPath, "Logs");
     private string LoginDir => Path.Combine(FolderPath, "RetroWfc");
+    private string DlssDir => Path.Combine(FolderPath, "DLSS");
 
     private string BuildDir(PackDefinition pack) => Path.Combine(FolderPath, "Build", pack.Key);
 
@@ -169,8 +207,12 @@ public sealed partial class NativeBuildService(
             reasons.Add("the game file changed");
         if (_loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256)
             reasons.Add(info.LoginSha256.Length == 0 ? "Retro WFC can be reached now" : "Retro WFC has a new login code");
+        // Not when it is switched off or the card isn't there: a build with DLSS in it plays just as well then
+        if (UsesDlss && CanUseDlss && info.Dlss != DlssSource.Fingerprint)
+            reasons.Add(info.Dlss.Length == 0 ? "DLSS is switched on" : "this launcher version has a newer DLSS");
+        var parts = $"{info.GameId}{(info.RetroWfc ? "" : ", without Retro WFC")}{(UsesDlss && info.Dlss.Length > 0 ? ", with DLSS" : "")}";
         return reasons.Count == 0
-            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({info.GameId}{(info.RetroWfc ? "" : ", without Retro WFC")}).", info)
+            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).", info)
             : new(
                 NativeBuildState.Outdated,
                 $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
@@ -221,7 +263,7 @@ public sealed partial class NativeBuildService(
             // The folders may have moved since the build.
             if (ReadDiscInfo() is { } disc)
                 WriteConfig(pack, disc);
-            using var process = Process.Start(Toolchain.StartOf(exe));
+            processes.Start(Toolchain.StartOf(exe));
             return Ok();
         }
         catch (Exception ex)
@@ -231,7 +273,7 @@ public sealed partial class NativeBuildService(
     }
 
     private bool IsRunning(PackDefinition pack) =>
-        Process.GetProcessesByName(NativeToolchain.ProcessName(Toolchain.ProgramName(pack))).Length > 0;
+        processes.GetProcessIds(NativeToolchain.ProcessName(Toolchain.ProgramName(pack))).Count > 0;
 
     /// <summary>
     /// The native programs have a NAND of their own and no Mii Channel, so they get Dolphin's Miis at every start: without them the
@@ -284,6 +326,53 @@ public sealed partial class NativeBuildService(
         }
     }
 
+    // ---------------------------------------------------------------- DLSS
+
+    public bool CanUseDlss => _toolchain is { TakesDlss: true } && nvidiaDlss.HasCard;
+
+    public bool UsesDlss => _toolchain is { TakesDlss: true } && settings.Get(settings.NATIVE_DLSS);
+
+    public bool HasDlssFiles => nvidiaDlss.Find(DlssDir) != null;
+
+    public bool NeedsDlssFiles => UsesDlss && CanUseDlss && !HasDlssFiles && DateTime.UtcNow - _dlssFailed >= DlssRetryEvery;
+
+    public async Task<OperationResult> GetDlssFilesAsync(DistributionOperation operation)
+    {
+        if (!await Gate.WaitAsync(0))
+            return Fail("A native build is running.");
+        try
+        {
+            var result = await nvidiaDlss.DownloadAsync(DlssDir, Path.Combine(FolderPath, "Downloads"), operation);
+            _dlssFailed = result.IsFailure ? DateTime.UtcNow : default;
+            return result;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    public async Task<OperationResult> RemoveDlssFilesAsync()
+    {
+        if (!await Gate.WaitAsync(0))
+            return Fail("A native build is running.");
+        try
+        {
+            if (Packs.All.FirstOrDefault(IsRunning) is { } running)
+                return Fail($"The native version of {running.Title} is running and may use DLSS. Close it, then switch DLSS off.");
+            await Task.Run(() => DeleteDirectory(DlssDir));
+            return Ok();
+        }
+        catch (Exception ex)
+        {
+            return new OperationError { Message = $"NVIDIA's DLSS files could not be deleted: {ex.Message}", Exception = ex };
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     // ---------------------------------------------------------------- build
 
     public async Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation)
@@ -292,6 +381,7 @@ public sealed partial class NativeBuildService(
             return Fail(Unsupported);
         if (!await Gate.WaitAsync(0))
             return Fail("A native build is already running.");
+        _buildsDlss = false;
         try
         {
             var installed = distributions.Get(pack).InstalledVersion;
@@ -314,7 +404,8 @@ public sealed partial class NativeBuildService(
             var disc = await EnsureDiscAsync(game, operation);
             if (disc.IsFailure)
                 return disc.Error;
-            return await Task.Run(() => TranslateAndCompileAsync(pack, installed, disc.Value, operation), operation.CancellationToken);
+            var built = await Task.Run(() => TranslateAndCompileAsync(pack, installed, disc.Value, operation), operation.CancellationToken);
+            return built.IsFailure ? WithDlssAdvice(built.Error) : built;
         }
         catch (OperationCanceledException)
         {
@@ -322,13 +413,25 @@ public sealed partial class NativeBuildService(
         }
         catch (Exception ex)
         {
-            return new OperationError { Message = $"The native build failed: {ex.Message}", Exception = ex };
+            return WithDlssAdvice(new() { Message = $"The native build failed: {ex.Message}", Exception = ex });
         }
         finally
         {
             Gate.Release();
         }
     }
+
+    /// <summary>When a build with DLSS in it fails, its message starts with the way to one without: DLSS must not cost anybody the game.</summary>
+    private OperationError WithDlssAdvice(OperationError error) =>
+        _buildsDlss
+            ? new()
+            {
+                Message =
+                    "The build with NVIDIA DLSS didn't work. If it fails again, switch DLSS off in Settings > Packs to build without it.\n\n"
+                    + error.Message,
+                Exception = error.Exception,
+            }
+            : error;
 
     private async Task<OperationResult> EnsureToolkitAsync(DistributionOperation operation)
     {
@@ -444,9 +547,18 @@ public sealed partial class NativeBuildService(
     {
         var config = Path.Combine(ProductDir(pack), "UserData", "Config.toml");
         var existing = File.Exists(config) ? File.ReadAllText(config) : null;
-        var text = ConfigToml(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack));
-        if (text != existing)
-            File.WriteAllText(config, text);
+        var dlss = UsesDlss ? nvidiaDlss.Find(DlssDir) : null;
+        var text = ConfigToml(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack), dlss);
+        if (text == existing)
+            return;
+        // Somebody may keep the game from changing their settings with a read-only file. It stays one, but the folders have to be right
+        var file = new FileInfo(config);
+        var isReadOnly = file is { Exists: true, IsReadOnly: true };
+        if (isReadOnly)
+            file.IsReadOnly = false;
+        File.WriteAllText(config, text);
+        if (isReadOnly)
+            file.IsReadOnly = true;
     }
 
     private async Task<OperationResult<DiscInfo>> EnsureDiscAsync(string game, DistributionOperation operation)
@@ -512,6 +624,10 @@ public sealed partial class NativeBuildService(
         var projectFile = Path.Combine(ws, "projects", projectName, "recomp.yml");
         KoreanDisc.SetRuntime(ws, KoreanDisc.IsKorean(original));
         DiscordThread.Use(ws);
+        // By the switch and not by the card: a portable launcher would build again on every other computer
+        _buildsDlss = UsesDlss;
+        if (Toolchain.TakesDlss)
+            DlssSource.Set(ws, _buildsDlss);
         var region = NativeProject.Region(original) ?? throw new InvalidDataException("The project file names no region.");
         var entry = NativeProject.EntryPoint(original) ?? throw new InvalidDataException("The project file names no entry point.");
         var loginHook = NativeProject.LoginHook(original) ?? throw new InvalidDataException("The project file names no login hook.");
@@ -781,7 +897,8 @@ public sealed partial class NativeBuildService(
             DateTime.UtcNow,
             Recipe,
             login?.Sha256 ?? "",
-            hasLogin
+            hasLogin,
+            _buildsDlss ? DlssSource.Fingerprint : ""
         );
         File.WriteAllText(BuildInfoPath(pack), JsonSerializer.Serialize(info, JsonOptions));
         operation.Report(new(Message: "Done", Percent: 100));
@@ -793,19 +910,46 @@ public sealed partial class NativeBuildService(
     /// the pack's folder as the overlay root (the XML is found next to it, and its save line sends saves into the pack's
     /// riivolution/save). Everything else the program saved there (graphics, controls) stays.
     /// </summary>
-    public static string ConfigToml(string? existing, string dvdRoot, string nandRoot, string packFolder)
+    /// <param name="dlssRoot">
+    /// The folder with NVIDIA's files when DLSS is used. The game starts with DLSS off, so the first time its mode is picked here; what the player
+    /// picks in the game afterwards is never changed.
+    /// </param>
+    public static string ConfigToml(string? existing, string dvdRoot, string nandRoot, string packFolder, string? dlssRoot = null)
     {
         static string TomlString(string path) => JsonSerializer.Serialize(path.Replace('\\', '/'));
+        // Also as a person may write them, though the game never does: [ video ] # mine, "dlss" = "off"
+        static bool IsHeaderOf(string line, string section) =>
+            line.Split('#')[0].Trim() is ['[', .. var name, ']'] && name.Trim(' ', '"', '\'') == section;
+        static string KeyOf(string line) => line.Split('=', 2)[0].Trim().Trim('"', '\'');
+        // "Quality" draws fewer pixels than the window has. A player who had set the game's resolution high gets them all, which is "DLAA"
+        static string FirstDlssMode(IEnumerable<string> video) =>
+            video.Any(line =>
+                KeyOf(line) == "resolution_multiplier"
+                && double.TryParse(line.Split('=', 2)[^1].Split('#')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var times)
+                && times >= 4
+            )
+                ? "dlaa"
+                : "quality";
         string[] ours =
         [
             $"dvd_root = {TomlString(dvdRoot)}",
             $"nand_root = {TomlString(nandRoot)}",
             $"overlay_roots = [{TomlString(packFolder)}]",
+            .. dlssRoot is null ? Array.Empty<string>() : [$"dlss_root = {TomlString(dlssRoot)}"],
         ];
         var lines = (existing ?? string.Empty).Replace("\r\n", "\n").TrimEnd('\n').Split('\n').ToList();
         if (lines is [""])
             lines.Clear();
-        var header = lines.FindIndex(line => line.Trim() == "[paths]");
+
+        // The section's first line, or -1, and the one behind its last
+        (int Header, int End) Section(string name)
+        {
+            var header = lines.FindIndex(line => IsHeaderOf(line, name));
+            var end = header < 0 ? -1 : lines.FindIndex(header + 1, line => line.TrimStart().StartsWith('['));
+            return (header, end < 0 ? lines.Count : end);
+        }
+
+        var (header, end) = Section("paths");
         if (header < 0)
         {
             var section = new List<string> { "[paths]" };
@@ -813,18 +957,24 @@ public sealed partial class NativeBuildService(
             if (lines.Count > 0)
                 section.Add(string.Empty);
             lines.InsertRange(0, section);
-            return string.Join('\n', lines) + "\n";
         }
-        var end = lines.FindIndex(header + 1, line => line.TrimStart().StartsWith('['));
-        if (end < 0)
-            end = lines.Count;
-        for (var i = end - 1; i > header; i--)
+        else
         {
-            var key = lines[i].Split('=', 2)[0].Trim();
-            if (key is "dvd_root" or "nand_root" or "overlay_roots")
-                lines.RemoveAt(i);
+            for (var i = end - 1; i > header; i--)
+                if (KeyOf(lines[i]) is "dvd_root" or "nand_root" or "overlay_roots" or "dlss_root")
+                    lines.RemoveAt(i);
+            lines.InsertRange(header + 1, ours);
         }
-        lines.InsertRange(header + 1, ours);
+
+        if (dlssRoot is not null)
+        {
+            (header, end) = Section("video");
+            if (header >= 0 && lines[header..end].All(line => KeyOf(line) != "dlss"))
+                lines.Insert(header + 1, $"dlss = \"{FirstDlssMode(lines[header..end])}\"");
+            // Not next to "video.vsync = true": with the section made twice the game can't read any of the file
+            else if (header < 0 && !lines.Any(line => KeyOf(line).Split('.')[0].Trim() == "video"))
+                lines.AddRange(["", "[video]", $"dlss = \"{FirstDlssMode([])}\""]);
+        }
         return string.Join('\n', lines) + "\n";
     }
 
@@ -889,6 +1039,7 @@ public sealed partial class NativeBuildService(
         process.OutputDataReceived += (_, e) => Line(e.Data);
         process.ErrorDataReceived += (_, e) => Line(e.Data);
         process.Start();
+        Tools.Add(process);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         try
