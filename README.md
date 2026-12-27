@@ -142,6 +142,26 @@ On Windows with an NVIDIA RTX card, Settings > Packs has a switch for NVIDIA DLS
 
 The launcher and the packs are not made or endorsed by NVIDIA. `LCL_DLSS_FOLDER` points the launcher at a folder with local copies of NVIDIA's files (still checked against the SHA-256).
 
+## Credits
+
+- [Wheel Wizard](https://github.com/TeamWheelWizard/WheelWizard) by Patchzy, WantToBeeMe and contributors: this launcher is a modified version of it ([more above](#based-on-wheel-wizard)).
+- [WiiCompiled](https://github.com/patchzyy/Wiicompiled) by patchzyy: the native version of the packs. Its graphics come from [aurora](https://github.com/encounter/aurora) by Luke Street (encounter) and contributors, on top of Google's [Dawn](https://dawn.googlesource.com/dawn). WiiCompiled lists [everything else it uses](https://github.com/patchzyy/Wiicompiled/blob/main/THIRD-PARTY-NOTICES.md).
+- [Dolphin](https://github.com/dolphin-emu/dolphin): the emulator the launcher sets up and starts.
+- The [Retro Rewind Team](https://github.com/Retro-Rewind-Team) and [WiiLink](https://wfc.wiilink.ca): Retro WFC and its list of rooms.
+- [GameBanana](https://gamebanana.com/games/5896) and everyone who shares mods there: the Mods page.
+- [NVIDIA](https://github.com/NVIDIA/DLSS): DLSS.
+- Erin: CTGP Classic's artwork.
+- The packs have [a list of their own](https://github.com/Renverse420/CTGP-C-Luminous-Pulsar#credits).
+
+What is known about the inside of the game, and what the changes to the native version are built on, comes from:
+
+- The [Mario Kart Wii decompilation](https://github.com/riidefi/mkw) by riidefi and contributors, also in [snailspeed3's repository](https://github.com/snailspeed3/mkw).
+- [mkw-structures](https://github.com/SeekyCt/mkw-structures) by SeekyCt (Seeky) and contributors.
+- The community's [Ghidra project](https://drive.google.com/drive/folders/1I1VRfeut3NtPeddePutfAaZhduVdKhhc) of the game, which the MKW-SP team points to: names for its functions and structures.
+- [Mario Kart Wii - Service Pack](https://github.com/mkw-sp/mkw-sp) by Pablo Stebler and the MKW-SP team, whose source shows how much of the game works.
+- [Star's symbol map](https://mkwii.com/showthread.php?tid=922).
+- The [Custom Mario Kart Wiiki](https://wiki.tockdom.com/wiki/Main_Page): the game's file formats and its network protocol.
+
 ## Building
 
 ```
