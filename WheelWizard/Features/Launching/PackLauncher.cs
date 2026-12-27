@@ -50,8 +50,11 @@ public sealed class PackLauncher(
             if (built.IsFailure)
                 return built;
             // A cancelled build ends without an error; nothing to start then.
-            if (native.GetStatus(pack).State != NativeBuildState.Ready)
+            var status = native.GetStatus(pack);
+            if (status.State != NativeBuildState.Ready)
                 return Ok();
+            if (NativePlay.NoteAfterBuild(pack, status) is { } note)
+                presentation.Warn(note);
         }
         return native.Launch(pack);
     }

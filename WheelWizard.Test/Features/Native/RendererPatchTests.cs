@@ -4,7 +4,7 @@ using WheelWizard.Native;
 
 namespace WheelWizard.Test.Features.Native;
 
-public sealed class DlssSourceTests : IDisposable
+public sealed class RendererPatchTests : IDisposable
 {
     internal const string LibraryList = "Dependencies/native_prebuilt/native_prebuilt.cmake";
 
@@ -15,9 +15,9 @@ public sealed class DlssSourceTests : IDisposable
 
     private static readonly DateTime LongAgo = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    private readonly string _workspace = Directory.CreateTempSubdirectory("lcl-dlss-").FullName;
+    private readonly string _workspace = Directory.CreateTempSubdirectory("lcl-renderer-").FullName;
 
-    public DlssSourceTests()
+    public RendererPatchTests()
     {
         // As the setup ships them, with Windows' line ends
         foreach (var (path, (before, _)) in SourcePatchTests.Files.Where(file => file.Value.Before.Length > 0))
@@ -31,28 +31,45 @@ public sealed class DlssSourceTests : IDisposable
     [Theory]
     [InlineData("\n")]
     [InlineData("\r\n")]
-    public void Dlss_ComesIntoTheWorkspace_AndLeavesNothingBehind(string lineEnd)
+    public void Changes_ComeIntoTheWorkspace_AndLeaveNothingBehind(string lineEnd)
     {
         foreach (var (path, (before, _)) in SourcePatchTests.Files.Where(file => file.Value.Before.Length > 0))
             Put(path, before.Replace("\n", lineEnd));
         var shipped = All();
         for (var i = 0; i < 2; i++)
         {
-            DlssSource.Set(_workspace, SourcePatchTests.Patch);
+            RendererPatch.Set(_workspace, SourcePatchTests.Patch);
             Assert.All(SourcePatchTests.Files, file => Assert.Equal(file.Value.After, Get(file.Key)));
-            Assert.Equal(DlssSource.WithOwnAurora(Libraries.Replace("\r\n", "\n")), Get(LibraryList));
+            Assert.Equal(RendererPatch.WithOwnAurora(Libraries.Replace("\r\n", "\n")), Get(LibraryList));
             Assert.Equal("not in the patch\r\n", Get("src/other.cpp"));
 
-            DlssSource.Set(_workspace, null);
+            RendererPatch.Set(_workspace, null);
+            Assert.Equal(shipped, All());
+        }
+    }
+
+    /// <summary>A Mac: its setup has aurora only as source code, and nothing to say about ready-made libraries.</summary>
+    [Fact]
+    public void WhereAuroraIsCompiledAnyway_OnlyTheSourceIsChanged()
+    {
+        File.Delete(PathOf(LibraryList));
+        var shipped = All();
+        for (var i = 0; i < 2; i++)
+        {
+            RendererPatch.Set(_workspace, SourcePatchTests.Patch, isReadyMade: false);
+            Assert.All(SourcePatchTests.Files, file => Assert.Equal(file.Value.After, Get(file.Key)));
+            Assert.False(File.Exists(PathOf(LibraryList)));
+
+            RendererPatch.Set(_workspace, null, isReadyMade: false);
             Assert.Equal(shipped, All());
         }
     }
 
     [Fact]
-    public void WithoutDlss_NothingIsTouched()
+    public void WithoutChanges_NothingIsTouched()
     {
         var shipped = All();
-        DlssSource.Set(_workspace, wanted: false);
+        RendererPatch.Set(_workspace, wanted: false, isReadyMade: true);
         Assert.Equal(shipped, All());
         Assert.All(
             Directory.GetFiles(_workspace, "*", SearchOption.AllDirectories),
@@ -63,14 +80,14 @@ public sealed class DlssSourceTests : IDisposable
     [Fact]
     public void OnlyWhatChanges_IsCompiledAgain()
     {
-        DlssSource.Set(_workspace, SourcePatchTests.Patch);
+        RendererPatch.Set(_workspace, SourcePatchTests.Patch);
         foreach (var path in SourcePatchTests.Files.Keys.Append(LibraryList))
             File.SetLastWriteTimeUtc(PathOf(path), LongAgo);
-        DlssSource.Set(_workspace, SourcePatchTests.Patch);
+        RendererPatch.Set(_workspace, SourcePatchTests.Patch);
         Assert.All(SourcePatchTests.Files.Keys.Append(LibraryList), path => Assert.Equal(LongAgo, File.GetLastWriteTimeUtc(PathOf(path))));
 
-        // Back to what it was, but not with the old time: Ninja would keep what was compiled with DLSS
-        DlssSource.Set(_workspace, null);
+        // Back to what it was, but not with the old time: Ninja would keep what was compiled from the changed files
+        RendererPatch.Set(_workspace, null);
         Assert.Equal(LongAgo, File.GetLastWriteTimeUtc(PathOf("src/other.cpp")));
         Assert.All(["src/end.cpp", "src/game.cpp", LibraryList], path => Assert.True(File.GetLastWriteTimeUtc(PathOf(path)) > LongAgo));
     }
@@ -88,7 +105,7 @@ public sealed class DlssSourceTests : IDisposable
         else
             Put(path, content);
         var before = All();
-        var error = Assert.Throws<InvalidDataException>(() => DlssSource.Set(_workspace, SourcePatchTests.Patch));
+        var error = Assert.Throws<InvalidDataException>(() => RendererPatch.Set(_workspace, SourcePatchTests.Patch));
         Assert.Equal(before, All());
         // Also when it is WiiCompiled as it was, and only damaged: nobody has to stay like this
         Assert.Contains("delete the native versions in Settings > Packs and build again", error.Message);
@@ -97,12 +114,12 @@ public sealed class DlssSourceTests : IDisposable
     [Fact]
     public void ChangedFilesWithoutTheirOriginals_AreNotChangedTwice()
     {
-        DlssSource.Set(_workspace, SourcePatchTests.Patch);
-        File.Delete(PathOf(DlssSource.ListName));
+        RendererPatch.Set(_workspace, SourcePatchTests.Patch);
+        File.Delete(PathOf(RendererPatch.ListName));
         foreach (var kept in Directory.GetFiles(_workspace, "*.original", SearchOption.AllDirectories))
             File.Delete(kept);
         var before = All();
-        Assert.Throws<InvalidDataException>(() => DlssSource.Set(_workspace, SourcePatchTests.Patch));
+        Assert.Throws<InvalidDataException>(() => RendererPatch.Set(_workspace, SourcePatchTests.Patch));
         Assert.Equal(before, All());
     }
 
@@ -110,11 +127,11 @@ public sealed class DlssSourceTests : IDisposable
     public void AnotherLaunchersChanges_ArePutBack_WhereThisOneHasNone()
     {
         var shipped = All();
-        DlssSource.Set(_workspace, SourcePatchTests.Patch);
+        RendererPatch.Set(_workspace, SourcePatchTests.Patch);
 
         // This one leaves game.cpp and made.cpp alone
         var sections = SourcePatchTests.Patch.Split("diff --git ");
-        DlssSource.Set(
+        RendererPatch.Set(
             _workspace,
             string.Join("diff --git ", sections.Where(section => !section.Contains("game.cpp") && !section.Contains("made.cpp")))
         );
@@ -122,13 +139,13 @@ public sealed class DlssSourceTests : IDisposable
         Assert.Equal(shipped["src/game.cpp"], All()["src/game.cpp"]);
         Assert.Equal(
             ["Dependencies/native_prebuilt/native_prebuilt.cmake", "lib/new/empty.hpp", "src/end.cpp", "src/no_end.cpp"],
-            File.ReadAllLines(PathOf(DlssSource.ListName)).Select(line => line.Split(' ')[1]).Order(StringComparer.Ordinal)
+            File.ReadAllLines(PathOf(RendererPatch.ListName)).Select(line => line.Split(' ')[1]).Order(StringComparer.Ordinal)
         );
         Assert.False(File.Exists(PathOf("lib/new/made.cpp")));
         Assert.False(File.Exists(PathOf("src/game.cpp.original")));
         Assert.Equal(SourcePatchTests.Files["src/end.cpp"].After, Get("src/end.cpp"));
 
-        DlssSource.Set(_workspace, null);
+        RendererPatch.Set(_workspace, null);
         Assert.Equal(shipped, All());
     }
 
@@ -139,8 +156,8 @@ public sealed class DlssSourceTests : IDisposable
     public void WhateverWasInterrupted_IsPutRight(bool goesOn)
     {
         var shipped = All();
-        DlssSource.Set(_workspace, SourcePatchTests.Patch);
-        var withDlss = All();
+        RendererPatch.Set(_workspace, SourcePatchTests.Patch);
+        var withChanges = All();
         string[] changed = ["src/end.cpp", "src/game.cpp", "src/no_end.cpp", LibraryList];
         foreach (var stop in Enumerable.Range(0, 4))
         {
@@ -162,10 +179,10 @@ public sealed class DlssSourceTests : IDisposable
             if (stop == 3)
                 Put("lib/new/made.cpp", "// n");
 
-            DlssSource.Set(_workspace, goesOn ? SourcePatchTests.Patch : null);
-            Assert.Equal(goesOn ? withDlss : shipped, All());
-            DlssSource.Set(_workspace, SourcePatchTests.Patch);
-            Assert.Equal(withDlss, All());
+            RendererPatch.Set(_workspace, goesOn ? SourcePatchTests.Patch : null);
+            Assert.Equal(goesOn ? withChanges : shipped, All());
+            RendererPatch.Set(_workspace, SourcePatchTests.Patch);
+            Assert.Equal(withChanges, All());
         }
     }
 
@@ -178,38 +195,38 @@ public sealed class DlssSourceTests : IDisposable
     {
         var shipped = All();
         Directory.CreateDirectory(PathOf(path));
-        Assert.ThrowsAny<Exception>(() => DlssSource.Set(_workspace, SourcePatchTests.Patch));
+        Assert.ThrowsAny<Exception>(() => RendererPatch.Set(_workspace, SourcePatchTests.Patch));
         Directory.Delete(PathOf(path));
         Assert.True(File.Exists(PathOf("lib/new/empty.hpp")));
 
-        DlssSource.Set(_workspace, null);
+        RendererPatch.Set(_workspace, null);
         Assert.Equal(shipped, All());
     }
 
     [Fact]
     public void Aurora_ComesFromTheGamesOwnBuild_AndOnlyFromThere()
     {
-        var changed = DlssSource.WithOwnAurora(Libraries.Replace("\r\n", "\n"));
+        var changed = RendererPatch.WithOwnAurora(Libraries.Replace("\r\n", "\n"));
         Assert.DoesNotContain("libaurora_gx.a", changed);
         Assert.DoesNotContain("libaurora_core.a", changed);
         // At their old places: the libraries that they need come behind them
         Assert.Contains("    \"lcl_aurora_gx\"\n    \"@PKG@/lib/libaurora_pad.a\"\n", changed);
         Assert.Contains("    \"mkw_np::png_shared\"\n    \"lcl_aurora_core\"\n    \"@PKG@/lib/libxxhash.a\")\n", changed);
         Assert.EndsWith("\nadd_subdirectory(\"${MKW_NP_AURORA_DIR}/lib\" \"${CMAKE_BINARY_DIR}/lcl_aurora\" EXCLUDE_FROM_ALL)\n", changed);
-        Assert.Throws<InvalidDataException>(() => DlssSource.WithOwnAurora(changed));
+        Assert.Throws<InvalidDataException>(() => RendererPatch.WithOwnAurora(changed));
     }
 
     [Fact]
     public void AnotherPatch_IsAnotherBuild()
     {
-        Assert.Matches("^[0-9a-f]{64}$", DlssSource.Fingerprint);
-        Assert.Equal(DlssSource.FingerprintOf(DlssSource.ReadPatch()), DlssSource.Fingerprint);
+        Assert.Matches("^[0-9a-f]{64}$", RendererPatch.Fingerprint);
+        Assert.Equal(RendererPatch.FingerprintOf(RendererPatch.ReadPatch()), RendererPatch.Fingerprint);
 
-        var fingerprint = DlssSource.FingerprintOf(SourcePatchTests.Patch);
-        Assert.NotEqual(fingerprint, DlssSource.Fingerprint);
-        Assert.NotEqual(fingerprint, DlssSource.FingerprintOf(SourcePatchTests.Patch.Replace("..0bfc124e", "..1bfc124e")));
+        var fingerprint = RendererPatch.FingerprintOf(SourcePatchTests.Patch);
+        Assert.NotEqual(fingerprint, RendererPatch.Fingerprint);
+        Assert.NotEqual(fingerprint, RendererPatch.FingerprintOf(SourcePatchTests.Patch.Replace("..0bfc124e", "..1bfc124e")));
         // Nobody waits for a build because of the words above the changes
-        Assert.Equal(fingerprint, DlssSource.FingerprintOf(SourcePatchTests.Patch.Replace("in words", "in other words")));
+        Assert.Equal(fingerprint, RendererPatch.FingerprintOf(SourcePatchTests.Patch.Replace("in words", "in other words")));
     }
 
     // ---------------------------------------------------------------- the patch the launcher ships
@@ -217,11 +234,11 @@ public sealed class DlssSourceTests : IDisposable
     [Fact]
     public void ShippedPatch_IsWhole()
     {
-        var files = SourcePatch.Read(DlssSource.ReadPatch());
+        var files = SourcePatch.Read(RendererPatch.ReadPatch());
         Assert.All(files, file => Assert.True(file.Path.StartsWith("runtime/") || file.Path.StartsWith("aurora-main/"), file.Path));
         // Those it changes are only on a player's computer; the new ones have to come out as git had them
         Assert.All(files.Where(file => file.IsNew), file => file.Apply(""));
-        // It makes both libraries that DlssSource puts in place of the ready-made ones
+        // It makes both libraries that RendererPatch puts in place of the ready-made ones
         const string aurora = "aurora-main/lib/";
         var libraries = files.Single(file => file.Path == aurora + "CMakeLists.txt").Apply("");
         Assert.All(["lcl_aurora_gx", "lcl_aurora_core"], name => Assert.Matches($@"(?m)^\w+\({name}\b", libraries));
@@ -237,9 +254,9 @@ public sealed class DlssSourceTests : IDisposable
     [Fact]
     public void ShippedPatch_SaysWhatItIsFor_AndWhoseItIs()
     {
-        var patch = DlssSource.ReadPatch();
+        var patch = RendererPatch.ReadPatch();
         var about = patch[..patch.IndexOf("diff --git ", StringComparison.Ordinal)];
-        // Another WiiCompiled needs another patch: until then nobody could build with DLSS
+        // Another WiiCompiled needs another patch: until then every native version would be WiiCompiled's own
         Assert.Contains($"WiiCompiled {NativeToolkitRelease.Tag.TrimStart('v')}", about);
         // WiiCompiled's license, and that NVIDIA's part isn't in it
         Assert.All(["GPL-3.0", "NVIDIA's license"], license => Assert.Contains(license, about));
@@ -257,17 +274,20 @@ public sealed class DlssSourceTests : IDisposable
     [InlineData("runtime/src/product/retro_rewind_product.cpp")] // the window's title
     [InlineData("runtime/include/guest_abi/guest_versions.inc")] // KoreanDisc
     [InlineData("runtime/include/guest_abi/guest_region.h")]
-    [InlineData(LibraryList)] // DlssSource itself
+    [InlineData(LibraryList)] // RendererPatch itself
     public void ShippedPatch_LeavesTheOthersFilesAlone(string path)
     {
         // Each of them starts from the file as WiiCompiled ships it, so the second one would undo what the first one did
-        Assert.DoesNotContain(SourcePatch.Read(DlssSource.ReadPatch()), file => file.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(
+            SourcePatch.Read(RendererPatch.ReadPatch()),
+            file => file.Path.Equals(path, StringComparison.OrdinalIgnoreCase)
+        );
     }
 
     [Fact]
     public void ShippedPatch_HasNothingOfNvidias_AndNothingPrivate()
     {
-        var patch = DlssSource.ReadPatch();
+        var patch = RendererPatch.ReadPatch();
         // NVIDIA's license doesn't let its SDK's source code become a part of a program under the GPL
         Assert.DoesNotMatch(new Regex(@"copyright[^\n]*nvidia|nvidia[^\n]*all rights reserved", RegexOptions.IgnoreCase), patch);
         Assert.DoesNotMatch(

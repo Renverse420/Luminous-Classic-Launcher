@@ -25,8 +25,11 @@ using static WheelWizard.Shared.OperationResult;
 
 namespace WheelWizard.UI.Test;
 
-/// <summary>NVIDIA DLSS in Settings > Packs. The native version's service is a stand-in: only Windows has the real one, and most computers no such card.</summary>
-public class DlssSwitchTests
+/// <summary>
+/// NVIDIA DLSS and the native version's frame rate in Settings > Packs. Its service is a stand-in: only Windows and macOS have the real one, and most
+/// computers no such card.
+/// </summary>
+public class NativeSettingsTests
 {
     [AvaloniaTheory]
     [InlineData(false, false, false)]
@@ -57,9 +60,9 @@ public class DlssSwitchTests
         launcher.Switch!.IsChecked = true;
         var question = await launcher.WaitForAsync<YesNoWindow>();
         var text = question.FindControl<SelectableTextBlock>("ExtraTextBlock")!.Text!;
-        // From whom, how much, who may say yes, that the game is built again, and what its own settings do
+        // From whom, how much, who may say yes, and what the game's own settings do
         Assert.All(
-            ["NVIDIA's files", "66 MB", "adult", "builds it again", "F10", "turn it off", "Resolution setting does nothing"],
+            ["NVIDIA's files", "66 MB", "adult", "F10", "turn it off", "Resolution setting does nothing"],
             part => Assert.Contains(part, text)
         );
         Assert.All(["Frame generation is off", "RTX 40 or 50", "60 Hz"], part => Assert.Contains(part, text));
@@ -192,6 +195,44 @@ public class DlssSwitchTests
         Assert.Equal(!isOn, launcher.Texts().Any(text => text.Contains("native builds, WiiCompiled and the extracted disc.")));
     }
 
+    /// <summary>The game's own setting, for each pack whose native version can do it; what was picked in the game stands there, too.</summary>
+    [AvaloniaFact]
+    public async Task FrameRate_IsSetForEachPack()
+    {
+        await using var launcher = new Launcher(hasCard: false);
+        launcher.Open<OtherSettings>();
+        Assert.Null(launcher.FrameRate("Luminous")); // not built
+
+        launcher.Native.GetFrameRate(Packs.Luminous).Returns(NativeFrameRate.OfTheGame);
+        launcher.Native.GetFrameRate(Packs.Classic).Returns(144u);
+        launcher.Native.SetFrameRate(default!, default).ReturnsForAnyArgs(Ok());
+        launcher.Open<OtherSettings>();
+        Assert.Equal(
+            (2, "60 FPS (the game's own)"),
+            (launcher.FrameRate("Luminous")!.ItemCount, launcher.FrameRate("Luminous")!.SelectedItem)
+        );
+        Assert.Equal((3, "144 FPS"), (launcher.FrameRate("Classic")!.ItemCount, launcher.FrameRate("Classic")!.SelectedItem));
+        Assert.Empty(PageReach.FindUnreachable(launcher.Window));
+        launcher.Native.DidNotReceiveWithAnyArgs().SetFrameRate(default!, default);
+
+        launcher.FrameRate("Luminous")!.SelectedIndex = 1;
+        launcher.Native.Received(1).SetFrameRate(Packs.Luminous, NativeFrameRate.OfTheScreen);
+        launcher.FrameRate("Classic")!.SelectedIndex = 0;
+        launcher.Native.Received(1).SetFrameRate(Packs.Classic, NativeFrameRate.OfTheGame);
+        Assert.False(launcher.Window.Modals.HasModals);
+    }
+
+    [AvaloniaFact]
+    public async Task FrameRateThatCantBeSaved_SaysSo()
+    {
+        await using var launcher = new Launcher(hasCard: false);
+        launcher.Native.GetFrameRate(Packs.Luminous).Returns(NativeFrameRate.OfTheGame);
+        launcher.Native.SetFrameRate(default!, default).ReturnsForAnyArgs(Fail("The disk is full."));
+        launcher.Open<OtherSettings>();
+        launcher.FrameRate("Luminous")!.SelectedIndex = 1;
+        Assert.Contains("The disk is full.", launcher.Texts(await launcher.WaitForAsync<MessageBoxWindow>()));
+    }
+
     private static void Click(Button button)
     {
         Assert.True(button.IsEffectivelyEnabled);
@@ -209,7 +250,7 @@ public class DlssSwitchTests
         public Launcher(bool hasCard, bool isOn = false)
         {
             var files = new MockFileSystem();
-            var directory = files.Path.Combine(files.Path.GetTempPath(), "launcher-ui-dlss");
+            var directory = files.Path.Combine(files.Path.GetTempPath(), "launcher-ui-native");
             files.Directory.CreateDirectory(directory);
             var location = Substitute.For<IApplicationDataLocation>();
             location.DirectoryPath.Returns(directory);
@@ -230,6 +271,7 @@ public class DlssSwitchTests
             Native.IsSupported.Returns(true);
             Native.FolderPath.Returns(files.Path.Combine(directory, "Native"));
             Native.GetStatus(default!).ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.NotBuilt, "Not built yet."));
+            Native.GetFrameRate(default!).ReturnsForAnyArgs((uint?)null);
             Native.CanUseDlss.Returns(hasCard);
             Native.UsesDlss.Returns(_ => IsOn);
             Native.HasDlssFiles.Returns(_ => _hasFiles);
@@ -252,6 +294,9 @@ public class DlssSwitchTests
 
         public ToggleCheckBox? Switch =>
             Window.GetVisualDescendants().OfType<ToggleCheckBox>().SingleOrDefault(toggle => toggle.Name == "DlssSwitch");
+
+        public Dropdown? FrameRate(string pack) =>
+            Window.GetVisualDescendants().OfType<Dropdown>().SingleOrDefault(dropdown => dropdown.Name == "FrameRate" + pack);
 
         public void LetFilesBeRemoved() =>
             Native

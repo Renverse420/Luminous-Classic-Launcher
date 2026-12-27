@@ -129,6 +129,14 @@ public class NativeToolchainTests
     }
 
     [Fact]
+    public void OnlyWindowsSetup_HasTheRendererReadyMade()
+    {
+        Assert.True(new WindowsNativeToolchain().HasReadyMadeRenderer);
+        Assert.False(new MacNativeToolchain(Architecture.Arm64).HasReadyMadeRenderer);
+        Assert.False(new MacNativeToolchain(Architecture.X64).HasReadyMadeRenderer);
+    }
+
+    [Fact]
     public void Dlss_IsForWindowsOnly()
     {
         Assert.True(new WindowsNativeToolchain().TakesDlss);

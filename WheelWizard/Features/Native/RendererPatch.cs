@@ -4,18 +4,21 @@ using System.Text;
 namespace WheelWizard.Native;
 
 /// <summary>
-/// NVIDIA DLSS in the Windows version. WiiCompiled doesn't have it, so the launcher ships its own changes to WiiCompiled's source
-/// (<c>Resources/Native/dlss.patch</c>, which says whose work it is): to the runtime, and to aurora, the part that draws. WiiCompiled's setup has
-/// aurora ready-made, without DLSS; for a build with it, aurora is compiled along with the game. The workspace is changed before such a build and
-/// put back before one without. A list in it says what is changed, and each file as it was stays beside the changed one, so a launcher version
-/// with other changes puts back what this one did.
+/// What the launcher changes in the source of WiiCompiled's renderer (<c>Resources/Native/renderer.patch</c>, which says whose work it is): frame
+/// rates above 60 at the screen's own pace, and NVIDIA DLSS on Windows. The changes are in WiiCompiled's runtime and in aurora, the part that draws.
+/// Its setup for Windows has aurora ready-made, without them; there aurora is compiled along with the game. The workspace is changed before a build,
+/// and put back for a game as WiiCompiled made it. A list in it says what is changed, and each file as it was stays beside the changed one, so a
+/// launcher version with other changes puts back what this one did.
 /// </summary>
-public static class DlssSource
+public static class RendererPatch
 {
-    /// <summary>The list of the changed files, in the workspace.</summary>
+    /// <summary>
+    /// The list of the changed files, in the workspace. The name is from launcher 1.9, whose changes were only for DLSS: its list is found here, and
+    /// this one there.
+    /// </summary>
     public const string ListName = "dlss-files.txt";
 
-    private const string PatchName = "WheelWizard.Native.dlss.patch";
+    private const string PatchName = "WheelWizard.Native.renderer.patch";
     private const string Libraries = "Dependencies/native_prebuilt/native_prebuilt.cmake";
 
     /// <summary>
@@ -30,12 +33,12 @@ public static class DlssSource
     ];
 
     private const string OwnAurora =
-        "\n# Luminous & Classic Launcher (DlssSource.cs): aurora with DLSS, compiled with the game\n"
+        "\n# Luminous & Classic Launcher (RendererPatch.cs): aurora with the launcher's changes, compiled with the game\n"
         + "add_subdirectory(\"${MKW_NP_AURORA_DIR}/lib\" \"${CMAKE_BINARY_DIR}/lcl_aurora\" EXCLUDE_FROM_ALL)\n";
 
     private static readonly Lazy<string> OwnFingerprint = new(() => FingerprintOf(ReadPatch()));
 
-    /// <summary>Stands for everything a build with DLSS changes in WiiCompiled: when a launcher version changes something else, the game is built again.</summary>
+    /// <summary>Stands for everything that is changed in the renderer: when a launcher version changes something else, the game is built again.</summary>
     public static string Fingerprint => OwnFingerprint.Value;
 
     public static string FingerprintOf(string patch)
@@ -52,22 +55,23 @@ public static class DlssSource
     public static string ReadPatch()
     {
         using var stream =
-            typeof(DlssSource).Assembly.GetManifestResourceStream(PatchName)
+            typeof(RendererPatch).Assembly.GetManifestResourceStream(PatchName)
             ?? throw new InvalidOperationException($"{PatchName} is missing.");
         using var reader = new StreamReader(stream, Encoding.Latin1);
         return reader.ReadToEnd().Replace("\r\n", "\n");
     }
 
-    /// <summary>Puts DLSS into the workspace, or takes it out again.</summary>
-    public static void Set(string workspace, bool wanted) => Set(workspace, wanted ? ReadPatch() : null);
+    /// <summary>Puts the changes into the workspace, or takes them out again.</summary>
+    /// <param name="isReadyMade">Whether the setup has aurora ready-made (<see cref="NativeToolchain.HasReadyMadeRenderer"/>).</param>
+    public static void Set(string workspace, bool wanted, bool isReadyMade) => Set(workspace, wanted ? ReadPatch() : null, isReadyMade);
 
     /// <param name="patch">Null when the workspace has to be as WiiCompiled ships it.</param>
-    public static void Set(string workspace, string? patch)
+    public static void Set(string workspace, string? patch, bool isReadyMade = true)
     {
         var list = Path.Combine(workspace, ListName);
         var before = ReadList(list);
         // Worked out in full first: if WiiCompiled isn't the one this was made for, nothing is touched
-        var changed = patch is null ? [] : Changed(workspace, SourcePatch.Read(patch), before);
+        var changed = patch is null ? [] : Changed(workspace, SourcePatch.Read(patch), before, isReadyMade);
         if (before.Count == 0 && changed.Count == 0)
             return;
 
@@ -94,7 +98,8 @@ public static class DlssSource
     private static List<(string Path, string Before, string Text)> Changed(
         string workspace,
         IReadOnlyList<SourcePatchFile> patch,
-        Dictionary<string, string> before
+        Dictionary<string, string> before,
+        bool isReadyMade
     )
     {
         var changed = new List<(string Path, string Before, string Text)>();
@@ -104,6 +109,8 @@ public static class DlssSource
                 throw NotWhatItWas(file.Path);
             changed.Add((file.Path, file.Before, file.Apply(file.IsNew ? "" : TextOf(Original(workspace, file.Path, file.Before)))));
         }
+        if (!isReadyMade)
+            return changed;
         var libraries = TextOf(Original(workspace, Libraries, before.GetValueOrDefault(Libraries)));
         changed.Add((Libraries, SourcePatch.IdOf(libraries), WithOwnAurora(libraries)));
         return changed;

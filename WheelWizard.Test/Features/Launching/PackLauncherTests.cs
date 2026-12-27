@@ -66,4 +66,28 @@ public class PackLauncherTests
         });
         _presentation.Received(isOnline ? 0 : 1).Warn("The game starts without DLSS. Download interrupted.");
     }
+
+    /// <summary>Play builds what is out of date. It doesn't lose time with what hasn't worked before, and a player hears what is missing then.</summary>
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("the changes", 1)]
+    public async Task BuildWithoutTheNewRenderer_StartsToo_AndSaysSo(string failed, int notes)
+    {
+        var info = new NativeBuildInfo("", 1, "", "", "", "", 1, "", default, RendererFailed: failed);
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(
+                new NativeBuildStatus(NativeBuildState.Outdated, ""),
+                new NativeBuildStatus(NativeBuildState.Ready, "", info)
+            );
+        _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Ok());
+
+        Assert.True((await _launcher.Launch()).IsSuccess);
+
+        await _native.Received(1).BuildAsync(Packs.Luminous, Arg.Any<DistributionOperation>(), tryAgain: false);
+        _native.Received(1).Launch(Packs.Luminous);
+        _presentation
+            .Received(notes)
+            .Warn(Arg.Is<string>(note => note.Contains("without frame rates above 60") && note.Contains("Rebuild")));
+    }
 }
