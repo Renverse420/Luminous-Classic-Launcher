@@ -6432,7 +6432,7 @@ index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..aa733aef4a04df6ed6e540d815c6f1c7
    sDrawCache.hasFogRange = false;
  }
 diff --git a/aurora-main/lib/gx/frame_interpolation.cpp b/aurora-main/lib/gx/frame_interpolation.cpp
-index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468748e777d 100644
+index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4bb3af747 100644
 --- a/aurora-main/lib/gx/frame_interpolation.cpp
 +++ b/aurora-main/lib/gx/frame_interpolation.cpp
 @@ -4,6 +4,8 @@
@@ -6860,7 +6860,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 -    s_pacingWindowMisses.store(0, std::memory_order_release);
 -    s_interpolationSampleTarget.store(0, std::memory_order_release);
 -    return;
--  }
++  if (!paced) {
++    s_diagFramesLate.fetch_add(1, std::memory_order_relaxed);
+   }
 -
 -  // Per-frame decision, no streaks: a late frame seals without its inserted slots and
 -  // the next one is back at full count. See s_dropInterpolationAtSeal.
@@ -6873,9 +6875,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 -    s_pacingWindowFrames.store(frames, std::memory_order_release);
 -    s_pacingWindowMisses.store(misses, std::memory_order_release);
 -    return;
-+  if (!paced) {
-+    s_diagFramesLate.fetch_add(1, std::memory_order_relaxed);
-   }
+-  }
 -  // Window complete: adjust the target one step at most, then start over. At
 -  // one decision per window this cannot spam the log or flap within a second.
 -  uint32_t target =
@@ -6926,7 +6926,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
    // Normally empty (finalize swapped and recycled); an aborted frame can leave
    // entries behind, whose matrix blocks go back to the pool here.
    recycle_transform_entries(s_currentFrameTransforms);
-@@ -1041,29 +1075,892 @@ void begin_frame_interpolation() noexcept {
+@@ -1041,29 +1075,914 @@ void begin_frame_interpolation() noexcept {
    clear_index_map_keep_nodes(s_previousStableTransformIndices, s_previousFrameTransforms.size());
    for (size_t i = 0; i < s_previousFrameTransforms.size(); ++i) {
      const auto& identity = s_previousFrameTransforms[i].identity;
@@ -7057,10 +7057,31 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 +  return within_motion_gate(previous.indexedMatrices->position[slot], current.indexedMatrices->position[slot]);
 +}
 +
++// Whether a draw's vertices are given as the camera sees them, as those of most effects are. Its matrix does nothing
++// then, and says nothing about where it is.
++bool in_view_space(const Mat3x4<float>& pose) noexcept {
++  const std::array<const Vec4<float>*, 3> rows{&pose.m0, &pose.m1, &pose.m2};
++  for (size_t r = 0; r < rows.size(); ++r) {
++    for (size_t c = 0; c < 4; ++c) {
++      if ((*rows[r])[c] != (r == c ? 1.0f : 0.0f)) {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
++// Whether one of two draws of the scene is an effect of that kind, and the other has a place of its own. They are not
++// the same, however alike they look.
++bool different_spaces(const FrameTransformEntry& previous, const FrameTransformEntry& current) noexcept {
++  return !current.flat && !previous.transform.indexedMatrices && !current.transform.indexedMatrices &&
++         in_view_space(previous.transform.position) != in_view_space(current.transform.position);
++}
++
 +// Whether a draw can be what another one was in the previous frame.
 +bool continues(const FrameTransformEntry& previous, const FrameTransformEntry& current) noexcept {
 +  if (!current.flat) {
-+    return moved_on(previous.transform, current.transform);
++    return !different_spaces(previous, current) && moved_on(previous.transform, current.transform);
 +  }
 +  if (previous.transform.indexedMatrices || current.transform.indexedMatrices) {
 +    return false;
@@ -7076,9 +7097,10 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 +// Whether a matrix has a name (object_matrix), and not just a place in memory.
 +bool has_name(uint64_t source) noexcept { return (source & ObjectMatrix) != 0; }
 +
-+// Whether two draws belong to known objects that are not the same.
++// Whether two draws are known not to belong to the same object.
 +bool different_objects(const FrameTransformEntry& previous, const FrameTransformEntry& current) noexcept {
-+  return has_name(previous.source) && has_name(current.source) && previous.source != current.source;
++  return (has_name(previous.source) && has_name(current.source) && previous.source != current.source) ||
++         different_spaces(previous, current);
 +}
 +
 +// A draw whose matrix has a name or a known place in memory.
@@ -7831,7 +7853,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
    // Below this bound a direct all-pairs build is cheaper than setting up the
    // spatial grid; the produced edge set is identical either way.
    constexpr size_t kAllPairsEdgeLimit = 1024;
-@@ -1097,18 +1994,18 @@ void finalize_frame_interpolation() noexcept {
+@@ -1097,18 +2016,18 @@ void finalize_frame_interpolation() noexcept {
    // Quantizes a translation onto the matching grid. Cell size equals the gate distance,
    // so every acceptable pair lies within one cell along every axis.
    constexpr uint64_t kInvalidCell = std::numeric_limits<uint64_t>::max();
@@ -7855,7 +7877,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
      // One cell of margin at each field edge so the +-1 neighbor arithmetic cannot borrow
      // into the next packed coordinate.
      if (cx < 1 || cy < 1 || cz < 1 || cx >= (kBias << 1) - 1 || cy >= (kBias << 1) - 1 ||
-@@ -1149,6 +2046,10 @@ void finalize_frame_interpolation() noexcept {
+@@ -1149,6 +2068,10 @@ void finalize_frame_interpolation() noexcept {
        // A unique draw has no identity ambiguity. Keep the conservative
        // interpolation fallback for malformed/non-finite matrices.
        if (groupPreviousIndices.size() == 1 && groupCurrentIndices.size() == 1) {
@@ -7866,7 +7888,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
          currentToPrevious[groupCurrentIndices.front()] = groupPreviousIndices.front();
          previousMatched[groupPreviousIndices.front()] = 1;
          currentMatched[groupCurrentIndices.front()] = 1;
-@@ -1164,6 +2065,11 @@ void finalize_frame_interpolation() noexcept {
+@@ -1164,6 +2087,11 @@ void finalize_frame_interpolation() noexcept {
              !within_raw_motion_gate(previousEntry.transform.position, currentSnapshot.position)) {
            return;
          }
@@ -7878,7 +7900,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
          const float distance = snapshot_match_distance_squared(previousEntry, currentSnapshot);
          if (std::isfinite(distance)) {
            edges.push_back({
-@@ -1188,6 +2094,9 @@ void finalize_frame_interpolation() noexcept {
+@@ -1188,6 +2116,9 @@ void finalize_frame_interpolation() noexcept {
            // instance; leave over-gate pairs unmatched so they snap instead of sweeping.
            const auto& previousEntry = s_previousFrameTransforms[groupPreviousIndices[i]];
            const auto& currentEntry = s_currentFrameTransforms[groupCurrentIndices[i]];
@@ -7888,7 +7910,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
            if (!previousEntry.transform.indexedMatrices &&
                !currentEntry.transform.indexedMatrices &&
                !within_raw_motion_gate(previousEntry.transform.position, currentEntry.transform.position)) {
-@@ -1352,12 +2261,101 @@ void finalize_frame_interpolation() noexcept {
+@@ -1352,12 +2283,101 @@ void finalize_frame_interpolation() noexcept {
        }
      }
    };
@@ -7993,7 +8015,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
    // Interpolation never pauses on match quality: an unmatched draw just renders its
    // end-frame state, while a ratio gate flapped the whole output cadence instead.
    const bool eligible = frame_interpolation_active();
-@@ -1366,21 +2364,17 @@ void finalize_frame_interpolation() noexcept {
+@@ -1366,21 +2386,17 @@ void finalize_frame_interpolation() noexcept {
    // low-match territory where inserted slots mostly duplicate draws.
    {
      constexpr uint32_t kLowMatchPercent = 55;
@@ -8016,7 +8038,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
      }
    }
  
-@@ -1412,13 +2406,18 @@ void finalize_frame_interpolation() noexcept {
+@@ -1412,13 +2428,18 @@ void finalize_frame_interpolation() noexcept {
      s_diagFrozenTurned.store(0, std::memory_order_relaxed);
      s_diagArc.store(0, std::memory_order_relaxed);
    }
@@ -8037,7 +8059,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
  
      uint32_t frozenPairs = 0;
      uint32_t frozenMoved = 0;
-@@ -1435,7 +2434,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1435,7 +2456,6 @@ void finalize_frame_interpolation() noexcept {
        const auto& positionPair = preparedPairs.back();
        frozenPairs += positionPair.valid ? 0u : 1u;
        frozenMoved += positionPair.reject == PreparedAffinePair::Reject::Moved ? 1u : 0u;
@@ -8045,7 +8067,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
        arcPairs += positionPair.valid && positionPair.arc ? 1u : 0u;
        preparedPairs.push_back(indexed ? prepare_indexed_pair(previousNormal, currentNormal)
                                        : prepare_affine_pair(previousNormal, currentNormal));
-@@ -1466,10 +2464,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1466,10 +2486,6 @@ void finalize_frame_interpolation() noexcept {
        uint32_t palette = 0;
        uint32_t slot = 0;
      };
@@ -8056,7 +8078,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
      static std::vector<PaletteSlotKey> paletteSlotKeys;
      static std::vector<ResolvedSlot> resolvedSlots;
      static std::vector<size_t> resolvedProjectionEntry;
-@@ -1550,17 +2544,44 @@ void finalize_frame_interpolation() noexcept {
+@@ -1550,17 +2566,44 @@ void finalize_frame_interpolation() noexcept {
        runStart = runEnd;
      }
  
@@ -8110,7 +8132,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
          if (palette < 0) {
            continue;
          }
-@@ -1575,6 +2596,7 @@ void finalize_frame_interpolation() noexcept {
+@@ -1575,6 +2618,7 @@ void finalize_frame_interpolation() noexcept {
            const auto& resolved = resolvedSlots[static_cast<size_t>(palette) * MaxPnMtx + slot];
            if (resolved.position == nullptr) {
              allSlotsValid = false;
@@ -8118,7 +8140,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
              break;
            }
            const size_t pairOffset =
-@@ -1583,27 +2605,37 @@ void finalize_frame_interpolation() noexcept {
+@@ -1583,27 +2627,37 @@ void finalize_frame_interpolation() noexcept {
            prepared.indexedPairOffsets[slot] = pairOffset;
            if (!preparedPairs[pairOffset].valid || !preparedPairs[pairOffset + 1].valid) {
              allSlotsValid = false;
@@ -8161,7 +8183,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
      };
      static std::vector<ViewTurn> viewTurns;
      static std::vector<uint8_t> resetPalettes;
-@@ -1612,8 +2644,8 @@ void finalize_frame_interpolation() noexcept {
+@@ -1612,8 +2666,8 @@ void finalize_frame_interpolation() noexcept {
      const auto preparedPalette = [&](uint32_t palette) -> PreparedTransformInterpolation& {
        return preparedTransforms[paletteDraws[palette]];
      };
@@ -8172,7 +8194,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
        auto viewTurn = std::find_if(viewTurns.begin(), viewTurns.end(),
                                     [&](const ViewTurn& turn) { return turn.viewport == viewport; });
        if (viewTurn == viewTurns.end()) {
-@@ -1621,6 +2653,15 @@ void finalize_frame_interpolation() noexcept {
+@@ -1621,6 +2675,15 @@ void finalize_frame_interpolation() noexcept {
        }
        return viewTurn;
      };
@@ -8188,7 +8210,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
      // A bone is one run of equal slot hashes, shared by every chunk that uses it.
      const auto forEachBone = [&](const auto& visit) {
        for (size_t runStart = 0; runStart < paletteSlotKeys.size();) {
-@@ -1647,11 +2688,11 @@ void finalize_frame_interpolation() noexcept {
+@@ -1647,11 +2710,11 @@ void finalize_frame_interpolation() noexcept {
          return;
        }
        const auto viewTurn = viewTurnOf(judged->palette);
@@ -8202,7 +8224,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
        for (const auto& key : bone) {
          if (preparedPalette(key.palette).indexedValid) {
            resetPalettes[key.palette] = 1;
-@@ -1679,18 +2720,34 @@ void finalize_frame_interpolation() noexcept {
+@@ -1679,18 +2742,34 @@ void finalize_frame_interpolation() noexcept {
          });
        }
      };
@@ -8240,7 +8262,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
      spreadThroughBones(frozenPalettes);
      for (uint32_t palette = 0; palette < paletteDraws.size(); ++palette) {
        if (frozenPalettes[palette] != 0) {
-@@ -1712,86 +2769,172 @@ void finalize_frame_interpolation() noexcept {
+@@ -1712,86 +2791,173 @@ void finalize_frame_interpolation() noexcept {
          }
        }
      }
@@ -8272,7 +8294,8 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 +                                       ? prepared.indexedPairOffsets[first_slot(entry.transform.usedMatrixMask)]
 +                                       : kNoPreparedPair)
 +                                : prepared.nonIndexedPairOffset;
-+      if (!entry.flat && offset != kNoPreparedPair && preparedPairs[offset].valid) {
++      if (!entry.flat && offset != kNoPreparedPair && preparedPairs[offset].valid &&
++          !in_view_space(preparedPairs[offset].current)) {
 +        parts.add(entry.transform.viewportIdentity, preparedPairs[offset].previous, preparedPairs[offset].current);
        }
 -
@@ -8359,16 +8382,6 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 +          origin = before;
 +          ++movedQuads;
 +          continue;
-+        }
-+      }
-+      ++bornQuads;
-+      if (const auto toPrevious = flat ? std::nullopt : carried_from(transform, middle_of(quad.corners))) {
-+        for (size_t corner = 0; corner < origin.size(); ++corner) {
-+          for (size_t axis = 0; axis < 3; ++axis) {
-+            const auto& row = toPrevious->rows[axis];
-+            const auto& at = quad.corners[corner];
-+            origin[corner][axis] = static_cast<float>(row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]);
-+          }
          }
 -        Mat3x4<float> interpolatedPosition{};
 -        Mat3x4<float> interpolatedNormal{};
@@ -8378,6 +8391,16 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 -                    &interpolatedPosition, sizeof(interpolatedPosition));
 -        std::memcpy(task.uniformData + task.normalOffset + currentIndex * sizeof(Mat3x4<float>),
 -                    &interpolatedNormal, sizeof(interpolatedNormal));
++      }
++      ++bornQuads;
++      if (const auto toPrevious = flat ? std::nullopt : carried_from(transform, middle_of(quad.corners))) {
++        for (size_t corner = 0; corner < origin.size(); ++corner) {
++          for (size_t axis = 0; axis < 3; ++axis) {
++            const auto& row = toPrevious->rows[axis];
++            const auto& at = quad.corners[corner];
++            origin[corner][axis] = static_cast<float>(row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]);
++          }
++        }
 +      }
 +    }
 +    s_diagQuads.store(movedQuads, std::memory_order_relaxed);
@@ -8476,7 +8499,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
    diagnostics.candidates = s_diagCandidates.load(std::memory_order_relaxed);
    diagnostics.matchable = s_diagMatchable.load(std::memory_order_relaxed);
    diagnostics.matches = s_diagMatches.load(std::memory_order_relaxed);
-@@ -1799,49 +2942,43 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
+@@ -1799,49 +2965,43 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
    diagnostics.frozenMoved = s_diagFrozenMoved.load(std::memory_order_relaxed);
    diagnostics.frozenTurned = s_diagFrozenTurned.load(std::memory_order_relaxed);
    diagnostics.rotationCompensated = s_diagArc.load(std::memory_order_relaxed);
@@ -8495,13 +8518,13 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
 -  diagnostics.framesReplayUnsafe = s_diagFramesReplayUnsafe.load(std::memory_order_relaxed);
 -  diagnostics.slotReductions = s_diagSlotReductions.load(std::memory_order_relaxed);
 -  diagnostics.lateSealDrops = s_diagLateSealDrops.load(std::memory_order_relaxed);
--}
--
--bool has_interpolated_frame() noexcept {
--  return s_hasInterpolatedFrame.load(std::memory_order_acquire);
 +  diagnostics.framesLate = s_diagFramesLate.load(std::memory_order_relaxed);
  }
  
+-bool has_interpolated_frame() noexcept {
+-  return s_hasInterpolatedFrame.load(std::memory_order_acquire);
+-}
+-
 -uint32_t interpolated_frame_count() noexcept {
 -  if (!has_interpolated_frame()) {
 -    return 0;
@@ -8552,7 +8575,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
    auto& snapshot = s_currentFrameTransforms.back().transform;
    if (!snapshot.indexedMatrices) {
      // One-matrix draws all read the current matrix index, which a merge cannot
-@@ -1865,9 +3002,8 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
+@@ -1865,9 +3025,8 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
    snapshot.usedMatrixMask |= addedSlots;
  }
  
@@ -8564,7 +8587,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
    // Split-screen cameras can draw identical meshes in unrelated view spaces.
    // Scope exact, material-only and sibling-palette history to the guest viewport.
    // Logical coordinates keep render-scale changes out of the camera identity.
-@@ -1875,11 +3011,14 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1875,11 +3034,14 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
    const std::array viewportValues{viewport.left, viewport.top, viewport.width,
                                    viewport.height, viewport.znear, viewport.zfar};
    const HashType viewportIdentity = xxh3_hash_s(viewportValues.data(), sizeof(viewportValues));
@@ -8582,7 +8605,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468
        .viewportIdentity = viewportIdentity,
        .usedMatrixMask = usedPnMtxMask,
    };
-@@ -1897,61 +3036,91 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1897,61 +3059,91 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
            xxh3_hash_s(&g_gxState.pnMtx[i].pos, sizeof(Mat3x4<float>),
                        xxh3_hash_s(&g_gxState.pnMtx[i].nrm, sizeof(Mat3x4<float>)));
      }
