@@ -309,7 +309,7 @@ public partial class OtherSettings : UserControl
         return Row(
             "Enhanced Frame Interpolation",
             "The native version can draw as many pictures as your monitor shows, so everything moves more smoothly. The game itself keeps its speed. "
-                + "In the game, F10 > Graphics has more choices.",
+                + "A change here counts from the game's next start; in the game, F10 > Graphics has more choices.",
             dropdown,
             "SettingsRowMiddle"
         );

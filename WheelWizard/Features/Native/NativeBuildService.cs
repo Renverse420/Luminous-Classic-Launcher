@@ -29,6 +29,7 @@ public enum NativeBuildState
 /// <param name="RendererFailed">Those that couldn't be built in on this computer, so that it has WiiCompiled's own; empty when that wasn't so.</param>
 /// <param name="RendererFailures">How many builds in a row had to do without them.</param>
 /// <param name="RendererError">What went wrong the last time.</param>
+/// <param name="Dlss">Written by launcher 1.9 only, for a build with NVIDIA DLSS; now <paramref name="Renderer"/> says so.</param>
 public sealed record NativeBuildInfo(
     string Tag,
     int PackNumber,
@@ -45,7 +46,8 @@ public sealed record NativeBuildInfo(
     string Renderer = "",
     string RendererFailed = "",
     int RendererFailures = 0,
-    string RendererError = ""
+    string RendererError = "",
+    string Dlss = ""
 );
 
 public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
@@ -686,7 +688,8 @@ public sealed partial class NativeBuildService(
     {
         var config = ConfigPath(pack);
         var existing = File.Exists(config) ? File.ReadAllText(config) : null;
-        var dlss = UsesDlss && info.Renderer.Length > 0 ? nvidiaDlss.Find(DlssDir) : null;
+        var hasDlss = info.Renderer.Length > 0 || info.Dlss.Length > 0;
+        var dlss = UsesDlss && hasDlss ? nvidiaDlss.Find(DlssDir) : null;
         var text = NativeConfig.ForStart(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack), dlss);
         if (text != existing)
             WriteConfigFile(config, text);

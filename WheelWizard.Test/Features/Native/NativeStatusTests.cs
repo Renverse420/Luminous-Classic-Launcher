@@ -318,6 +318,17 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Contains("dlss = \"off\"\n", File.ReadAllText(Config));
     }
 
+    /// <summary>It starts when it can't be built again.</summary>
+    [WindowsFact]
+    public void BuildOfLauncher19_KeepsItsDlss()
+    {
+        File.WriteAllText(BuildJson, File.ReadAllText(BuildJson).Replace("\"RetroWfc\": true", "\"RetroWfc\": true, \"Dlss\": \"b0aa50\""));
+        HasFiles();
+        _dlss.Set(true);
+        Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
+        Assert.Contains("dlss_root", File.ReadAllText(Config));
+    }
+
     [WindowsFact]
     public void ReadOnlySettings_DontStopTheStart_AndStayReadOnly()
     {
