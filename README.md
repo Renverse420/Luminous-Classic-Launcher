@@ -136,6 +136,8 @@ A build takes a few minutes the first time and about a minute after a pack updat
 
 Mario Kart Wii takes 60 steps a second, and everything in it counts them: speed, boosts, items, ghosts, online races. More steps would be another game, so the native version draws more pictures instead: the whole scene once more for the moment each picture is seen at, with karts, wheels, characters, items, sparks, the track's moving parts and the HUD at their places in between.
 
+![The Frame rate row in Settings > Packs](docs/images/packs-frame-rate.jpg)
+
 - Settings > Packs has the choice for each pack: the game's own 60, or **My monitor** for as many as it shows. In the game, F10 > Graphics has more numbers, and **Delay**: the smoothest pictures are shown about a step (17 ms) later, the shorter delays show where things are about to be.
 - A computer that can't keep up gets fewer pictures, never fewer than the game's own. The game always keeps its speed.
 - WiiCompiled can already draw up to five pictures between two steps, but wheels, effects, moving textures and the HUD stay at 60 there, and only monitors with a multiple of 60 Hz show them evenly. What the launcher changes for this is in one file, `Resources/Native/renderer.patch`: in WiiCompiled's runtime and in aurora, the part of it that draws. `RendererPatch.cs` puts it into the workspace before each build. Every file is checked against its git id first, so another version of WiiCompiled is never half changed. Should a build with these changes fail on a computer, the launcher takes them out again and builds the game as WiiCompiled made it, at 60 FPS; Rebuild tries it again.
