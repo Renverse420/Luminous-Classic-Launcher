@@ -1,5 +1,5 @@
 #!/bin/bash
-# TEST ONLY (branch dev): the launcher's own native build of every pack that is installed in <data>, a CLONE of a launcher's data folder (cp -Rc: takes no space), then the finished program for 40 s without
+# TEST ONLY (branch dev): the launcher's own native build of every pack that is installed in <data>, a CLONE of a launcher's data folder (cp -Rc: takes no space), then the finished program for 40 s (it stays at the title screen; for a race: ../race-test) without
 # a window next to a Discord that never answers.   native.sh <data>      needs dotnet in PATH. The player's own folder is not written to.
 here=$(cd "$(dirname "$0")" && pwd); d=$(cd "$1" && pwd); case "$d" in "$HOME/Library/Application Support/"*) echo "this is the player's own folder: clone it first"; exit 1;; esac
 python3 - "$d" <<'P'
@@ -14,4 +14,4 @@ dotnet run -c Release --project "$here/nativecheck" -- "$d" "$game" "$(ask Dolph
 for f in "$d"/Native/WiiCompiled/*/*/runtime/src/discord_presence.cpp; do echo "the change in the workspace: $(grep -c 'g_thread.Leave' "$f") (5 expected), the original beside it: $([ -f "$f.original" ] && echo yes || echo NO)"; done
 for app in "$d"/Native/Luminous/*.app "$d"/Native/Classic/*.app; do [ -d "$app" ] || continue; q=$(mktemp -d /tmp/lcdXXXX); python3 "$here/fakediscord.py" silent "$q" "$q/log" & fake=$!; sleep 1
     XDG_RUNTIME_DIR="$q" TMPDIR="$q" TMP="$q" TEMP="$q" "$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" --race-cpu --headless > "$q/out" 2>&1 & game=$!; sleep 40
-    if kill -0 $game 2>/dev/null; then echo "$(basename "$app"): still racing after 40 s; the silent Discord heard $(grep -c 'hello from' "$q/log") hellos"; kill $game; else wait $game; echo "$(basename "$app"): ENDED with $? before 40 s:"; tail -n 12 "$q/out"; fi; sleep 1; kill -9 $game $fake 2>/dev/null; rm -rf "$q"; done
+    if kill -0 $game 2>/dev/null; then echo "$(basename "$app"): still running after 40 s (title screen); the silent Discord heard $(grep -c 'hello from' "$q/log") hellos"; kill $game; else wait $game; echo "$(basename "$app"): ENDED with $? before 40 s:"; tail -n 12 "$q/out"; fi; sleep 1; kill -9 $game $fake 2>/dev/null; rm -rf "$q"; done
