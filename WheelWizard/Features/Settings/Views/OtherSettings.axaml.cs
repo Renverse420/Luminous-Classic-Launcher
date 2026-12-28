@@ -299,11 +299,16 @@ public partial class OtherSettings : UserControl
         dropdown.SelectedIndex = choices.FindIndex(choice => choice.Rate == rate);
         dropdown.SelectionChanged += (_, _) =>
         {
-            if (dropdown.SelectedIndex < 0)
+            if (dropdown.SelectedIndex < 0 || choices[dropdown.SelectedIndex].Rate == rate)
                 return;
             var result = Native.SetFrameRate(pack, choices[dropdown.SelectedIndex].Rate);
-            if (result.IsFailure)
-                MessageTranslationHelper.ShowMessage(result.Error);
+            if (result.IsSuccess)
+            {
+                rate = choices[dropdown.SelectedIndex].Rate;
+                return;
+            }
+            dropdown.SelectedIndex = choices.FindIndex(choice => choice.Rate == rate);
+            MessageTranslationHelper.ShowMessage(result.Error);
         };
         return Row(
             "Frame rate",

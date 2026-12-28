@@ -88,6 +88,24 @@ public class PackLauncherTests
         _native.Received(1).Launch(Packs.Luminous);
         _presentation
             .Received(notes)
-            .Warn(Arg.Is<string>(note => note.Contains("without frame rates above 60") && note.Contains("Rebuild")));
+            .Warn(Arg.Is<string>(note => note.Contains("without the launcher's frame rates") && note.Contains("Rebuild")));
+    }
+
+    /// <summary>A build that failed is no reason not to play, as long as the game that is there still goes with the pack.</summary>
+    [Theory]
+    [InlineData(NativeBuildState.Ready, 1)]
+    [InlineData(NativeBuildState.Outdated, 0)]
+    [InlineData(NativeBuildState.NotBuilt, 0)]
+    public async Task WhenTheBuildFails_TheGameThatIsThereStarts_IfItCan(NativeBuildState afterwards, int starts)
+    {
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Outdated, ""), new NativeBuildStatus(afterwards, ""));
+        _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Fail("The disk is full.\n\nMore of it"));
+
+        Assert.Equal(starts == 1, (await _launcher.Launch()).IsSuccess);
+
+        _native.Received(starts).Launch(Packs.Luminous);
+        _presentation.Received(starts).Warn("Luminous Redux starts as it was built before: building it again failed. The disk is full.");
     }
 }

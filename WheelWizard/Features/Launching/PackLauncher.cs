@@ -47,10 +47,18 @@ public sealed class PackLauncher(
                 $"Building {pack.Title} for this {NativePlay.Computer}",
                 operation => native.BuildAsync(pack, operation)
             );
-            if (built.IsFailure)
-                return built;
-            // A cancelled build ends without an error; nothing to start then.
             var status = native.GetStatus(pack);
+            if (built.IsFailure)
+            {
+                // Only something new in the launcher was to be built in: the game that is there plays as it did before
+                if (status.State != NativeBuildState.Ready)
+                    return built;
+                presentation.Warn(
+                    $"{pack.Title} starts as it was built before: building it again failed. {built.Error.Message.Split('\n')[0]}"
+                );
+                return native.Launch(pack);
+            }
+            // A cancelled build ends without an error; nothing to start then.
             if (status.State != NativeBuildState.Ready)
                 return Ok();
             if (NativePlay.NoteAfterBuild(pack, status) is { } note)

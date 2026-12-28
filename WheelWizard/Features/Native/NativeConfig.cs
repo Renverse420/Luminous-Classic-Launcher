@@ -99,7 +99,7 @@ public static class NativeConfig
         if (at < 0)
             lines.Insert(header + 1, $"{key} = {value}");
         else
-            lines[at] = $"{key} = {value}";
+            lines[at] = $"{key} = {value}{CommentOf(lines[at])}";
         return true;
     }
 
@@ -126,4 +126,11 @@ public static class NativeConfig
     private static string KeyOf(string line) => line.Split('=', 2)[0].Trim().Trim('"', '\'');
 
     private static string ValueOf(string line) => line.Split('=', 2)[^1].Split('#')[0].Trim();
+
+    // What somebody has written behind the value, with the space before it
+    private static string CommentOf(string line)
+    {
+        var value = line.Split('=', 2)[^1];
+        return value.Contains('#') ? value[value.Split('#')[0].TrimEnd().Length..] : string.Empty;
+    }
 }

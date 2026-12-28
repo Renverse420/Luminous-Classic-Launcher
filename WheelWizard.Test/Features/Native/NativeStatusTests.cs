@@ -154,7 +154,7 @@ public sealed class NativeStatusTests : IDisposable
     public void EarlierLaunchersBuild_IsMadeAgain_ForTheFrameRate()
     {
         Assert.Equal(
-            (NativeBuildState.Outdated, "Built for Beta 160; it is rebuilt before playing: frame rates above 60 are new."),
+            (NativeBuildState.Outdated, "Built for Beta 160; it is rebuilt before playing: the launcher's frame rates are new."),
             Status()
         );
         Assert.Null(_native.GetFrameRate(Packs.Luminous));
@@ -164,7 +164,38 @@ public sealed class NativeStatusTests : IDisposable
             BuildJson,
             File.ReadAllText(BuildJson).Replace("\"RetroWfc\": true", $"\"RetroWfc\": true, \"Dlss\": \"{new string('0', 64)}\"")
         );
-        Assert.EndsWith("frame rates above 60 are new.", Status().Item2);
+        Assert.EndsWith("the launcher's frame rates are new.", Status().Item2);
+    }
+
+    /// <summary>
+    /// Only something new in the launcher is missing, and this computer can't build it in: the game that is there can still be played. With a new
+    /// pack version it can't.
+    /// </summary>
+    [WindowsFact]
+    public async Task WhenOnlyTheLauncherHasSomethingNew_AFailedBuildLeavesTheGamePlayable()
+    {
+        PutWorkspace();
+        var cancelled = new CancellationToken(canceled: true);
+        Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: cancelled))).IsFailure);
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+
+        _processes.GetProcessIds("LuminousRedux").Returns([1234]);
+        Assert.Contains("is running", (await _native.BuildAsync(Packs.Luminous, new())).Error!.Message);
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+        _processes.GetProcessIds("LuminousRedux").Returns([]);
+
+        Assert.True((await _native.BuildAsync(Packs.Luminous, new())).IsFailure);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without the launcher's frame rates)."), Status());
+        Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
+
+        Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "161\nBeta 161");
+        Assert.Equal(
+            (
+                NativeBuildState.Outdated,
+                "Built for Beta 160; it is rebuilt before playing: Beta 161 is installed, the launcher's frame rates are new."
+            ),
+            Status()
+        );
     }
 
     [WindowsFact]
@@ -192,11 +223,16 @@ public sealed class NativeStatusTests : IDisposable
     public void BuildWithoutTheChanges_Stays_AndSaysSo()
     {
         WasBuiltWith("", failed: RendererPatch.Fingerprint);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without frame rates above 60)."), Status());
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without the launcher's frame rates)."), Status());
         Assert.NotNull(NativePlay.NoteAfterBuild(Packs.Luminous, _native.GetStatus(Packs.Luminous)));
         Assert.Null(_native.GetFrameRate(Packs.Luminous));
         _dlss.Set(true);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without frame rates above 60 and DLSS)."), Status());
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without the launcher's frame rates and DLSS)."), Status());
+        File.WriteAllText(
+            BuildJson,
+            File.ReadAllText(BuildJson).Replace("\"RendererFailed\"", "\"RendererError\": \"The disk is full.\", \"RendererFailed\"")
+        );
+        Assert.EndsWith("the launcher's frame rates and DLSS). Building with them failed: The disk is full.", Status().Item2);
 
         // The game wouldn't know what to do with that
         HasFiles();
@@ -204,7 +240,7 @@ public sealed class NativeStatusTests : IDisposable
         Assert.DoesNotContain("dlss", File.ReadAllText(Config));
 
         File.WriteAllText(BuildJson, File.ReadAllText(BuildJson).Replace(RendererPatch.Fingerprint, new string('0', 64)));
-        Assert.EndsWith("frame rates above 60 are new.", Status().Item2);
+        Assert.EndsWith("the launcher's frame rates are new.", Status().Item2);
     }
 
     /// <summary>The setting is the game's own, so it is read from and written into the game's file, and nothing else in there changes.</summary>

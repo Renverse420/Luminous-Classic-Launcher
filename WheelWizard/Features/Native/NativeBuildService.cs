@@ -27,6 +27,8 @@ public enum NativeBuildState
 /// <param name="RetroWfc">Whether that code is built in; false too when the translator couldn't take it.</param>
 /// <param name="Renderer">The launcher's changes to the renderer that are in it (<see cref="RendererPatch.Fingerprint"/>); empty when it is WiiCompiled's own.</param>
 /// <param name="RendererFailed">Those that couldn't be built in on this computer, so that it has WiiCompiled's own; empty when that wasn't so.</param>
+/// <param name="RendererFailures">How many builds in a row had to do without them.</param>
+/// <param name="RendererError">What went wrong the last time.</param>
 public sealed record NativeBuildInfo(
     string Tag,
     int PackNumber,
@@ -41,7 +43,9 @@ public sealed record NativeBuildInfo(
     string LoginSha256 = "",
     bool RetroWfc = false,
     string Renderer = "",
-    string RendererFailed = ""
+    string RendererFailed = "",
+    int RendererFailures = 0,
+    string RendererError = ""
 );
 
 public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
@@ -73,9 +77,9 @@ public interface INativeBuildService
 
     /// <summary>
     /// Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack. When that doesn't work with the
-    /// launcher's own changes to the renderer (<see cref="RendererPatch"/>), the game is built without them; its status says so.
+    /// launcher's own changes to the renderer (<see cref="RendererPatch"/>), the game is built without them; its status says so, and why.
     /// </summary>
-    /// <param name="tryAgain">Whether to try those changes again where they didn't work before.</param>
+    /// <param name="tryAgain">Whether to try those changes again where they have failed in several builds.</param>
     Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain = false);
 
     /// <summary>
@@ -154,6 +158,12 @@ public sealed partial class NativeBuildService(
     /// </summary>
     private const int Recipe = 3;
 
+    /// <summary>
+    /// In so many builds in a row the changes to the renderer have to fail before they aren't tried any more. Once can be a full disk, a virus
+    /// scanner that has a file open, or a lost connection.
+    /// </summary>
+    private const int EnoughFailures = 3;
+
     private static readonly TimeSpan LoginCheckTime = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan LoginCheckEvery = TimeSpan.FromMinutes(10);
@@ -168,6 +178,9 @@ public sealed partial class NativeBuildService(
     // By game id: Retro WFC's login code as last seen, and when it was asked for
     private readonly ConcurrentDictionary<string, string> _loginNow = new();
     private readonly ConcurrentDictionary<string, DateTime> _loginChecked = new();
+
+    // The packs whose build only lacks what is new in the launcher, and that couldn't be built again since it was started
+    private readonly ConcurrentDictionary<PackId, bool> _staysAsBuilt = new();
 
     private const string FrameRateKey = "frame_interpolation_fps";
 
@@ -235,15 +248,21 @@ public sealed partial class NativeBuildService(
             reasons.Add("the game file changed");
         if (_loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256)
             reasons.Add(info.LoginSha256.Length == 0 ? "Retro WFC can be reached now" : "Retro WFC has a new login code");
-        if (info.Renderer != RendererPatch.Fingerprint && info.RendererFailed != RendererPatch.Fingerprint)
-            reasons.Add(info.Renderer.Length == 0 ? "frame rates above 60 are new" : "this launcher version draws it in a newer way");
+        // When only this is missing and the computer can't build at the moment, the game that is there still goes with the pack
+        if (
+            info.Renderer != RendererPatch.Fingerprint
+            && info.RendererFailed != RendererPatch.Fingerprint
+            && (reasons.Count > 0 || !_staysAsBuilt.ContainsKey(pack.Id))
+        )
+            reasons.Add(info.Renderer.Length == 0 ? "the launcher's frame rates are new" : "this launcher version draws it in a newer way");
         var parts = info.GameId + (info.RetroWfc ? "" : ", without Retro WFC");
         if (info.Renderer.Length == 0)
-            parts += UsesDlss ? ", without frame rates above 60 and DLSS" : ", without frame rates above 60";
+            parts += UsesDlss ? ", without the launcher's frame rates and DLSS" : ", without the launcher's frame rates";
         else if (UsesDlss)
             parts += ", with DLSS";
+        var failure = info.RendererError.Length == 0 ? "" : $" Building with them failed: {info.RendererError}";
         return reasons.Count == 0
-            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).", info)
+            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).{failure}", info)
             : new(
                 NativeBuildState.Outdated,
                 $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
@@ -452,14 +471,31 @@ public sealed partial class NativeBuildService(
             return Fail("A native build is already running.");
         try
         {
+            if (IsRunning(pack))
+                return Fail($"The native version of {pack.Title} is running. Close it, then build again.");
+            var result = await BuildNowAsync(pack, operation, tryAgain);
+            if (result.IsSuccess)
+                _staysAsBuilt.TryRemove(pack.Id, out _);
+            else if (!operation.CancellationToken.IsCancellationRequested)
+                _staysAsBuilt[pack.Id] = true;
+            return result;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private async Task<OperationResult> BuildNowAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain)
+    {
+        try
+        {
             var installed = distributions.Get(pack).InstalledVersion;
             if (installed is null || !File.Exists(CodePath(pack)))
                 return Fail($"Install {pack.Title} first.");
             var game = settings.Get<string>(settings.GAME_LOCATION);
             if (string.IsNullOrWhiteSpace(game) || !File.Exists(game))
                 return Fail("The game file set in the launcher's settings wasn't found.");
-            if (IsRunning(pack))
-                return Fail($"The native version of {pack.Title} is running. Close it, then build again.");
             operation.Report(new(Message: "Checking this computer's compiler", Percent: 0));
             var computer = await Toolchain.CheckComputerAsync();
             if (computer.IsFailure)
@@ -482,17 +518,14 @@ public sealed partial class NativeBuildService(
         {
             return Failed(ex);
         }
-        finally
-        {
-            Gate.Release();
-        }
     }
 
     private static OperationError Failed(Exception ex) => new() { Message = $"The native build failed: {ex.Message}", Exception = ex };
 
     /// <summary>
     /// The game with the launcher's changes to the renderer. When they can't be built in on this computer it is made as WiiCompiled made it: what
-    /// they are for must not cost anybody the game. That is remembered, and later builds don't lose the time again.
+    /// they are for must not cost anybody the game. The next builds try them again, but not for ever: on a computer that never can they would only
+    /// cost time (<see cref="EnoughFailures"/>).
     /// </summary>
     private async Task<OperationResult> MakeAsync(
         PackDefinition pack,
@@ -502,24 +535,39 @@ public sealed partial class NativeBuildService(
         bool tryAgain
     )
     {
-        var failed = !tryAgain && ReadBuildInfo(pack)?.RendererFailed == RendererPatch.Fingerprint;
-        if (!failed)
+        var before = ReadBuildInfo(pack);
+        var (failures, error) =
+            before?.RendererFailed == RendererPatch.Fingerprint ? (before.RendererFailures, before.RendererError) : (0, "");
+        if (tryAgain || failures < EnoughFailures)
         {
-            OperationResult<NativeBuildInfo> changed;
+            // Once more right away: what is compiled already stays, so that takes little time, and what was in the way may be gone
+            var changed = await WithChangesAsync();
+            if (changed.IsFailure)
+                changed = await WithChangesAsync();
+            if (changed.IsSuccess)
+                return await PutInPlaceAsync(pack, disc, changed.Value, operation);
+            // The program's last lines come behind an empty one; they are in its log, too
+            (failures, error) = (failures + 1, changed.Error.Message.Split('\n')[0].Trim());
+        }
+        var original = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: false);
+        return original.IsSuccess
+            ? await PutInPlaceAsync(pack, disc, original.Value with { RendererFailures = failures, RendererError = error }, operation)
+            : original.Error;
+
+        async Task<OperationResult<NativeBuildInfo>> WithChangesAsync()
+        {
+            OperationResult<NativeBuildInfo> result;
             try
             {
-                changed = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: true);
+                result = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: true);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                changed = Failed(ex);
+                result = Failed(ex);
             }
-            if (changed.IsSuccess)
-                return await PutInPlaceAsync(pack, disc, changed.Value, operation);
             operation.CancellationToken.ThrowIfCancellationRequested();
+            return result;
         }
-        var original = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: false);
-        return original.IsSuccess ? await PutInPlaceAsync(pack, disc, original.Value, operation) : original.Error;
     }
 
     private async Task<OperationResult> EnsureToolkitAsync(DistributionOperation operation)

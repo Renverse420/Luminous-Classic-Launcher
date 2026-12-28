@@ -312,7 +312,8 @@ public class NativeTests
     [InlineData(null, "[video]\nrate = 1\n")]
     [InlineData("[audio]\nmuted = true\n", "[audio]\nmuted = true\n\n[video]\nrate = 1\n")]
     [InlineData("[video]\nvsync = true\n[audio]\nrate = 48000\n", "[video]\nrate = 1\nvsync = true\n[audio]\nrate = 48000\n")]
-    [InlineData("[ video ] # mine\r\n\"rate\" = 0 # off\r\nvsync = true\r\n", "[ video ] # mine\nrate = 1\nvsync = true\n")]
+    [InlineData("[ video ] # mine\r\n\"rate\" = 0  # off\r\nvsync = true\r\n", "[ video ] # mine\nrate = 1  # off\nvsync = true\n")]
+    [InlineData("[video]\nrate = 0# off # or on\n", "[video]\nrate = 1# off # or on\n")]
     [InlineData("video.vsync = true\n", null)]
     public void Config_TakesASetting_AndNothingElseChanges(string? before, string? after)
     {
