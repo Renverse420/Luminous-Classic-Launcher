@@ -2301,7 +2301,7 @@ index fd2830fb47daa8789974b6cbee4d1198a3b86948..6f6b39d9473847c1b4b4bd14291744fe
  
  } // namespace aurora::gfx
 diff --git a/aurora-main/lib/gfx/frame.cpp b/aurora-main/lib/gfx/frame.cpp
-index 402e48273125c052eb937ecbaa03cb40bf38edd8..5256a6d394b6ed62e12f9ba98f086432cf9218f9 100644
+index 402e48273125c052eb937ecbaa03cb40bf38edd8..2ca8a8b4ee3025798eb017c8fc81a75341fe16cd 100644
 --- a/aurora-main/lib/gfx/frame.cpp
 +++ b/aurora-main/lib/gfx/frame.cpp
 @@ -8,13 +8,16 @@
@@ -2404,7 +2404,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..5256a6d394b6ed62e12f9ba98f086432
    });
    g_cpuFrameStart = PresentClock::now();
    return true;
-@@ -795,36 +823,70 @@ void end_frame(EndFrameCallback callback) {
+@@ -795,36 +823,75 @@ void end_frame(EndFrameCallback callback) {
    }
    end_pipeline_frame();
    ++g_frameIndex;
@@ -2423,7 +2423,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..5256a6d394b6ed62e12f9ba98f086432
 +  // Blended blocks are written into the mapped staging buffer, so this precedes the unmap.
 +  const bool moves =
 +      gx::finalize_frame_interpolation(weights, frame.uniforms, g_resources.limits.minUniformBufferOffsetAlignment,
-+                                       frame.blendedBlocks, frame.verts, frame.blendedVertices);
++                                       frame.blendedBlocks, frame.verts, frame.blendedVertices, frame.blendedTextures);
 +  if (!moves && frame.pictures.size() > 1) {
 +    // They would all be the same, as in a menu: the frame is shown once, when the first of them would be.
 +    frame.pictures.resize(1);
@@ -2477,6 +2477,10 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..5256a6d394b6ed62e12f9ba98f086432
 +                  packet.blendedVertices.empty()
 +                      ? std::span<const uint32_t>{}
 +                      : std::span{packet.blendedVertices}.subspan(index * blendedDraws, blendedDraws);
++              gx::g_blendedTextures =
++                  packet.blendedTextures.empty()
++                      ? std::span<const WGPUBindGroup>{}
++                      : std::span{packet.blendedTextures}.subspan(index * blendedDraws, blendedDraws);
                for (const auto& op : packet.ops) {
 -                detail::encode_replay_op(cmd, packet, op);
 +                detail::encode_replay_op(cmd, packet, op, weight);
@@ -2484,6 +2488,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..5256a6d394b6ed62e12f9ba98f086432
 -              gx::g_interpolationEncodeSlot = -1;
 +              gx::g_blendedBlocks = {};
 +              gx::g_blendedVertices = {};
++              gx::g_blendedTextures = {};
 +              temporal::finish_replay(cmd, packet);
              },
 +        .frame = &packet,
@@ -2504,7 +2509,7 @@ index 4a21fce7cd101490a4e4acf3bf298c9f015db5ad..286348be0ab0a28e4e4a3723331eb4c6
  void end_frame(EndFrameCallback callback);
  uint32_t current_frame() noexcept;
 diff --git a/aurora-main/lib/gfx/frame_packet.hpp b/aurora-main/lib/gfx/frame_packet.hpp
-index 3e3614734d66a10d58851d97c55bb02a939b19e8..0d95380a07b0974667823ead76bfaab2b7a230d0 100644
+index 3e3614734d66a10d58851d97c55bb02a939b19e8..df92c450bdeedf0f5b6cb2a5f199ba01a7fc0e73 100644
 --- a/aurora-main/lib/gfx/frame_packet.hpp
 +++ b/aurora-main/lib/gfx/frame_packet.hpp
 @@ -2,6 +2,7 @@
@@ -2540,7 +2545,7 @@ index 3e3614734d66a10d58851d97c55bb02a939b19e8..0d95380a07b0974667823ead76bfaab2
  };
  
  struct FrameOp {
-@@ -245,6 +256,15 @@ struct FramePacket {
+@@ -245,6 +256,16 @@ struct FramePacket {
    size_t stagingBuffer = 0;
    StagingHighWater copied;
    AuroraStats stats{};
@@ -2553,6 +2558,7 @@ index 3e3614734d66a10d58851d97c55bb02a939b19e8..0d95380a07b0974667823ead76bfaab2
 +  std::vector<BlendedPicture> pictures;
 +  std::vector<uint32_t> blendedBlocks;
 +  std::vector<uint32_t> blendedVertices;
++  std::vector<WGPUBindGroup> blendedTextures;
  };
  
  } // namespace aurora::gfx::detail
@@ -6051,7 +6057,7 @@ index 0000000000000000000000000000000000000000..9d9ccee90027f00930c0a32cf7a6a7b1
 +};
 +} // namespace aurora::gx
 diff --git a/aurora-main/lib/gx/command_processor.cpp b/aurora-main/lib/gx/command_processor.cpp
-index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..aa733aef4a04df6ed6e540d815c6f1c79310d1cb 100644
+index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..94293e6e0040720ad0848ade7edcdbd16d9b092e 100644
 --- a/aurora-main/lib/gx/command_processor.cpp
 +++ b/aurora-main/lib/gx/command_processor.cpp
 @@ -3,6 +3,7 @@
@@ -6277,16 +6283,16 @@ index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..aa733aef4a04df6ed6e540d815c6f1c7
 +      const auto kind = surface_kind();
 +      cache.blendedDraw = record_interpolation_draw(
 +          InterpolatedDraw{
-+              .identity = make_interpolation_draw_identity(draw_geometry_signature(vertices, vtxCount, vtxStride),
-+                                                           xxh3_hash(cache.pipelineRef, drawShape),
-+                                                           xxh3_hash(cache.bindGroups.textureBindGroup),
-+                                                           usage.topologySignature),
++              .identity = make_interpolation_draw_identity(
++                  draw_geometry_signature(vertices, vtxCount, vtxStride), xxh3_hash(cache.pipelineRef, drawShape),
++                  xxh3_hash(cache.bindGroups.textureBindGroup), usage.topologySignature),
 +              .projection = projection,
 +              .usedPnMtxMask = usage.mask,
 +              .vertices = vtxCount,
 +              .solid = kind.opaque && kind.writesDepth,
 +              .flat = flat,
 +              .owned = owner != 0,
++              .textures = cache.bindGroups.textureBindGroupHandle,
 +          },
            InterpolatedUniformLayout{
                .sourceUniformData = uniformData,
@@ -6432,19 +6438,20 @@ index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..aa733aef4a04df6ed6e540d815c6f1c7
    sDrawCache.hasFogRange = false;
  }
 diff --git a/aurora-main/lib/gx/frame_interpolation.cpp b/aurora-main/lib/gx/frame_interpolation.cpp
-index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4bb3af747 100644
+index a6a8ae17afc196a6528c658af1ec8832915efaaf..722beb0ae45ffb5942f3a751678fb0585929f9a0 100644
 --- a/aurora-main/lib/gx/frame_interpolation.cpp
 +++ b/aurora-main/lib/gx/frame_interpolation.cpp
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  #include "aurora/aurora.h"
  #include "aurora/gfx.h"
  #include "../gfx/recording.hpp"
 +#include "../gfx/temporal.hpp"
 +#include "scene_motion.hpp"
++#include "turning_drum.hpp"
  
  // Guest matrices really do carry NaN/Inf, and the isfinite guards here keep them
  // out of the MatchEdge sort. Needs -fno-finite-math-only (see runtime/CMakeLists.txt).
-@@ -14,6 +16,7 @@
+@@ -14,6 +17,7 @@
  #include <algorithm>
  #include <array>
  #include <atomic>
@@ -6452,7 +6459,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  #include <cmath>
  #include <condition_variable>
  #include <cstring>
-@@ -30,9 +33,11 @@ namespace aurora::gx {
+@@ -30,9 +34,12 @@ namespace aurora::gx {
  namespace detail {
  std::atomic_uint32_t g_frameInterpolationFps{0};
  std::atomic_bool g_frameInterpolationRecording{false};
@@ -6462,10 +6469,11 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 -thread_local int g_interpolationEncodeSlot = -1;
 +thread_local std::span<const uint32_t> g_blendedBlocks;
 +thread_local std::span<const uint32_t> g_blendedVertices;
++thread_local std::span<const WGPUBindGroup> g_blendedTextures;
  
  namespace {
  static Module Log("aurora::gx::interp");
-@@ -42,19 +47,30 @@ static Module Log("aurora::gx::interp");
+@@ -42,19 +49,30 @@ static Module Log("aurora::gx::interp");
  std::atomic_uint32_t s_diagCandidates{0};
  std::atomic_uint32_t s_diagMatchable{0};
  std::atomic_uint32_t s_diagMatches{0};
@@ -6501,7 +6509,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  // Persistent worker pool for the per-sample interpolation tasks. libc++ has no
  // parallel execution policies, so without it the seal loop runs serially. Leaked.
  class InterpolationWorkerPool {
-@@ -176,6 +192,16 @@ struct FrameTransformEntry {
+@@ -176,6 +194,17 @@ struct FrameTransformEntry {
    // on where they will be. Not for indexed draws: PNMTXIDX slot identity pairs those.
    Mat3x4<float> predictedPosition{};
    bool hasPrediction = false;
@@ -6515,10 +6523,11 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +  bool solid = false;
 +  // For DLSS: where to write its rows (in the mapped storage staging, null without).
 +  uint8_t* motionRows = nullptr;
++  WGPUBindGroup textures = nullptr;
  };
  
  struct Quaternion {
-@@ -185,19 +211,70 @@ struct Quaternion {
+@@ -185,19 +214,70 @@ struct Quaternion {
    float w = 1.0f;
  };
  
@@ -6600,7 +6609,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  std::vector<FrameTransformEntry> s_previousFrameTransforms;
  std::vector<FrameTransformEntry> s_currentFrameTransforms;
  std::unordered_map<HashType, std::vector<size_t>> s_previousTransformIndices;
-@@ -229,20 +306,17 @@ void recycle_transform_entries(std::vector<FrameTransformEntry>& entries) noexce
+@@ -229,20 +309,17 @@ void recycle_transform_entries(std::vector<FrameTransformEntry>& entries) noexce
    entries.clear();
  }
  
@@ -6626,7 +6635,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  }
  
  // clear() destroys every node, so empty the vectors in place and let a stable scene
-@@ -262,39 +336,27 @@ uint32_t s_perspectiveCandidates = 0;
+@@ -262,39 +339,27 @@ uint32_t s_perspectiveCandidates = 0;
  // by definition, so counting them measured spawn churn instead of matcher health.
  uint32_t s_perspectiveMatchable = 0;
  uint32_t s_perspectiveMatches = 0;
@@ -6681,7 +6690,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  constexpr size_t kNoPreparedPair = std::numeric_limits<size_t>::max();
  
  HashType combine_identity(HashType first, HashType second) noexcept {
-@@ -466,7 +528,7 @@ bool within_raw_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>&
+@@ -466,7 +531,7 @@ bool within_raw_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>&
    const float dx = current.m0.w() - previous.m0.w();
    const float dy = current.m1.w() - previous.m1.w();
    const float dz = current.m2.w() - previous.m2.w();
@@ -6690,7 +6699,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  }
  
  // At least two axes keep a usable scale: a flattened matrix (a shadow projected onto the ground)
-@@ -485,15 +547,15 @@ bool blendable_degenerate(const Mat3x4<float>& matrix) noexcept {
+@@ -485,15 +550,15 @@ bool blendable_degenerate(const Mat3x4<float>& matrix) noexcept {
  }
  
  // The teleport gate: a pair is interpolable when either its raw translation change or its
@@ -6709,7 +6718,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      return true;
    }
    if (!std::isfinite(raw)) {
-@@ -515,7 +577,7 @@ bool within_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>& curr
+@@ -515,7 +580,7 @@ bool within_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>& curr
    std::array<float, 3> residual{};
    const float compensated = rotation_compensated_residual(previousRotation, currentRotation, previousTranslation,
                                                            currentTranslation, delta, residual);
@@ -6718,7 +6727,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  }
  
  struct PreparedAffinePair {
-@@ -535,11 +597,13 @@ struct PreparedAffinePair {
+@@ -535,11 +600,13 @@ struct PreparedAffinePair {
    bool linear = false;
    // A linear pair whose basis turned past 90 degrees, or whose mesh has such a bone: blending
    // would fold the mesh, so only the translation is blended and the basis is the current one.
@@ -6733,7 +6742,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  };
  
  PreparedAffinePair prepare_indexed_pair(const Mat3x4<float>& previous, const Mat3x4<float>& current) noexcept;
-@@ -600,22 +664,14 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
+@@ -600,22 +667,14 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
    const float residualSquared =
        rotation_compensated_residual(previousRotation, currentRotation, pair.previousTranslation,
                                      pair.currentTranslation, pair.deltaQuaternion, pair.residual);
@@ -6760,7 +6769,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    if (quaternionDot < 0.0f) {
      pair.currentQuaternion.x = -pair.currentQuaternion.x;
      pair.currentQuaternion.y = -pair.currentQuaternion.y;
-@@ -623,8 +679,18 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
+@@ -623,8 +682,18 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
      pair.currentQuaternion.w = -pair.currentQuaternion.w;
      quaternionDot = -quaternionDot;
    }
@@ -6781,7 +6790,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      return pair;
    }
    pair.valid = true;
-@@ -737,10 +803,25 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
+@@ -737,10 +806,25 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
      return true;
    }
  
@@ -6811,7 +6820,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    Quaternion interpolated{
        pair.previousQuaternion.x * previousWeight + pair.currentQuaternion.x * currentWeight,
        pair.previousQuaternion.y * previousWeight + pair.currentQuaternion.y * currentWeight,
-@@ -766,6 +847,10 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
+@@ -766,6 +850,10 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
    for (size_t i = 0; i < 3; ++i) {
      interpolatedScale[i] = pair.previousScale[i] +
                             (pair.currentScale[i] - pair.previousScale[i]) * weight;
@@ -6822,7 +6831,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      interpolatedTranslation[i] =
          pair.previousTranslation[i] +
          (pair.currentTranslation[i] - pair.previousTranslation[i]) * weight;
-@@ -948,90 +1033,39 @@ FrameInterpolationDrawIdentity make_interpolation_draw_identity(HashType geometr
+@@ -948,90 +1036,39 @@ FrameInterpolationDrawIdentity make_interpolation_draw_identity(HashType geometr
        .pipeline = pipeline,
        .texture = texture,
        .matrixTopology = matrixTopology,
@@ -6926,7 +6935,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    // Normally empty (finalize swapped and recycled); an aborted frame can leave
    // entries behind, whose matrix blocks go back to the pool here.
    recycle_transform_entries(s_currentFrameTransforms);
-@@ -1041,29 +1075,914 @@ void begin_frame_interpolation() noexcept {
+@@ -1041,29 +1078,1162 @@ void begin_frame_interpolation() noexcept {
    clear_index_map_keep_nodes(s_previousStableTransformIndices, s_previousFrameTransforms.size());
    for (size_t i = 0; i < s_previousFrameTransforms.size(); ++i) {
      const auto& identity = s_previousFrameTransforms[i].identity;
@@ -7186,6 +7195,163 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +      }
 +      ++c;
 +      ++p;
++    }
++  }
++}
++
++// A pane of a drum (turning_drum.hpp) that turned so far since the previous frame that its panes handed on their
++// pictures.
++struct HandedPane {
++  static constexpr uint32_t None = UINT32_MAX;
++
++  uint32_t draw = 0;
++  // The same pane in the previous frame, whose picture it shows until then.
++  uint32_t before = 0;
++  // The picture that goes from the upper pane to the lower one: who had it in the previous frame, and who has it now.
++  uint32_t giver = None;
++  uint32_t taker = None;
++  bool upper = false;
++  // How tall a fully open side is, and how far this pane is off the middle of its side at most.
++  float height = 0.f;
++  float beside = 0.f;
++  DrumTurn turn;
++};
++std::vector<HandedPane> s_handedPanes;
++
++// Whether a 2D draw is not turned.
++bool upright(const Mat3x4<float>& pose) noexcept {
++  const float limit = 1e-4f * pose.m0.x();
++  return pose.m0.x() > 0.f && std::abs(pose.m0.y()) <= limit && std::abs(pose.m1.x()) <= limit;
++}
++
++// Finds the drums whose panes handed on their pictures. A pane is the same as in the previous frame for pair_panes, but
++// not for what it shows: that would go back to where it came from. These panes get no partner. Those of a drum that is
++// understood are in s_handedPanes, and the others just are where they are in this frame.
++void find_turning_drums(std::vector<size_t>& partners) {
++  struct Pane {
++    uint32_t draw = 0;
++    uint32_t before = 0;
++  };
++  static std::vector<Pane> panes;
++  static std::vector<Pane> changed;
++  s_handedPanes.clear();
++  panes.clear();
++  changed.clear();
++  for (size_t draw = 0; draw < s_currentFrameTransforms.size(); ++draw) {
++    const auto& entry = s_currentFrameTransforms[draw];
++    if (!entry.flat || entry.owned || entry.source == 0 || partners[draw] >= s_previousFrameTransforms.size()) {
++      continue;
++    }
++    const auto& before = s_previousFrameTransforms[partners[draw]];
++    if (before.source != entry.source || before.sourceDraw != entry.sourceDraw ||
++        before.identity.combined != entry.identity.combined || entry.transform.indexedMatrices ||
++        before.transform.indexedMatrices || !upright(entry.transform.position) || !upright(before.transform.position)) {
++      continue;
++    }
++    const Pane pane{.draw = static_cast<uint32_t>(draw), .before = static_cast<uint32_t>(partners[draw])};
++    panes.push_back(pane);
++    if (before.identity.texture != entry.identity.texture) {
++      changed.push_back(pane);
++    }
++  }
++  const auto now = [](const Pane& pane) -> const Mat3x4<float>& {
++    return s_currentFrameTransforms[pane.draw].transform.position;
++  };
++  const auto then = [](const Pane& pane) -> const Mat3x4<float>& {
++    return s_previousFrameTransforms[pane.before].transform.position;
++  };
++  // One above the other.
++  const auto same_column = [](const Mat3x4<float>& a, const Mat3x4<float>& b) {
++    return std::abs(a.m0.w() - b.m0.w()) <= 0.5f && std::abs(a.m0.x() - b.m0.x()) <= 0.01f * a.m0.x();
++  };
++  const auto sides_of = [](const Mat3x4<float>& upper, const Mat3x4<float>& lower, float height) {
++    return DrumSides{.upper = {.open = upper.m1.y() / height, .middle = upper.m1.w()},
++                     .lower = {.open = lower.m1.y() / height, .middle = lower.m1.w()}};
++  };
++  for (const auto& one : changed) {
++    for (const auto& other : panes) {
++      const bool isAbove = now(one).m1.w() > now(other).m1.w();
++      const auto& upper = isAbove ? one : other;
++      const auto& lower = isAbove ? other : one;
++      const auto& upperNow = s_currentFrameTransforms[upper.draw];
++      const auto& lowerNow = s_currentFrameTransforms[lower.draw];
++      if (upper.draw == lower.draw || partners[upper.draw] == SIZE_MAX || partners[lower.draw] == SIZE_MAX ||
++          upperNow.identity.combined != lowerNow.identity.combined || !same_column(now(upper), now(lower)) ||
++          !same_column(then(upper), then(lower)) || !(now(upper).m1.w() > now(lower).m1.w()) ||
++          !(then(upper).m1.w() > then(lower).m1.w())) {
++        continue;
++      }
++      // How tall a fully open side is. A picture is square then: other panes above each other are not.
++      const float height = std::hypot(now(upper).m1.y(), now(lower).m1.y());
++      if (!(std::abs(height - now(upper).m0.x()) <= 0.04f * height)) {
++        continue;
++      }
++      const auto before = sides_of(then(upper), then(lower), height);
++      const auto after = sides_of(now(upper), now(lower), height);
++      if (!DrumTurn::fit(before) || !DrumTurn::fit(after)) {
++        continue;
++      }
++      // One of the two may show the same as before, if two pictures in a row are alike. It may also have turned farther
++      // than that, past pictures that nobody knows.
++      const auto& upperBefore = s_previousFrameTransforms[upper.before];
++      const auto& lowerBefore = s_previousFrameTransforms[lower.before];
++      const bool handsOn = upperBefore.identity.texture == lowerNow.identity.texture;
++      if (!handsOn && (upperBefore.identity.texture == upperNow.identity.texture ||
++                       lowerBefore.identity.texture == lowerNow.identity.texture)) {
++        continue;
++      }
++      const auto turn = handsOn ? DrumTurn::between(before, after) : std::nullopt;
++      // What lies on a side goes with it, such as the background of its picture.
++      const auto lies_on = [&](const Pane& pane, const Pane& side) {
++        const auto close = [height](const Mat3x4<float>& a, const Mat3x4<float>& b, float distance) {
++          return std::abs(a.m1.y() - b.m1.y()) <= 0.01f * height && std::abs(a.m1.w() - b.m1.w()) <= distance / 4.f;
++        };
++        return s_currentFrameTransforms[pane.draw].transform.viewportIdentity ==
++                   s_currentFrameTransforms[side.draw].transform.viewportIdentity &&
++               same_column(now(pane), now(side)) && same_column(then(pane), then(side)) &&
++               close(now(pane), now(side), now(upper).m1.w() - now(lower).m1.w()) &&
++               close(then(pane), then(side), then(upper).m1.w() - then(lower).m1.w());
++      };
++      const size_t first = s_handedPanes.size();
++      for (const auto& pane : panes) {
++        const bool onUpper = lies_on(pane, upper);
++        if (!onUpper && !lies_on(pane, lower)) {
++          continue;
++        }
++        partners[pane.draw] = SIZE_MAX;
++        if (!turn) {
++          continue;
++        }
++        const auto& side = onUpper ? upper : lower;
++        // It is off the middle by most where the other side is fully open.
++        const float otherBefore = onUpper ? before.lower.open : before.upper.open;
++        const float otherAfter = onUpper ? after.lower.open : after.upper.open;
++        const float other = std::max(otherBefore, otherAfter);
++        const float off =
++            otherAfter >= otherBefore ? now(pane).m1.w() - now(side).m1.w() : then(pane).m1.w() - then(side).m1.w();
++        constexpr float Closed = 0.05f;
++        s_handedPanes.push_back({
++            .draw = pane.draw,
++            .before = pane.before,
++            .upper = onUpper,
++            .height = height,
++            .beside = other > Closed ? off / other : 0.f,
++            .turn = *turn,
++        });
++      }
++      const auto handed = std::span{s_handedPanes}.subspan(first);
++      for (auto& giver : handed) {
++        const auto& given = s_previousFrameTransforms[giver.before].identity;
++        const auto taker = std::ranges::find_if(handed, [&](const HandedPane& pane) {
++          const auto& taken = s_currentFrameTransforms[pane.draw].identity;
++          return !pane.upper && pane.taker == HandedPane::None && taken.combined == given.combined &&
++                 taken.texture == given.texture;
++        });
++        if (giver.upper && taker != handed.end()) {
++          giver.giver = taker->giver = giver.before;
++          giver.taker = taker->taker = taker->draw;
++        }
++      }
 +    }
 +  }
 +}
@@ -7795,6 +7961,94 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +  }
 +  return !movingDraws.empty();
 +}
++
++// Adds the panes in s_handedPanes to what write_blended_blocks made. Returns whether there are any.
++bool write_handed_panes(std::span<const float> weights, size_t extraPictures, bool changesFrame, ByteBuffer& uniforms,
++                        size_t alignment, std::vector<uint32_t>& copies, std::vector<WGPUBindGroup>& textures) {
++  if (s_handedPanes.empty() || s_previousBlocks.draws.size() != s_previousFrameTransforms.size()) {
++    return false;
++  }
++  static FieldBlender fields;
++  fields.clear();
++  const size_t draws = s_blocks.draws.size();
++  for (const auto& pane : s_handedPanes) {
++    const auto& entry = s_currentFrameTransforms[pane.draw];
++    const auto& last = s_previousFrameTransforms[pane.before];
++    const auto& block = s_blocks.draws[pane.draw];
++    const auto& lastBlock = s_previousBlocks.draws[pane.before];
++    const auto alike = [&](const FrameTransformEntry& other, const RecordedBlock& otherBlock) {
++      return other.identity.pipeline == entry.identity.pipeline && otherBlock.size == block.size;
++    };
++    // Its picture changes its colors on the way from the upper pane to the lower one.
++    const bool given = pane.giver != HandedPane::None &&
++                       alike(s_previousFrameTransforms[pane.giver], s_previousBlocks.draws[pane.giver]) &&
++                       alike(s_currentFrameTransforms[pane.taker], s_blocks.draws[pane.taker]);
++    FieldBlender::Changes changes;
++    if (given) {
++      const auto& from = s_previousBlocks.draws[pane.giver];
++      const auto& to = s_blocks.draws[pane.taker];
++      changes = fields.compare(s_blocks.fields[to.fields], s_previousBlocks.bytes.data() + from.offset,
++                               s_blocks.bytes.data() + to.offset, s_previousBlocks.steps_of(from),
++                               s_blocks.steps_of(to), true, true);
++    }
++    const bool knowsLast = alike(last, lastBlock) && last.textures != nullptr;
++    alignas(16) std::array<uint8_t, MaxUniformSize> scratch;
++    // Puts the pane as it is at `moment` into the scratch block. Returns the textures of the previous frame if it still
++    // has those.
++    const auto write_state = [&](float moment) -> WGPUBindGroup {
++      const bool handedOn = moment >= pane.turn.handover();
++      const RecordedBlock* base = &block;
++      const uint8_t* bytes = s_blocks.bytes.data();
++      if (!handedOn && pane.upper && given) {
++        // The picture that is on its way, as the lower pane has it.
++        base = &s_blocks.draws[pane.taker];
++      } else if (!handedOn) {
++        base = &lastBlock;
++        bytes = s_previousBlocks.bytes.data();
++      }
++      std::memcpy(scratch.data(), bytes + base->offset, block.size);
++      if (given && handedOn != pane.upper) {
++        fields.write(changes, bytes + base->offset, moment, scratch.data(), nullptr);
++      }
++      const auto sides = pane.turn.at(moment);
++      const auto& side = pane.upper ? sides.upper : sides.lower;
++      const auto& other = pane.upper ? sides.lower : sides.upper;
++      const auto between = [moment](float from, float to) { return from + (to - from) * moment; };
++      Mat3x4<float> position = entry.transform.position;
++      position.m0.w() = between(last.transform.position.m0.w(), position.m0.w());
++      position.m1.y() = side.open * pane.height;
++      position.m1.w() = side.middle + pane.beside * other.open;
++      position.m2.w() = between(last.transform.position.m2.w(), position.m2.w());
++      std::memcpy(scratch.data() + base->positionOffset + base->currentMatrix * sizeof(position), &position,
++                  sizeof(position));
++      return !handedOn && last.identity.texture != entry.identity.texture ? last.textures : nullptr;
++    };
++    // The frame itself has its own textures and no others.
++    if (changesFrame) {
++      write_state(std::max(weights.back(), pane.turn.handover()));
++      std::memcpy(uniforms.data() + block.stagedOffset, scratch.data(), block.size);
++    }
++    const size_t begin = AURORA_ALIGN(uniforms.size(), alignment);
++    const size_t each = AURORA_ALIGN(size_t{block.size}, alignment);
++    const size_t end = begin + each * extraPictures;
++    if (extraPictures == 0 || (!uniforms.owned() && end + MaxUniformSize > uniforms.capacity())) {
++      continue;
++    }
++    uniforms.append_uninitialized(end - uniforms.size());
++    for (size_t picture = 0; picture < extraPictures; ++picture) {
++      const float moment = knowsLast ? weights[picture] : std::max(weights[picture], pane.turn.handover());
++      const WGPUBindGroup lastTextures = write_state(moment);
++      const size_t offset = begin + picture * each;
++      std::memcpy(uniforms.data() + offset, scratch.data(), block.size);
++      copies[picture * draws + pane.draw] = static_cast<uint32_t>(offset);
++      if (lastTextures != nullptr) {
++        textures.resize(draws * extraPictures, nullptr);
++        textures[picture * draws + pane.draw] = lastTextures;
++      }
++    }
++  }
++  return true;
++}
 +} // namespace
 +
 +void describe_scene_motion(gfx::temporal::Frame& frame) noexcept {
@@ -7835,15 +8089,18 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +  ByteBuffer vertices;
 +  std::vector<uint32_t> blockCopies;
 +  std::vector<uint32_t> vertexCopies;
-+  finalize_frame_interpolation({}, uniforms, 1, blockCopies, vertices, vertexCopies);
++  std::vector<WGPUBindGroup> textures;
++  finalize_frame_interpolation({}, uniforms, 1, blockCopies, vertices, vertexCopies, textures);
 +}
 +
 +bool finalize_frame_interpolation(std::span<const float> weights, ByteBuffer& uniforms, size_t alignment,
 +                                  std::vector<uint32_t>& blockCopies, ByteBuffer& vertices,
-+                                  std::vector<uint32_t>& vertexCopies) noexcept {
++                                  std::vector<uint32_t>& vertexCopies, std::vector<WGPUBindGroup>& textures) noexcept {
 +  s_views.clear();
++  s_handedPanes.clear();
 +  blockCopies.clear();
 +  vertexCopies.clear();
++  textures.clear();
 +  // A picture this close to the end of the frame is the frame.
 +  constexpr float EndWeight = 0.998f;
 +  const size_t extraPictures = weights.empty() ? 0 : weights.size() - 1;
@@ -7853,7 +8110,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    // Below this bound a direct all-pairs build is cheaper than setting up the
    // spatial grid; the produced edge set is identical either way.
    constexpr size_t kAllPairsEdgeLimit = 1024;
-@@ -1097,18 +2016,18 @@ void finalize_frame_interpolation() noexcept {
+@@ -1097,18 +2267,18 @@ void finalize_frame_interpolation() noexcept {
    // Quantizes a translation onto the matching grid. Cell size equals the gate distance,
    // so every acceptable pair lies within one cell along every axis.
    constexpr uint64_t kInvalidCell = std::numeric_limits<uint64_t>::max();
@@ -7877,7 +8134,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      // One cell of margin at each field edge so the +-1 neighbor arithmetic cannot borrow
      // into the next packed coordinate.
      if (cx < 1 || cy < 1 || cz < 1 || cx >= (kBias << 1) - 1 || cy >= (kBias << 1) - 1 ||
-@@ -1149,6 +2068,10 @@ void finalize_frame_interpolation() noexcept {
+@@ -1149,6 +2319,10 @@ void finalize_frame_interpolation() noexcept {
        // A unique draw has no identity ambiguity. Keep the conservative
        // interpolation fallback for malformed/non-finite matrices.
        if (groupPreviousIndices.size() == 1 && groupCurrentIndices.size() == 1) {
@@ -7888,7 +8145,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
          currentToPrevious[groupCurrentIndices.front()] = groupPreviousIndices.front();
          previousMatched[groupPreviousIndices.front()] = 1;
          currentMatched[groupCurrentIndices.front()] = 1;
-@@ -1164,6 +2087,11 @@ void finalize_frame_interpolation() noexcept {
+@@ -1164,6 +2338,11 @@ void finalize_frame_interpolation() noexcept {
              !within_raw_motion_gate(previousEntry.transform.position, currentSnapshot.position)) {
            return;
          }
@@ -7900,7 +8157,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
          const float distance = snapshot_match_distance_squared(previousEntry, currentSnapshot);
          if (std::isfinite(distance)) {
            edges.push_back({
-@@ -1188,6 +2116,9 @@ void finalize_frame_interpolation() noexcept {
+@@ -1188,6 +2367,9 @@ void finalize_frame_interpolation() noexcept {
            // instance; leave over-gate pairs unmatched so they snap instead of sweeping.
            const auto& previousEntry = s_previousFrameTransforms[groupPreviousIndices[i]];
            const auto& currentEntry = s_currentFrameTransforms[groupCurrentIndices[i]];
@@ -7910,7 +8167,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
            if (!previousEntry.transform.indexedMatrices &&
                !currentEntry.transform.indexedMatrices &&
                !within_raw_motion_gate(previousEntry.transform.position, currentEntry.transform.position)) {
-@@ -1352,12 +2283,101 @@ void finalize_frame_interpolation() noexcept {
+@@ -1352,12 +2534,104 @@ void finalize_frame_interpolation() noexcept {
        }
      }
    };
@@ -8002,6 +8259,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +    }
 +  }
    matchGroups(s_currentStableTransformIndices, s_previousStableTransformIndices, true);
++  if (blending) {
++    find_turning_drums(currentToPrevious);
++  }
 +  s_diagPlaced.store(placedDraws, std::memory_order_relaxed);
  
 -  s_perspectiveMatches = static_cast<uint32_t>(std::count_if(
@@ -8015,7 +8275,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    // Interpolation never pauses on match quality: an unmatched draw just renders its
    // end-frame state, while a ratio gate flapped the whole output cadence instead.
    const bool eligible = frame_interpolation_active();
-@@ -1366,21 +2386,17 @@ void finalize_frame_interpolation() noexcept {
+@@ -1366,21 +2640,17 @@ void finalize_frame_interpolation() noexcept {
    // low-match territory where inserted slots mostly duplicate draws.
    {
      constexpr uint32_t kLowMatchPercent = 55;
@@ -8038,7 +8298,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      }
    }
  
-@@ -1412,13 +2428,18 @@ void finalize_frame_interpolation() noexcept {
+@@ -1412,13 +2682,18 @@ void finalize_frame_interpolation() noexcept {
      s_diagFrozenTurned.store(0, std::memory_order_relaxed);
      s_diagArc.store(0, std::memory_order_relaxed);
    }
@@ -8059,7 +8319,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  
      uint32_t frozenPairs = 0;
      uint32_t frozenMoved = 0;
-@@ -1435,7 +2456,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1435,7 +2710,6 @@ void finalize_frame_interpolation() noexcept {
        const auto& positionPair = preparedPairs.back();
        frozenPairs += positionPair.valid ? 0u : 1u;
        frozenMoved += positionPair.reject == PreparedAffinePair::Reject::Moved ? 1u : 0u;
@@ -8067,7 +8327,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
        arcPairs += positionPair.valid && positionPair.arc ? 1u : 0u;
        preparedPairs.push_back(indexed ? prepare_indexed_pair(previousNormal, currentNormal)
                                        : prepare_affine_pair(previousNormal, currentNormal));
-@@ -1466,10 +2486,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1466,10 +2740,6 @@ void finalize_frame_interpolation() noexcept {
        uint32_t palette = 0;
        uint32_t slot = 0;
      };
@@ -8078,7 +8338,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      static std::vector<PaletteSlotKey> paletteSlotKeys;
      static std::vector<ResolvedSlot> resolvedSlots;
      static std::vector<size_t> resolvedProjectionEntry;
-@@ -1550,17 +2566,44 @@ void finalize_frame_interpolation() noexcept {
+@@ -1550,17 +2820,44 @@ void finalize_frame_interpolation() noexcept {
        runStart = runEnd;
      }
  
@@ -8132,7 +8392,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
          if (palette < 0) {
            continue;
          }
-@@ -1575,6 +2618,7 @@ void finalize_frame_interpolation() noexcept {
+@@ -1575,6 +2872,7 @@ void finalize_frame_interpolation() noexcept {
            const auto& resolved = resolvedSlots[static_cast<size_t>(palette) * MaxPnMtx + slot];
            if (resolved.position == nullptr) {
              allSlotsValid = false;
@@ -8140,7 +8400,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
              break;
            }
            const size_t pairOffset =
-@@ -1583,27 +2627,37 @@ void finalize_frame_interpolation() noexcept {
+@@ -1583,27 +2881,37 @@ void finalize_frame_interpolation() noexcept {
            prepared.indexedPairOffsets[slot] = pairOffset;
            if (!preparedPairs[pairOffset].valid || !preparedPairs[pairOffset + 1].valid) {
              allSlotsValid = false;
@@ -8183,7 +8443,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      };
      static std::vector<ViewTurn> viewTurns;
      static std::vector<uint8_t> resetPalettes;
-@@ -1612,8 +2666,8 @@ void finalize_frame_interpolation() noexcept {
+@@ -1612,8 +2920,8 @@ void finalize_frame_interpolation() noexcept {
      const auto preparedPalette = [&](uint32_t palette) -> PreparedTransformInterpolation& {
        return preparedTransforms[paletteDraws[palette]];
      };
@@ -8194,7 +8454,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
        auto viewTurn = std::find_if(viewTurns.begin(), viewTurns.end(),
                                     [&](const ViewTurn& turn) { return turn.viewport == viewport; });
        if (viewTurn == viewTurns.end()) {
-@@ -1621,6 +2675,15 @@ void finalize_frame_interpolation() noexcept {
+@@ -1621,6 +2929,15 @@ void finalize_frame_interpolation() noexcept {
        }
        return viewTurn;
      };
@@ -8210,7 +8470,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      // A bone is one run of equal slot hashes, shared by every chunk that uses it.
      const auto forEachBone = [&](const auto& visit) {
        for (size_t runStart = 0; runStart < paletteSlotKeys.size();) {
-@@ -1647,11 +2710,11 @@ void finalize_frame_interpolation() noexcept {
+@@ -1647,11 +2964,11 @@ void finalize_frame_interpolation() noexcept {
          return;
        }
        const auto viewTurn = viewTurnOf(judged->palette);
@@ -8224,7 +8484,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
        for (const auto& key : bone) {
          if (preparedPalette(key.palette).indexedValid) {
            resetPalettes[key.palette] = 1;
-@@ -1679,18 +2742,34 @@ void finalize_frame_interpolation() noexcept {
+@@ -1679,18 +2996,34 @@ void finalize_frame_interpolation() noexcept {
          });
        }
      };
@@ -8262,7 +8522,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
      spreadThroughBones(frozenPalettes);
      for (uint32_t palette = 0; palette < paletteDraws.size(); ++palette) {
        if (frozenPalettes[palette] != 0) {
-@@ -1712,86 +2791,173 @@ void finalize_frame_interpolation() noexcept {
+@@ -1712,86 +3045,175 @@ void finalize_frame_interpolation() noexcept {
          }
        }
      }
@@ -8382,15 +8642,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +          origin = before;
 +          ++movedQuads;
 +          continue;
-         }
--        Mat3x4<float> interpolatedPosition{};
--        Mat3x4<float> interpolatedNormal{};
--        evaluate_affine_pair(preparedPairs[pairOffset], weight, interpolatedPosition);
--        evaluate_affine_pair(preparedPairs[pairOffset + 1], weight, interpolatedNormal);
--        std::memcpy(task.uniformData + task.positionOffset + currentIndex * sizeof(Mat3x4<float>),
--                    &interpolatedPosition, sizeof(interpolatedPosition));
--        std::memcpy(task.uniformData + task.normalOffset + currentIndex * sizeof(Mat3x4<float>),
--                    &interpolatedNormal, sizeof(interpolatedNormal));
++        }
 +      }
 +      ++bornQuads;
 +      if (const auto toPrevious = flat ? std::nullopt : carried_from(transform, middle_of(quad.corners))) {
@@ -8400,7 +8652,15 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +            const auto& at = quad.corners[corner];
 +            origin[corner][axis] = static_cast<float>(row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]);
 +          }
-+        }
+         }
+-        Mat3x4<float> interpolatedPosition{};
+-        Mat3x4<float> interpolatedNormal{};
+-        evaluate_affine_pair(preparedPairs[pairOffset], weight, interpolatedPosition);
+-        evaluate_affine_pair(preparedPairs[pairOffset + 1], weight, interpolatedNormal);
+-        std::memcpy(task.uniformData + task.positionOffset + currentIndex * sizeof(Mat3x4<float>),
+-                    &interpolatedPosition, sizeof(interpolatedPosition));
+-        std::memcpy(task.uniformData + task.normalOffset + currentIndex * sizeof(Mat3x4<float>),
+-                    &interpolatedNormal, sizeof(interpolatedNormal));
 +      }
 +    }
 +    s_diagQuads.store(movedQuads, std::memory_order_relaxed);
@@ -8480,6 +8740,8 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +    if (blending) {
 +      moves = write_blended_blocks(weights, extraPictures, changesFrame, currentToPrevious, preparedTransforms,
 +                                   preparedPairs, origins, uniforms, alignment, blockCopies, vertices, vertexCopies);
++      moves =
++          write_handed_panes(weights, extraPictures, changesFrame, uniforms, alignment, blockCopies, textures) || moves;
      }
    }
 -  s_hasInterpolatedFrame.store(eligible, std::memory_order_release);
@@ -8499,7 +8761,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    diagnostics.candidates = s_diagCandidates.load(std::memory_order_relaxed);
    diagnostics.matchable = s_diagMatchable.load(std::memory_order_relaxed);
    diagnostics.matches = s_diagMatches.load(std::memory_order_relaxed);
-@@ -1799,49 +2965,43 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
+@@ -1799,49 +3221,43 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
    diagnostics.frozenMoved = s_diagFrozenMoved.load(std::memory_order_relaxed);
    diagnostics.frozenTurned = s_diagFrozenTurned.load(std::memory_order_relaxed);
    diagnostics.rotationCompensated = s_diagArc.load(std::memory_order_relaxed);
@@ -8518,13 +8780,13 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 -  diagnostics.framesReplayUnsafe = s_diagFramesReplayUnsafe.load(std::memory_order_relaxed);
 -  diagnostics.slotReductions = s_diagSlotReductions.load(std::memory_order_relaxed);
 -  diagnostics.lateSealDrops = s_diagLateSealDrops.load(std::memory_order_relaxed);
+-}
+-
+-bool has_interpolated_frame() noexcept {
+-  return s_hasInterpolatedFrame.load(std::memory_order_acquire);
 +  diagnostics.framesLate = s_diagFramesLate.load(std::memory_order_relaxed);
  }
  
--bool has_interpolated_frame() noexcept {
--  return s_hasInterpolatedFrame.load(std::memory_order_acquire);
--}
--
 -uint32_t interpolated_frame_count() noexcept {
 -  if (!has_interpolated_frame()) {
 -    return 0;
@@ -8575,7 +8837,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    auto& snapshot = s_currentFrameTransforms.back().transform;
    if (!snapshot.indexedMatrices) {
      // One-matrix draws all read the current matrix index, which a merge cannot
-@@ -1865,9 +3025,8 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
+@@ -1865,9 +3281,8 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
    snapshot.usedMatrixMask |= addedSlots;
  }
  
@@ -8587,7 +8849,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
    // Split-screen cameras can draw identical meshes in unrelated view spaces.
    // Scope exact, material-only and sibling-palette history to the guest viewport.
    // Logical coordinates keep render-scale changes out of the camera identity.
-@@ -1875,11 +3034,14 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1875,11 +3290,14 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
    const std::array viewportValues{viewport.left, viewport.top, viewport.width,
                                    viewport.height, viewport.znear, viewport.zfar};
    const HashType viewportIdentity = xxh3_hash_s(viewportValues.data(), sizeof(viewportValues));
@@ -8605,7 +8867,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
        .viewportIdentity = viewportIdentity,
        .usedMatrixMask = usedPnMtxMask,
    };
-@@ -1897,61 +3059,91 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1897,61 +3315,92 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
            xxh3_hash_s(&g_gxState.pnMtx[i].pos, sizeof(Mat3x4<float>),
                        xxh3_hash_s(&g_gxState.pnMtx[i].nrm, sizeof(Mat3x4<float>)));
      }
@@ -8629,6 +8891,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
 +      .owned = draw.owned,
 +      .vertices = draw.vertices,
 +      .solid = draw.solid,
++      .textures = draw.textures,
    });
 -  s_currentTransformIndices[identity.combined].push_back(currentTransformIndex);
 -  const HashType stableIdentity = stable_identity(identity);
@@ -8744,7 +9007,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..beb66005501e7b86af005400abae7aa4
  }
  } // namespace aurora::gx
 diff --git a/aurora-main/lib/gx/frame_interpolation.hpp b/aurora-main/lib/gx/frame_interpolation.hpp
-index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155bcfcd751 100644
+index b85f98d74bace47a147285e6173095337562a2bb..95842eddda773722fcc9c9f514460336eed52978 100644
 --- a/aurora-main/lib/gx/frame_interpolation.hpp
 +++ b/aurora-main/lib/gx/frame_interpolation.hpp
 @@ -1,15 +1,28 @@
@@ -8788,7 +9051,7 @@ index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155
  };
  
  FrameInterpolationDrawIdentity make_interpolation_draw_identity(HashType geometry, HashType pipeline,
-@@ -34,62 +49,105 @@ struct InterpolatedUniformLayout {
+@@ -34,62 +49,110 @@ struct InterpolatedUniformLayout {
    // write-combined frame staging.
    const uint8_t* sourceUniformData = nullptr;
    size_t uniformSize = 0;
@@ -8817,6 +9080,8 @@ index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155
 +  bool flat = false;
 +  // Its quads belong to objects, and follow with record_interpolation_quad.
 +  bool owned = false;
++  // What it is textured with.
++  WGPUBindGroup textures = nullptr;
 +};
 +
  namespace detail {
@@ -8848,6 +9113,9 @@ index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155
  
 -// Interpolated slot being encoded on this thread, or -1 for the native frame.
 -extern thread_local int g_interpolationEncodeSlot;
+-
+-// Feedback for the adaptive slot controller: whether the producer met its
+-// retrace boundary for the frame that just presented.
 +// A draw without a copy of its own in a picture: it uses the frame's block.
 +constexpr uint32_t NoBlendedCopy = UINT32_MAX;
 +// While a picture in between is encoded on this thread: for each draw recorded for interpolation the place of its block
@@ -8855,9 +9123,9 @@ index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155
 +extern thread_local std::span<const uint32_t> g_blendedBlocks;
 +// The same for its vertices.
 +extern thread_local std::span<const uint32_t> g_blendedVertices;
- 
--// Feedback for the adaptive slot controller: whether the producer met its
--// retrace boundary for the frame that just presented.
++// The same for its textures, null for those that it has in the frame.
++extern thread_local std::span<const WGPUBindGroup> g_blendedTextures;
++
 +// Counts guest frames that missed their retrace, for the diagnostics.
  void report_producer_paced(bool paced) noexcept;
  
@@ -8869,13 +9137,14 @@ index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155
 +// `blending`: pictures in between may be wanted of the frame that starts.
 +void begin_frame_interpolation(bool blending) noexcept;
 +// Once the frame is recorded. `weights` are the moments its pictures show, 0 the previous frame and 1 this one, in
-+// order; beyond 1 everything goes on as it did. Appends the blocks of all but the last to `uniforms`, the frame's staging, and puts their places into
-+// `blockCopies`: those of the first picture, then those of the next. The last picture is the frame itself: its own blocks
-+// are changed, unless it shows the frame's end. The same goes for the vertices of quads that belong to objects. Returns
-+// false if all these pictures are the same.
++// order; beyond 1 everything goes on as it did. Appends the blocks of all but the last to `uniforms`, the frame's
++// staging, and puts their places into `blockCopies`: those of the first picture, then those of the next. The last
++// picture is the frame itself: its own blocks are changed, unless it shows the frame's end. The same goes for the
++// vertices of quads that belong to objects. In `textures` are those of the previous frame that a draw still has in a
++// picture, or null, in the same order; it is empty if there are none. Returns false if all these pictures are the same.
 +bool finalize_frame_interpolation(std::span<const float> weights, ByteBuffer& uniforms, size_t alignment,
 +                                  std::vector<uint32_t>& blockCopies, ByteBuffer& vertices,
-+                                  std::vector<uint32_t>& vertexCopies) noexcept;
++                                  std::vector<uint32_t>& vertexCopies, std::vector<WGPUBindGroup>& textures) noexcept;
 +// Without pictures in between.
  void finalize_frame_interpolation() noexcept;
  // Fills the observability snapshot behind aurora_get_frame_interpolation_diagnostics.
@@ -9361,7 +9630,7 @@ index bb4230d592a1d268917ec3793412bad3225586df..ee3eef351752221fc4cc5c71ba39c3ff
                                  DstAlphaMode dstAlphaMode) noexcept;
  GXBindGroups build_bind_groups(const ShaderInfo& info) noexcept;
 diff --git a/aurora-main/lib/gx/pipeline.cpp b/aurora-main/lib/gx/pipeline.cpp
-index 1a17d27436eb5a77bc45a37afd15fdaa03861c0b..674688e7f65975f3cad0eb60cb003b7dbd20cefa 100644
+index 1a17d27436eb5a77bc45a37afd15fdaa03861c0b..ba1f99693c062b82f33e9bf3450d24b066de7a65 100644
 --- a/aurora-main/lib/gx/pipeline.cpp
 +++ b/aurora-main/lib/gx/pipeline.cpp
 @@ -16,6 +16,7 @@
@@ -9372,7 +9641,7 @@ index 1a17d27436eb5a77bc45a37afd15fdaa03861c0b..674688e7f65975f3cad0eb60cb003b7d
  
  gfx::CompiledPipeline create_pipeline(const PipelineConfig& config, const gfx::RenderTargetLayout& layout) {
    ZoneScoped;
-@@ -93,25 +94,38 @@ void render(const DrawData& data, const wgpu::RenderPassEncoder& pass) {
+@@ -93,32 +94,48 @@ void render(const DrawData& data, const wgpu::RenderPassEncoder& pass) {
    const auto& resources = gfx::detail::resources();
    static_assert(offsetof(DrawImmediateData, vtxStart) == 0 && sizeof(DrawImmediateData::vtxStart) == 4);
    constexpr size_t vtxStartBytes = sizeof(DrawImmediateData::vtxStart);
@@ -9423,6 +9692,19 @@ index 1a17d27436eb5a77bc45a37afd15fdaa03861c0b..674688e7f65975f3cad0eb60cb003b7d
    if (uniformOffset != state.uniformOffset) {
      pass.SetBindGroup(1, resources.uniformBindGroup, 1, &uniformOffset);
      state.uniformOffset = uniformOffset;
+   }
+-  if (data.textureBindGroup != nullptr && data.textureBindGroup != state.textureBindGroup) {
+-    wgpuRenderPassEncoderSetBindGroup(pass.Get(), 2, data.textureBindGroup, 0, nullptr);
+-    state.textureBindGroup = data.textureBindGroup;
++  const WGPUBindGroup blendedTextures =
++      data.blendedDraw < g_blendedTextures.size() ? g_blendedTextures[data.blendedDraw] : nullptr;
++  const WGPUBindGroup textures = blendedTextures != nullptr ? blendedTextures : data.textureBindGroup;
++  if (textures != nullptr && textures != state.textureBindGroup) {
++    wgpuRenderPassEncoderSetBindGroup(pass.Get(), 2, textures, 0, nullptr);
++    state.textureBindGroup = textures;
+   }
+   if (data.indexCount != 0 && !state.indexBufferBound) {
+     // Bound whole once per pass; each draw selects its range with firstIndex.
 diff --git a/aurora-main/lib/gx/pipeline.hpp b/aurora-main/lib/gx/pipeline.hpp
 index 9a6f61249ce12936e22c3a9aa2ecebf35aef117a..9f99be263a8b109d039f1bb7eb30082d9cb7f146 100644
 --- a/aurora-main/lib/gx/pipeline.hpp
@@ -10410,6 +10692,102 @@ index 964d181d9c01f893c76d6fe4efd883ee50709e34..5a4a804de3df5360815b602e0dc22aba
 +                         BlendedFields& fields) noexcept;
  u8 color_channel(GXChannelID id) noexcept;
  }; // namespace aurora::gx
+diff --git a/aurora-main/lib/gx/turning_drum.hpp b/aurora-main/lib/gx/turning_drum.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2db613c81e57eb597821a8c664bca9e5105eb64
+--- /dev/null
++++ b/aurora-main/lib/gx/turning_drum.hpp
+@@ -0,0 +1,90 @@
++#pragma once
++
++// The item roulette of the race display is a drum with four sides. Two of them are seen: the upper one opens while the
++// lower one closes. Once the upper one is fully open it goes on as the lower one, and the next side comes in above it.
++// The game has a pane for each of the two, so at that moment they hand on their pictures: from then on the lower pane
++// shows what the upper one did.
++
++#include <algorithm>
++#include <cmath>
++#include <optional>
++
++namespace aurora::gx {
++// A side as it is seen: how tall it looks, with 1 for one that faces the player, and where its middle is.
++struct DrumSide {
++  float open = 0.f;
++  float middle = 0.f;
++};
++struct DrumSides {
++  DrumSide upper;
++  DrumSide lower;
++};
++
++// How a drum turned from one frame to the next, with one such moment on the way.
++class DrumTurn {
++public:
++  // Whether two sides can be next to each other on a drum: one looks as tall as the sine of its angle, the other one as
++  // the cosine.
++  static bool fit(const DrumSides& sides) noexcept {
++    const float square = sides.upper.open * sides.upper.open + sides.lower.open * sides.lower.open;
++    return sides.upper.open > -Tolerance && sides.lower.open > -Tolerance && std::abs(square - 1.f) < Tolerance;
++  }
++
++  // Nothing if the sides are not those of such a drum.
++  static std::optional<DrumTurn> between(const DrumSides& before, const DrumSides& after) noexcept {
++    if (!fit(before) || !fit(after)) {
++      return std::nullopt;
++    }
++    DrumTurn turn;
++    turn.m_angle = angle_of(before);
++    turn.m_turned = angle_of(after) + Quarter - turn.m_angle;
++    const float radiusBefore = radius_of(before);
++    const float radiusAfter = radius_of(after);
++    turn.m_radius = (radiusBefore + radiusAfter) / 2.f;
++    if (!(turn.m_turned > Standing) || !(std::abs(radiusAfter - radiusBefore) <= Tolerance * std::abs(turn.m_radius))) {
++      return std::nullopt;
++    }
++    turn.m_axis = axis_of(before, turn.m_radius);
++    turn.m_moved = axis_of(after, turn.m_radius) - turn.m_axis;
++    turn.m_handover = (Quarter - turn.m_angle) / turn.m_turned;
++    return turn;
++  }
++
++  // When the panes hand on their pictures, with 0 for the first frame and 1 for the second one.
++  [[nodiscard]] float handover() const noexcept { return m_handover; }
++  // The drum at a moment. Until the handover the panes show what they did in the first frame.
++  [[nodiscard]] DrumSides at(float moment) const noexcept {
++    const float angle = m_angle + m_turned * moment;
++    const float seen = std::clamp(moment < m_handover ? angle : angle - Quarter, 0.f, Quarter);
++    const float axis = m_axis + m_moved * moment;
++    const float sine = std::sin(seen);
++    const float cosine = std::cos(seen);
++    return {.upper = {.open = sine, .middle = axis + m_radius * cosine},
++            .lower = {.open = cosine, .middle = axis - m_radius * sine}};
++  }
++
++private:
++  static constexpr float Quarter = 1.57079633f;
++  static constexpr float Tolerance = 0.04f;
++  static constexpr float Standing = 0.001f;
++
++  static float angle_of(const DrumSides& sides) noexcept {
++    return std::atan2(std::max(sides.upper.open, 0.f), std::max(sides.lower.open, 0.f));
++  }
++  static float radius_of(const DrumSides& sides) noexcept {
++    return (sides.upper.middle - sides.lower.middle) / (sides.upper.open + sides.lower.open);
++  }
++  static float axis_of(const DrumSides& sides, float radius) noexcept {
++    // From both: their middles are off by as much in opposite directions if the radius is not quite right.
++    return (sides.upper.middle - radius * sides.lower.open + sides.lower.middle + radius * sides.upper.open) / 2.f;
++  }
++
++  // Of the upper side: 0 when it comes into view, a quarter turn when it is fully open.
++  float m_angle = 0.f;
++  float m_turned = 0.f;
++  float m_radius = 0.f;
++  float m_axis = 0.f;
++  float m_moved = 0.f;
++  float m_handover = 0.f;
++};
++} // namespace aurora::gx
 diff --git a/aurora-main/lib/imgui.cpp b/aurora-main/lib/imgui.cpp
 index 406f83cad6debf6c4c3a249147da7c83a1ae184b..a0d7e19de0907124980fb3b3f8269788078423b6 100644
 --- a/aurora-main/lib/imgui.cpp
