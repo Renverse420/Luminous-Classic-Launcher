@@ -2292,7 +2292,7 @@ index fd2830fb47daa8789974b6cbee4d1198a3b86948..6f6b39d9473847c1b4b4bd14291744fe
  
  } // namespace aurora::gfx
 diff --git a/aurora-main/lib/gfx/frame.cpp b/aurora-main/lib/gfx/frame.cpp
-index 402e48273125c052eb937ecbaa03cb40bf38edd8..75022318012ba1084208584a45b02d55b38a7d44 100644
+index 402e48273125c052eb937ecbaa03cb40bf38edd8..5256a6d394b6ed62e12f9ba98f086432cf9218f9 100644
 --- a/aurora-main/lib/gfx/frame.cpp
 +++ b/aurora-main/lib/gfx/frame.cpp
 @@ -8,13 +8,16 @@
@@ -2395,7 +2395,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..75022318012ba1084208584a45b02d55
    });
    g_cpuFrameStart = PresentClock::now();
    return true;
-@@ -795,36 +823,69 @@ void end_frame(EndFrameCallback callback) {
+@@ -795,36 +823,70 @@ void end_frame(EndFrameCallback callback) {
    }
    end_pipeline_frame();
    ++g_frameIndex;
@@ -2410,6 +2410,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..75022318012ba1084208584a45b02d55
 +  for (const auto& picture : frame.pictures) {
 +    weights.push_back(picture.weight);
 +  }
++  gx::set_step_retraces(presentation::step_retraces());
 +  // Blended blocks are written into the mapped staging buffer, so this precedes the unmap.
 +  const bool moves =
 +      gx::finalize_frame_interpolation(weights, frame.uniforms, g_resources.limits.minUniformBufferOffsetAlignment,
@@ -3075,7 +3076,7 @@ index ffc6477e908bca56308e0ddf8cdd392b41fa01ce..08e90616bac8c1d1d58fdb6b7e2689c5
  PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking = false);
  PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking = false);
 diff --git a/aurora-main/lib/gfx/presentation.cpp b/aurora-main/lib/gfx/presentation.cpp
-index 7409a48210f55a73870d7eb413b5e717f71753f2..44509b8a61a3b71e4f77774817ecfc5c41d29f40 100644
+index 7409a48210f55a73870d7eb413b5e717f71753f2..674610ad685de4ae6ccc1583b005086e89708ccc 100644
 --- a/aurora-main/lib/gfx/presentation.cpp
 +++ b/aurora-main/lib/gfx/presentation.cpp
 @@ -1,7 +1,10 @@
@@ -3204,8 +3205,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..44509b8a61a3b71e4f77774817ecfc5c
 -    g_trackedGridOutliers = 0;
 +    grid = *report;
 +    outliers = 0;
-   }
--  return g_trackedGrid;
++  }
 +  return grid;
 +}
 +} // namespace
@@ -3215,12 +3215,13 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..44509b8a61a3b71e4f77774817ecfc5c
 +  if (!grid || g_workerEpoch != g_workerVblanks.epoch) {
 +    g_workerEpoch = g_workerVblanks.epoch;
 +    g_lastShownVblank = 0;
-+  }
+   }
+-  return g_trackedGrid;
 +  return grid;
  }
  
  void reset_vblank_pacing() noexcept { g_vblankPacingEpoch.fetch_add(1, std::memory_order_acq_rel); }
-@@ -411,6 +436,280 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
+@@ -411,6 +436,287 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
  
  bool producer_paced() noexcept { return g_producerPaced.load(std::memory_order_acquire); }
  
@@ -3409,6 +3410,13 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..44509b8a61a3b71e4f77774817ecfc5c
 +  return blends_pictures() && spacing * 3 < step * 2;
 +}
 +
++uint32_t step_retraces() noexcept {
++  // Between one and two of them, at 60 Hz as at 50. The schedule's interval may itself be two. More than two would be a
++  // game that nearly stands still.
++  constexpr uint64_t LongestSingle = 29'000'000;
++  return step_nanos() > LongestSingle ? 2 : 1;
++}
++
 +bool plan_pictures(uint64_t completeNanos, std::vector<BlendedPicture>& pictures) {
 +  pictures.clear();
 +  const auto schedule = present_schedule();
@@ -3501,7 +3509,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..44509b8a61a3b71e4f77774817ecfc5c
  uint64_t now_nanos() noexcept {
    return static_cast<uint64_t>(
        std::chrono::duration_cast<std::chrono::nanoseconds>(PresentClock::now().time_since_epoch()).count());
-@@ -565,7 +864,42 @@ void aurora_set_guest_write_hooks(AuroraGuestWriteGenerationCallback generation,
+@@ -565,7 +871,42 @@ void aurora_set_guest_write_hooks(AuroraGuestWriteGenerationCallback generation,
    aurora::gfx::presentation::g_guestWriteNotify.store(notify, std::memory_order_release);
  }
  
@@ -3546,7 +3554,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..44509b8a61a3b71e4f77774817ecfc5c
  uint32_t aurora_get_frame_interpolation_fps() { return aurora::gx::frame_interpolation_fps(); }
  
 diff --git a/aurora-main/lib/gfx/presentation.hpp b/aurora-main/lib/gfx/presentation.hpp
-index c61880c2429b3e94241abb62a4b7c766dbc3e17c..13c96649906f4fae81e8c04b62254fb93a49fca5 100644
+index c61880c2429b3e94241abb62a4b7c766dbc3e17c..797004aebf318de741d04d08f84361451097f297 100644
 --- a/aurora-main/lib/gfx/presentation.hpp
 +++ b/aurora-main/lib/gfx/presentation.hpp
 @@ -5,6 +5,11 @@
@@ -3561,7 +3569,7 @@ index c61880c2429b3e94241abb62a4b7c766dbc3e17c..13c96649906f4fae81e8c04b62254fb9
  
  namespace aurora::gfx::presentation {
  // Records a successful surface present. `duplicated` marks a present that repeated the previous
-@@ -64,6 +69,37 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
+@@ -64,6 +69,39 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
  // Whether the display refreshes fast enough to show frames between native frames `intervalNanos` apart.
  bool display_shows_interpolation(uint64_t intervalNanos) noexcept;
  
@@ -3571,6 +3579,8 @@ index c61880c2429b3e94241abb62a4b7c766dbc3e17c..13c96649906f4fae81e8c04b62254fb9
 +bool usually_several_pictures() noexcept;
 +// The pictures to show of the frame that is complete now. False if frame interpolation does not decide that.
 +bool plan_pictures(uint64_t completeNanos, std::vector<BlendedPicture>& pictures);
++// How many retraces the game takes for a step, as far as it is known: 2 at 30 FPS.
++uint32_t step_retraces() noexcept;
 +// And these for the render worker: how long the first picture of a frame took to prepare, pictures that were left out
 +// because it was too late for them, and frames that were shown as they are.
 +void report_preparation(uint64_t nanos) noexcept;
@@ -5708,10 +5718,10 @@ index 2dc045dbdde0ef41083c164adf57be650158cf9b..e0a0ac58def2b1cb719f59b01b94055c
      std::function<void(wgpu::CommandEncoder&, std::vector<AfterSubmitCallback>, const InterpolationReplay&)>;
 diff --git a/aurora-main/lib/gx/blended_fields.cpp b/aurora-main/lib/gx/blended_fields.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ade084e0208cbe7c56fead74c6f53fdffdc88ac1
+index 0000000000000000000000000000000000000000..ae463cadefaf0fa1d75aa2179c537ad386c2f7b5
 --- /dev/null
 +++ b/aurora-main/lib/gx/blended_fields.cpp
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,225 @@
 +#include "blended_fields.hpp"
 +
 +#include "../internal.hpp"
@@ -5830,7 +5840,7 @@ index 0000000000000000000000000000000000000000..ade084e0208cbe7c56fead74c6f53fdf
 +
 +FieldBlender::Changes FieldBlender::compare(const BlendedFields& fields, const uint8_t* previous,
 +                                            const uint8_t* current, std::span<const float> lastSteps,
-+                                            std::span<float> steps, bool directions) {
++                                            std::span<float> steps, bool directions, bool sameTextures) {
 +  const auto first = static_cast<uint32_t>(m_changes.size());
 +  for (size_t i = 0; i < fields.floatsUsed; ++i) {
 +    const auto [offset, count] = fields.floats[i];
@@ -5849,10 +5859,15 @@ index 0000000000000000000000000000000000000000..ade084e0208cbe7c56fead74c6f53fdf
 +    auto before = read_matrix(previous + matrix.offset);
 +    const auto after = read_matrix(current + matrix.offset);
 +    constexpr size_t RowFloats = 4;
-+    for (size_t row = 0; row < MatrixFloats / RowFloats; ++row) {
++    constexpr size_t Rows = MatrixFloats / RowFloats;
++    std::array<bool, Rows> heldRows{};
++    // Another picture has its own size and place on the surface: a whole flash after a quarter of one that is mirrored
++    // on all sides. Only what looks like the same movement goes on.
++    bool ownPlace = false;
++    for (size_t row = 0; row < Rows; ++row) {
 +      float* const from = before.data() + row * RowFloats;
 +      const float* const to = after.data() + row * RowFloats;
-+      bool held = false;
++      bool& held = heldRows[row];
 +      if (row < StepsPerMatrix) {
 +        // The third component of coordinates is 1, so both of the last columns shift the picture.
 +        const float place = from[3] + (matrix.coordinates ? from[2] : 0.f);
@@ -5868,8 +5883,15 @@ index 0000000000000000000000000000000000000000..ade084e0208cbe7c56fead74c6f53fdf
 +        steps[number] = step;
 +        held = number < lastSteps.size() && std::abs(step) > PictureStep &&
 +               std::abs(lastSteps[number]) < std::abs(step) * RestingShare;
++        if (matrix.coordinates && !sameTextures) {
++          ownPlace = ownPlace || std::abs(step) > PictureStep || std::abs(to[0] - from[0]) > PictureStep ||
++                     std::abs(to[1] - from[1]) > PictureStep;
++        }
 +      }
-+      add(matrix.offset + row * RowFloats * sizeof(float), {from, RowFloats}, {to, RowFloats}, held);
++    }
++    for (size_t row = 0; row < Rows && !ownPlace; ++row) {
++      add(matrix.offset + row * RowFloats * sizeof(float), {before.data() + row * RowFloats, RowFloats},
++          {after.data() + row * RowFloats, RowFloats}, heldRows[row]);
 +    }
 +  }
 +
@@ -5927,10 +5949,10 @@ index 0000000000000000000000000000000000000000..ade084e0208cbe7c56fead74c6f53fdf
 +} // namespace aurora::gx
 diff --git a/aurora-main/lib/gx/blended_fields.hpp b/aurora-main/lib/gx/blended_fields.hpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..1347023ad3c121626dc925d7ad2635c3f509c141
+index 0000000000000000000000000000000000000000..9d9ccee90027f00930c0a32cf7a6a7b1d5076e9a
 --- /dev/null
 +++ b/aurora-main/lib/gx/blended_fields.hpp
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,88 @@
 +#pragma once
 +
 +// Frame interpolation: what changes smoothly between two frames in a draw's uniform block besides its projection and
@@ -5993,9 +6015,10 @@ index 0000000000000000000000000000000000000000..1347023ad3c121626dc925d7ad2635c3
 +
 +  void clear() noexcept;
 +  // `steps` receives the texture steps of this frame; `lastSteps` are those of the frame before, or empty. Without
-+  // `directions` the reflections stay as they are.
++  // `directions` the reflections stay as they are. `sameTextures`: the draw shows the pictures of the last frame, and
++  // not the next ones of an animation.
 +  Changes compare(const BlendedFields& fields, const uint8_t* previous, const uint8_t* current,
-+                  std::span<const float> lastSteps, std::span<float> steps, bool directions);
++                  std::span<const float> lastSteps, std::span<float> steps, bool directions, bool sameTextures);
 +  // Writes the state at `weight` into `block`, a copy of `current`, and into `staged` if that is given.
 +  void write(const Changes& changes, const uint8_t* current, float weight, uint8_t* block,
 +             uint8_t* staged) const noexcept;
@@ -6019,7 +6042,7 @@ index 0000000000000000000000000000000000000000..1347023ad3c121626dc925d7ad2635c3
 +};
 +} // namespace aurora::gx
 diff --git a/aurora-main/lib/gx/command_processor.cpp b/aurora-main/lib/gx/command_processor.cpp
-index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..ace21818526a9045c3bcb6895ffdb5686d0c3824 100644
+index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..aa733aef4a04df6ed6e540d815c6f1c79310d1cb 100644
 --- a/aurora-main/lib/gx/command_processor.cpp
 +++ b/aurora-main/lib/gx/command_processor.cpp
 @@ -3,6 +3,7 @@
@@ -6338,8 +6361,8 @@ index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..ace21818526a9045c3bcb6895ffdb568
      return;
    }
  
-+  const bool owned = owner != 0 && prim == GX_QUADS && vtxCount == 4 && g_gxState.projType == GX_PERSPECTIVE &&
-+                     frame_interpolation_blends() && has_own_corners(fmt);
++  const bool owned =
++      owner != 0 && prim == GX_QUADS && vtxCount == 4 && frame_interpolation_blends() && has_own_corners(fmt);
 +  // First of all: it changes the target and the pass, and so what this draw can be merged with.
 +  select_layer();
    const bool cleanState = g_gxState.dirty == 0 && fmt == sDrawCache.lastDrawFmt && sDrawCache.lineMode == 0 &&
@@ -6400,7 +6423,7 @@ index 79a65cc74d7d418e0bc8a166fcc420d646ff984d..ace21818526a9045c3bcb6895ffdb568
    sDrawCache.hasFogRange = false;
  }
 diff --git a/aurora-main/lib/gx/frame_interpolation.cpp b/aurora-main/lib/gx/frame_interpolation.cpp
-index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebcde338879 100644
+index a6a8ae17afc196a6528c658af1ec8832915efaaf..81406e650ecce3f0371842c9e4e47468748e777d 100644
 --- a/aurora-main/lib/gx/frame_interpolation.cpp
 +++ b/aurora-main/lib/gx/frame_interpolation.cpp
 @@ -4,6 +4,8 @@
@@ -6594,7 +6617,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
  }
  
  // clear() destroys every node, so empty the vectors in place and let a stable scene
-@@ -262,39 +336,18 @@ uint32_t s_perspectiveCandidates = 0;
+@@ -262,39 +336,27 @@ uint32_t s_perspectiveCandidates = 0;
  // by definition, so counting them measured spawn churn instead of matcher health.
  uint32_t s_perspectiveMatchable = 0;
  uint32_t s_perspectiveMatches = 0;
@@ -6611,7 +6634,11 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -// Set when the producer already overran its retrace budget; the next seal then skips
 -// inserted slots for that one frame, which helps the late frame catch back up.
 -std::atomic_bool s_dropInterpolationAtSeal{false};
--
++constexpr float kMinimumScale = 1.0e-5f;
++// Within one retrace. See maximum_translation.
++constexpr float kMaximumTranslationPerRetrace = 1500.0f;
++uint32_t s_stepRetraces = 1;
+ 
 -// Windowed backstop for sustained overload. The wide reduce/restore gap is the
 -// hysteresis, so a scene that can sustain N slots settles there instead of flapping.
 -std::atomic_uint32_t s_pacingWindowFrames{0};
@@ -6619,19 +6646,23 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -constexpr uint32_t kPacingWindowFrames = 60; // ~1 second of guest frames
 -constexpr uint32_t kPacingReducePercent = 75;
 -constexpr uint32_t kPacingRestorePercent = 25;
--
++// The same for the 2D layers, whose screen is 608 to 832 units wide.
++constexpr float kMaximumFlatTranslationPerRetrace = 160.0f;
+ 
 -uint32_t maximum_interpolation_samples() noexcept {
 -  const uint32_t targetFps = frame_interpolation_fps();
 -  if (targetFps == 0) {
 -    return 0;
 -  }
 -  return std::min(targetFps / 60 - 1, MaxInterpolatedFrames);
--}
++// How far something can have gone since the previous frame. What went further was put elsewhere.
++float maximum_translation(bool flat = false) noexcept {
++  return (flat ? kMaximumFlatTranslationPerRetrace : kMaximumTranslationPerRetrace) *
++         static_cast<float>(s_stepRetraces);
+ }
 -
- constexpr float kMinimumScale = 1.0e-5f;
- constexpr float kMaximumTranslationPerFrame = 1500.0f;
-+// The same for the 2D layers, whose screen is 608 to 832 units wide.
-+constexpr float kMaximumFlatTranslation = 160.0f;
+-constexpr float kMinimumScale = 1.0e-5f;
+-constexpr float kMaximumTranslationPerFrame = 1500.0f;
 +// Cosines of half the angle between two rotations: 90 degrees, from where on a part counts as spinning, and 168, from
 +// where on there is no telling which way it went.
  constexpr float kMinimumQuaternionDot = 0.70710678f;
@@ -6641,7 +6672,44 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
  constexpr size_t kNoPreparedPair = std::numeric_limits<size_t>::max();
  
  HashType combine_identity(HashType first, HashType second) noexcept {
-@@ -535,11 +588,13 @@ struct PreparedAffinePair {
+@@ -466,7 +528,7 @@ bool within_raw_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>&
+   const float dx = current.m0.w() - previous.m0.w();
+   const float dy = current.m1.w() - previous.m1.w();
+   const float dz = current.m2.w() - previous.m2.w();
+-  return dx * dx + dy * dy + dz * dz <= kMaximumTranslationPerFrame * kMaximumTranslationPerFrame;
++  return dx * dx + dy * dy + dz * dz <= maximum_translation() * maximum_translation();
+ }
+ 
+ // At least two axes keep a usable scale: a flattened matrix (a shadow projected onto the ground)
+@@ -485,15 +547,15 @@ bool blendable_degenerate(const Mat3x4<float>& matrix) noexcept {
+ }
+ 
+ // The teleport gate: a pair is interpolable when either its raw translation change or its
+-// rotation-compensated one stays under kMaximumTranslationPerFrame. Without the compensation, every
++// rotation-compensated one stays under maximum_translation(). Without the compensation, every
+ // distant object froze into duplicate frames whenever the camera turned quickly.
+ bool within_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>& current) noexcept {
+-  constexpr float Gate = kMaximumTranslationPerFrame * kMaximumTranslationPerFrame;
++  const float gate = maximum_translation() * maximum_translation();
+   const float dx = current.m0.w() - previous.m0.w();
+   const float dy = current.m1.w() - previous.m1.w();
+   const float dz = current.m2.w() - previous.m2.w();
+   const float raw = dx * dx + dy * dy + dz * dz;
+-  if (raw <= Gate) {
++  if (raw <= gate) {
+     return true;
+   }
+   if (!std::isfinite(raw)) {
+@@ -515,7 +577,7 @@ bool within_motion_gate(const Mat3x4<float>& previous, const Mat3x4<float>& curr
+   std::array<float, 3> residual{};
+   const float compensated = rotation_compensated_residual(previousRotation, currentRotation, previousTranslation,
+                                                           currentTranslation, delta, residual);
+-  return compensated <= Gate;
++  return compensated <= gate;
+ }
+ 
+ struct PreparedAffinePair {
+@@ -535,11 +597,13 @@ struct PreparedAffinePair {
    bool linear = false;
    // A linear pair whose basis turned past 90 degrees, or whose mesh has such a bone: blending
    // would fold the mesh, so only the translation is blended and the basis is the current one.
@@ -6656,7 +6724,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
  };
  
  PreparedAffinePair prepare_indexed_pair(const Mat3x4<float>& previous, const Mat3x4<float>& current) noexcept;
-@@ -600,22 +655,14 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
+@@ -600,22 +664,14 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
    const float residualSquared =
        rotation_compensated_residual(previousRotation, currentRotation, pair.previousTranslation,
                                      pair.currentTranslation, pair.deltaQuaternion, pair.residual);
@@ -6683,7 +6751,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    if (quaternionDot < 0.0f) {
      pair.currentQuaternion.x = -pair.currentQuaternion.x;
      pair.currentQuaternion.y = -pair.currentQuaternion.y;
-@@ -623,8 +670,18 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
+@@ -623,8 +679,18 @@ PreparedAffinePair prepare_affine_pair(const Mat3x4<float>& previous,
      pair.currentQuaternion.w = -pair.currentQuaternion.w;
      quaternionDot = -quaternionDot;
    }
@@ -6692,19 +6760,19 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +  pair.quaternionDot = quaternionDot;
 +  // Unless the whole view does (see finalize_frame_interpolation), what turns that far does it in place.
 +  pair.turned = quaternionDot < kMinimumQuaternionDot;
-+  constexpr float Gate = kMaximumTranslationPerFrame * kMaximumTranslationPerFrame;
++  const float gate = maximum_translation() * maximum_translation();
 +  if (!pair.turned && std::isfinite(residualSquared) && residualSquared < translationDeltaSquared) {
-+    if (residualSquared > Gate) {
++    if (residualSquared > gate) {
 +      pair.reject = PreparedAffinePair::Reject::Moved;
 +      return pair;
 +    }
 +    pair.arc = true;
-+  } else if (translationDeltaSquared > Gate) {
++  } else if (translationDeltaSquared > gate) {
 +    pair.reject = PreparedAffinePair::Reject::Moved;
      return pair;
    }
    pair.valid = true;
-@@ -737,10 +794,25 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
+@@ -737,10 +803,25 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
      return true;
    }
  
@@ -6734,7 +6802,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    Quaternion interpolated{
        pair.previousQuaternion.x * previousWeight + pair.currentQuaternion.x * currentWeight,
        pair.previousQuaternion.y * previousWeight + pair.currentQuaternion.y * currentWeight,
-@@ -766,6 +838,10 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
+@@ -766,6 +847,10 @@ bool evaluate_affine_pair(const PreparedAffinePair& pair, float weight,
    for (size_t i = 0; i < 3; ++i) {
      interpolatedScale[i] = pair.previousScale[i] +
                             (pair.currentScale[i] - pair.previousScale[i]) * weight;
@@ -6745,7 +6813,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
      interpolatedTranslation[i] =
          pair.previousTranslation[i] +
          (pair.currentTranslation[i] - pair.previousTranslation[i]) * weight;
-@@ -948,90 +1024,37 @@ FrameInterpolationDrawIdentity make_interpolation_draw_identity(HashType geometr
+@@ -948,90 +1033,39 @@ FrameInterpolationDrawIdentity make_interpolation_draw_identity(HashType geometr
        .pipeline = pipeline,
        .texture = texture,
        .matrixTopology = matrixTopology,
@@ -6783,9 +6851,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -    s_pacingWindowMisses.store(0, std::memory_order_release);
 -    s_interpolationSampleTarget.store(0, std::memory_order_release);
 -    return;
-+  if (!paced) {
-+    s_diagFramesLate.fetch_add(1, std::memory_order_relaxed);
-   }
+-  }
 -
 -  // Per-frame decision, no streaks: a late frame seals without its inserted slots and
 -  // the next one is back at full count. See s_dropInterpolationAtSeal.
@@ -6798,7 +6864,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -    s_pacingWindowFrames.store(frames, std::memory_order_release);
 -    s_pacingWindowMisses.store(misses, std::memory_order_release);
 -    return;
--  }
++  if (!paced) {
++    s_diagFramesLate.fetch_add(1, std::memory_order_relaxed);
+   }
 -  // Window complete: adjust the target one step at most, then start over. At
 -  // one decision per window this cannot spam the log or flap within a second.
 -  uint32_t target =
@@ -6823,6 +6891,8 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
  }
  
 -void begin_frame_interpolation() noexcept {
++void set_step_retraces(uint32_t retraces) noexcept { s_stepRetraces = std::max(retraces, 1u); }
++
 +void begin_frame_interpolation(bool blending) noexcept {
    const uint32_t targetFps = frame_interpolation_fps();
    if (targetFps != s_previousInterpolationFps) {
@@ -6847,7 +6917,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    // Normally empty (finalize swapped and recycled); an aborted frame can leave
    // entries behind, whose matrix blocks go back to the pool here.
    recycle_transform_entries(s_currentFrameTransforms);
-@@ -1041,29 +1064,891 @@ void begin_frame_interpolation() noexcept {
+@@ -1041,29 +1075,892 @@ void begin_frame_interpolation() noexcept {
    clear_index_map_keep_nodes(s_previousStableTransformIndices, s_previousFrameTransforms.size());
    for (size_t i = 0; i < s_previousFrameTransforms.size(); ++i) {
      const auto& identity = s_previousFrameTransforms[i].identity;
@@ -6991,7 +7061,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +  const float dx = to.m0.w() - from.m0.w();
 +  const float dy = to.m1.w() - from.m1.w();
 +  const float dz = to.m2.w() - from.m2.w();
-+  return dx * dx + dy * dy + dz * dz <= kMaximumFlatTranslation * kMaximumFlatTranslation;
++  return dx * dx + dy * dy + dz * dz <= maximum_translation(true) * maximum_translation(true);
 +}
 +
 +// Whether a matrix has a name (object_matrix), and not just a place in memory.
@@ -7165,9 +7235,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +}
 +
 +void find_cameras(const std::vector<size_t>& partners) {
-+  // A camera that is followed changes its speed gradually. A cannon starts within a frame.
++  // A camera that is followed changes its speed gradually. A cannon starts within a frame, with 500 units per retrace.
 +  constexpr double LargestGrowth = 3.0;
-+  constexpr double LargestStart = 300.0;
++  const double largestStart = 450.0 * s_stepRetraces;
 +  s_previousCameras.swap(s_cameras);
 +  s_cameras.clear();
 +  for (size_t i = 0; i < s_currentFrameTransforms.size(); ++i) {
@@ -7203,8 +7273,8 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +      return known.viewport == camera.viewport && known.number == camera.number;
 +    });
 +    const double largest = before != s_previousCameras.end() && before->toPrevious
-+                               ? before->step * LargestGrowth + LargestStart
-+                               : kMaximumTranslationPerFrame;
++                               ? before->step * LargestGrowth + largestStart
++                               : maximum_translation();
 +    camera.cut = camera.step > largest || looks_elsewhere(camera.projection, *camera.toPrevious);
 +    if (camera.cut) {
 +      s_diagCuts.fetch_add(1, std::memory_order_relaxed);
@@ -7522,8 +7592,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +      const uint8_t* const previousBytes = s_previousBlocks.bytes.data() + before.offset;
 +      const uint8_t* const currentBytes = s_blocks.bytes.data() + block.offset;
 +      const bool spins = !entry.owned && turned(current, prepared, preparedPairs);
++      const bool sameTextures = s_previousFrameTransforms[partner].identity.texture == entry.identity.texture;
 +      moving.fields = fields.compare(description, previousBytes, currentBytes, s_previousBlocks.steps_of(before),
-+                                     s_blocks.steps_of(block), !spins);
++                                     s_blocks.steps_of(block), !spins, sameTextures);
 +      moving.firstReflection = static_cast<uint32_t>(reflections.size());
 +      for (size_t i = 0; spins && !current.indexedMatrices && i < description.textureMatricesUsed; ++i) {
 +        const auto& matrix = description.textureMatrices[i];
@@ -7751,7 +7822,31 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    // Below this bound a direct all-pairs build is cheaper than setting up the
    // spatial grid; the produced edge set is identical either way.
    constexpr size_t kAllPairsEdgeLimit = 1024;
-@@ -1149,6 +2034,10 @@ void finalize_frame_interpolation() noexcept {
+@@ -1097,18 +1994,18 @@ void finalize_frame_interpolation() noexcept {
+   // Quantizes a translation onto the matching grid. Cell size equals the gate distance,
+   // so every acceptable pair lies within one cell along every axis.
+   constexpr uint64_t kInvalidCell = std::numeric_limits<uint64_t>::max();
+-  const auto translation_cell = [](const Mat3x4<float>& m) noexcept -> uint64_t {
++  const float inverseCell = 1.0f / maximum_translation();
++  const auto translation_cell = [inverseCell](const Mat3x4<float>& m) noexcept -> uint64_t {
+     const float x = m.m0.w();
+     const float y = m.m1.w();
+     const float z = m.m2.w();
+     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
+       return kInvalidCell;
+     }
+-    constexpr float kInverseCell = 1.0f / kMaximumTranslationPerFrame;
+     constexpr int64_t kBias = int64_t{1} << 20;
+-    const int64_t cx = static_cast<int64_t>(std::floor(x * kInverseCell)) + kBias;
+-    const int64_t cy = static_cast<int64_t>(std::floor(y * kInverseCell)) + kBias;
+-    const int64_t cz = static_cast<int64_t>(std::floor(z * kInverseCell)) + kBias;
++    const int64_t cx = static_cast<int64_t>(std::floor(x * inverseCell)) + kBias;
++    const int64_t cy = static_cast<int64_t>(std::floor(y * inverseCell)) + kBias;
++    const int64_t cz = static_cast<int64_t>(std::floor(z * inverseCell)) + kBias;
+     // One cell of margin at each field edge so the +-1 neighbor arithmetic cannot borrow
+     // into the next packed coordinate.
+     if (cx < 1 || cy < 1 || cz < 1 || cx >= (kBias << 1) - 1 || cy >= (kBias << 1) - 1 ||
+@@ -1149,6 +2046,10 @@ void finalize_frame_interpolation() noexcept {
        // A unique draw has no identity ambiguity. Keep the conservative
        // interpolation fallback for malformed/non-finite matrices.
        if (groupPreviousIndices.size() == 1 && groupCurrentIndices.size() == 1) {
@@ -7762,7 +7857,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
          currentToPrevious[groupCurrentIndices.front()] = groupPreviousIndices.front();
          previousMatched[groupPreviousIndices.front()] = 1;
          currentMatched[groupCurrentIndices.front()] = 1;
-@@ -1164,6 +2053,11 @@ void finalize_frame_interpolation() noexcept {
+@@ -1164,6 +2065,11 @@ void finalize_frame_interpolation() noexcept {
              !within_raw_motion_gate(previousEntry.transform.position, currentSnapshot.position)) {
            return;
          }
@@ -7774,7 +7869,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
          const float distance = snapshot_match_distance_squared(previousEntry, currentSnapshot);
          if (std::isfinite(distance)) {
            edges.push_back({
-@@ -1188,6 +2082,9 @@ void finalize_frame_interpolation() noexcept {
+@@ -1188,6 +2094,9 @@ void finalize_frame_interpolation() noexcept {
            // instance; leave over-gate pairs unmatched so they snap instead of sweeping.
            const auto& previousEntry = s_previousFrameTransforms[groupPreviousIndices[i]];
            const auto& currentEntry = s_currentFrameTransforms[groupCurrentIndices[i]];
@@ -7784,7 +7879,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
            if (!previousEntry.transform.indexedMatrices &&
                !currentEntry.transform.indexedMatrices &&
                !within_raw_motion_gate(previousEntry.transform.position, currentEntry.transform.position)) {
-@@ -1352,12 +2249,101 @@ void finalize_frame_interpolation() noexcept {
+@@ -1352,12 +2261,101 @@ void finalize_frame_interpolation() noexcept {
        }
      }
    };
@@ -7889,7 +7984,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    // Interpolation never pauses on match quality: an unmatched draw just renders its
    // end-frame state, while a ratio gate flapped the whole output cadence instead.
    const bool eligible = frame_interpolation_active();
-@@ -1366,21 +2352,17 @@ void finalize_frame_interpolation() noexcept {
+@@ -1366,21 +2364,17 @@ void finalize_frame_interpolation() noexcept {
    // low-match territory where inserted slots mostly duplicate draws.
    {
      constexpr uint32_t kLowMatchPercent = 55;
@@ -7912,7 +8007,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
      }
    }
  
-@@ -1412,13 +2394,18 @@ void finalize_frame_interpolation() noexcept {
+@@ -1412,13 +2406,18 @@ void finalize_frame_interpolation() noexcept {
      s_diagFrozenTurned.store(0, std::memory_order_relaxed);
      s_diagArc.store(0, std::memory_order_relaxed);
    }
@@ -7933,7 +8028,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
  
      uint32_t frozenPairs = 0;
      uint32_t frozenMoved = 0;
-@@ -1435,7 +2422,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1435,7 +2434,6 @@ void finalize_frame_interpolation() noexcept {
        const auto& positionPair = preparedPairs.back();
        frozenPairs += positionPair.valid ? 0u : 1u;
        frozenMoved += positionPair.reject == PreparedAffinePair::Reject::Moved ? 1u : 0u;
@@ -7941,7 +8036,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
        arcPairs += positionPair.valid && positionPair.arc ? 1u : 0u;
        preparedPairs.push_back(indexed ? prepare_indexed_pair(previousNormal, currentNormal)
                                        : prepare_affine_pair(previousNormal, currentNormal));
-@@ -1466,10 +2452,6 @@ void finalize_frame_interpolation() noexcept {
+@@ -1466,10 +2464,6 @@ void finalize_frame_interpolation() noexcept {
        uint32_t palette = 0;
        uint32_t slot = 0;
      };
@@ -7952,7 +8047,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
      static std::vector<PaletteSlotKey> paletteSlotKeys;
      static std::vector<ResolvedSlot> resolvedSlots;
      static std::vector<size_t> resolvedProjectionEntry;
-@@ -1550,17 +2532,44 @@ void finalize_frame_interpolation() noexcept {
+@@ -1550,17 +2544,44 @@ void finalize_frame_interpolation() noexcept {
        runStart = runEnd;
      }
  
@@ -7974,7 +8069,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +      const auto& entry = s_currentFrameTransforms[draw];
 +      const auto& current = entry.transform;
 +      auto& prepared = preparedTransforms[draw];
-+      if (entry.flat) {
++      if (entry.flat && !entry.owned) {
 +        const size_t partner = currentToPrevious[draw];
 +        if (partner < s_previousFrameTransforms.size() && continues(s_previousFrameTransforms[partner], entry)) {
 +          const auto& previous = s_previousFrameTransforms[partner].transform;
@@ -7992,7 +8087,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -      auto& prepared = preparedTransforms[task.currentTransformIndex];
 -      if (task.indexedMatrices) {
 -        const int32_t palette = paletteDrawIndex[task.currentTransformIndex];
-+      if (const auto* camera = camera_of(current); camera != nullptr && camera->cut) {
++      if (const auto* camera = entry.flat ? nullptr : camera_of(current); camera != nullptr && camera->cut) {
 +        continue;
 +      }
 +      if (entry.owned) {
@@ -8006,7 +8101,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
          if (palette < 0) {
            continue;
          }
-@@ -1575,6 +2584,7 @@ void finalize_frame_interpolation() noexcept {
+@@ -1575,6 +2596,7 @@ void finalize_frame_interpolation() noexcept {
            const auto& resolved = resolvedSlots[static_cast<size_t>(palette) * MaxPnMtx + slot];
            if (resolved.position == nullptr) {
              allSlotsValid = false;
@@ -8014,7 +8109,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
              break;
            }
            const size_t pairOffset =
-@@ -1583,27 +2593,37 @@ void finalize_frame_interpolation() noexcept {
+@@ -1583,27 +2605,37 @@ void finalize_frame_interpolation() noexcept {
            prepared.indexedPairOffsets[slot] = pairOffset;
            if (!preparedPairs[pairOffset].valid || !preparedPairs[pairOffset + 1].valid) {
              allSlotsValid = false;
@@ -8057,7 +8152,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
      };
      static std::vector<ViewTurn> viewTurns;
      static std::vector<uint8_t> resetPalettes;
-@@ -1612,8 +2632,8 @@ void finalize_frame_interpolation() noexcept {
+@@ -1612,8 +2644,8 @@ void finalize_frame_interpolation() noexcept {
      const auto preparedPalette = [&](uint32_t palette) -> PreparedTransformInterpolation& {
        return preparedTransforms[paletteDraws[palette]];
      };
@@ -8068,7 +8163,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
        auto viewTurn = std::find_if(viewTurns.begin(), viewTurns.end(),
                                     [&](const ViewTurn& turn) { return turn.viewport == viewport; });
        if (viewTurn == viewTurns.end()) {
-@@ -1621,6 +2641,15 @@ void finalize_frame_interpolation() noexcept {
+@@ -1621,6 +2653,15 @@ void finalize_frame_interpolation() noexcept {
        }
        return viewTurn;
      };
@@ -8084,7 +8179,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
      // A bone is one run of equal slot hashes, shared by every chunk that uses it.
      const auto forEachBone = [&](const auto& visit) {
        for (size_t runStart = 0; runStart < paletteSlotKeys.size();) {
-@@ -1647,11 +2676,11 @@ void finalize_frame_interpolation() noexcept {
+@@ -1647,11 +2688,11 @@ void finalize_frame_interpolation() noexcept {
          return;
        }
        const auto viewTurn = viewTurnOf(judged->palette);
@@ -8098,7 +8193,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
        for (const auto& key : bone) {
          if (preparedPalette(key.palette).indexedValid) {
            resetPalettes[key.palette] = 1;
-@@ -1679,18 +2708,34 @@ void finalize_frame_interpolation() noexcept {
+@@ -1679,18 +2720,34 @@ void finalize_frame_interpolation() noexcept {
          });
        }
      };
@@ -8136,7 +8231,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
      spreadThroughBones(frozenPalettes);
      for (uint32_t palette = 0; palette < paletteDraws.size(); ++palette) {
        if (frozenPalettes[palette] != 0) {
-@@ -1712,86 +2757,188 @@ void finalize_frame_interpolation() noexcept {
+@@ -1712,86 +2769,172 @@ void finalize_frame_interpolation() noexcept {
          }
        }
      }
@@ -8148,21 +8243,19 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -    const auto interpolatePendingUniform = [&](const auto& task) {
 -      if (task.currentTransformIndex >= s_currentFrameTransforms.size()) {
 -        return;
-+    // What has no past moves with what is next to it, as a part of a kart that comes into view does, or else stands
++    // What has no past moves with what is around it, as a part of a kart that comes into view does, or else stands
 +    // still in the world while the camera moves.
-+    struct Carrier {
-+      HashType viewport = 0;
-+      std::array<float, 3> place{};
-+      const Mat3x4<float>* previous = nullptr;
-+      const Mat3x4<float>* current = nullptr;
-+    };
-+    static std::vector<Carrier> carriers;
-+    carriers.clear();
++    static PartsAround parts;
++    static PartsAround lastParts;
++    std::swap(parts, lastParts);
++    parts.clear();
++    if (!blending || s_previousFrameTransforms.empty()) {
++      lastParts.clear();
++    }
 +    const auto place_of = [](const Mat3x4<float>& pose) {
 +      return std::array<float, 3>{pose.m0.w(), pose.m1.w(), pose.m2.w()};
 +    };
-+    const bool newQuads = blending && std::ranges::find(s_previousQuads, NoQuad) != s_previousQuads.end();
-+    for (size_t draw = 0; (!strangers.empty() || newQuads) && draw < preparedTransforms.size(); ++draw) {
++    for (size_t draw = 0; blending && draw < preparedTransforms.size(); ++draw) {
 +      const auto& prepared = preparedTransforms[draw];
 +      const auto& entry = s_currentFrameTransforms[draw];
 +      const size_t offset = entry.transform.indexedMatrices
@@ -8170,18 +8263,14 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +                                       ? prepared.indexedPairOffsets[first_slot(entry.transform.usedMatrixMask)]
 +                                       : kNoPreparedPair)
 +                                : prepared.nonIndexedPairOffset;
-+      if (entry.flat || offset == kNoPreparedPair || !preparedPairs[offset].valid || preparedPairs[offset].turned) {
-+        continue;
++      if (!entry.flat && offset != kNoPreparedPair && preparedPairs[offset].valid) {
++        parts.add(entry.transform.viewportIdentity, preparedPairs[offset].previous, preparedPairs[offset].current);
        }
 -
 -      const auto& current = s_currentFrameTransforms[task.currentTransformIndex].transform;
 -      const auto& prepared = preparedTransforms[task.currentTransformIndex];
 -      if (task.indexedMatrices && !prepared.indexedValid) {
 -        return;
-+      carriers.push_back({.viewport = entry.transform.viewportIdentity,
-+                          .place = place_of(preparedPairs[offset].current),
-+                          .previous = &preparedPairs[offset].previous,
-+                          .current = &preparedPairs[offset].current});
 +    }
 +    struct Carried {
 +      size_t draw = 0;
@@ -8191,28 +8280,28 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +    // What led something new at `place` there, from this view to the previous one.
 +    const auto carried_from = [&](const FrameTransformSnapshot& transform,
 +                                  const std::array<float, 3>& place) -> std::optional<Affine> {
-+      constexpr float Nearby = 250.0f;
-+      float shortest = Nearby * Nearby;
-+      const Carrier* nearest = nullptr;
-+      for (const auto& carrier : carriers) {
-+        const float dx = carrier.place[0] - place[0];
-+        const float dy = carrier.place[1] - place[1];
-+        const float dz = carrier.place[2] - place[2];
-+        const float distance = dx * dx + dy * dy + dz * dz;
-+        if (carrier.viewport == transform.viewportIdentity && distance < shortest) {
-+          shortest = distance;
-+          nearest = &carrier;
-+        }
++      const auto* camera = camera_of(transform);
++      const auto* view = camera != nullptr && camera->toPrevious ? &*camera->toPrevious : nullptr;
++      auto motion = parts.motion_at(transform.viewportIdentity, place, view);
++      if (!motion) {
++        // It may have taken the place of something that is gone: a kart farther away is another model, and one that
++        // uses a Bullet Bill is none at all. Then it goes on as that did.
++        motion = lastParts.motion_at(transform.viewportIdentity, place, view);
        }
 -      // The projection comes from whichever previous entry supplied the transforms, which
 -      // for a borrowed palette is a sibling's partner.
 -      const size_t previousTransformIndex = prepared.previousProjectionEntry;
 -      if (previousTransformIndex >= s_previousFrameTransforms.size()) {
 -        return;
-+      if (nearest != nullptr) {
-+        if (const auto inverse = Affine::from(*nearest->current).inverse()) {
-+          return Affine::from(*nearest->previous).after(*inverse);
-+        }
++      return motion || view == nullptr ? motion : std::optional{*view};
++    };
++    static std::vector<Carried> carried;
++    carried.clear();
++    for (const size_t draw : strangers) {
++      const auto& transform = s_currentFrameTransforms[draw].transform;
++      const auto* camera = camera_of(transform);
++      if (camera == nullptr || (transform.indexedMatrices && transform.usedMatrixMask == 0)) {
++        continue;
        }
 -      const auto& previous = s_previousFrameTransforms[previousTransformIndex].transform;
 -      const float weight =
@@ -8225,17 +8314,6 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -      const auto interpolateMatrixSlot = [&](size_t currentIndex, size_t pairOffset) {
 -        if (pairOffset == kNoPreparedPair) {
 -          return;
-+      const auto* camera = camera_of(transform);
-+      return camera != nullptr ? camera->toPrevious : std::nullopt;
-+    };
-+    static std::vector<Carried> carried;
-+    carried.clear();
-+    for (const size_t draw : strangers) {
-+      const auto& transform = s_currentFrameTransforms[draw].transform;
-+      const auto* camera = camera_of(transform);
-+      if (camera == nullptr || (transform.indexedMatrices && transform.usedMatrixMask == 0)) {
-+        continue;
-+      }
 +      const auto place = place_of(transform.indexedMatrices
 +                                      ? transform.indexedMatrices->position[first_slot(transform.usedMatrixMask)]
 +                                      : transform.position);
@@ -8256,7 +8334,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +    for (size_t i = 0; blending && i < s_blocks.quads.size(); ++i) {
 +      const auto& quad = s_blocks.quads[i];
 +      const auto& transform = s_currentFrameTransforms[quad.draw].transform;
-+      const auto* camera = camera_of(transform);
++      // No camera sees the 2D layers.
++      const bool flat = s_currentFrameTransforms[quad.draw].flat;
++      const auto* camera = flat ? nullptr : camera_of(transform);
 +      auto& origin = origins.emplace_back(quad.corners);
 +      if (camera != nullptr && camera->cut) {
 +        continue;
@@ -8266,10 +8346,20 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 +        const auto from = middle_of(before);
 +        const auto to = middle_of(quad.corners);
 +        const std::array<float, 3> way{to[0] - from[0], to[1] - from[1], to[2] - from[2]};
-+        if (dot3(way, way) <= kMaximumTranslationPerFrame * kMaximumTranslationPerFrame) {
++        if (dot3(way, way) <= maximum_translation(flat) * maximum_translation(flat)) {
 +          origin = before;
 +          ++movedQuads;
 +          continue;
++        }
++      }
++      ++bornQuads;
++      if (const auto toPrevious = flat ? std::nullopt : carried_from(transform, middle_of(quad.corners))) {
++        for (size_t corner = 0; corner < origin.size(); ++corner) {
++          for (size_t axis = 0; axis < 3; ++axis) {
++            const auto& row = toPrevious->rows[axis];
++            const auto& at = quad.corners[corner];
++            origin[corner][axis] = static_cast<float>(row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]);
++          }
          }
 -        Mat3x4<float> interpolatedPosition{};
 -        Mat3x4<float> interpolatedNormal{};
@@ -8280,20 +8370,9 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -        std::memcpy(task.uniformData + task.normalOffset + currentIndex * sizeof(Mat3x4<float>),
 -                    &interpolatedNormal, sizeof(interpolatedNormal));
 +      }
-+      ++bornQuads;
-+      if (const auto toPrevious = carried_from(transform, middle_of(quad.corners))) {
-+        for (size_t corner = 0; corner < origin.size(); ++corner) {
-+          for (size_t axis = 0; axis < 3; ++axis) {
-+            const auto& row = toPrevious->rows[axis];
-+            const auto& at = quad.corners[corner];
-+            origin[corner][axis] = static_cast<float>(row[0] * at[0] + row[1] * at[1] + row[2] * at[2] + row[3]);
-+          }
-+        }
-+      }
 +    }
 +    s_diagQuads.store(movedQuads, std::memory_order_relaxed);
 +    s_diagNewQuads.store(bornQuads, std::memory_order_relaxed);
-+    // The carriers point into preparedPairs, which grows from here on.
 +    for (const auto& [draw, toPrevious, projectionEntry] : carried) {
 +      const auto& current = s_currentFrameTransforms[draw].transform;
 +      auto& prepared = preparedTransforms[draw];
@@ -8388,7 +8467,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    diagnostics.candidates = s_diagCandidates.load(std::memory_order_relaxed);
    diagnostics.matchable = s_diagMatchable.load(std::memory_order_relaxed);
    diagnostics.matches = s_diagMatches.load(std::memory_order_relaxed);
-@@ -1799,49 +2946,43 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
+@@ -1799,49 +2942,43 @@ void get_frame_interpolation_diagnostics(AuroraFrameInterpolationDiagnostics& di
    diagnostics.frozenMoved = s_diagFrozenMoved.load(std::memory_order_relaxed);
    diagnostics.frozenTurned = s_diagFrozenTurned.load(std::memory_order_relaxed);
    diagnostics.rotationCompensated = s_diagArc.load(std::memory_order_relaxed);
@@ -8407,13 +8486,13 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
 -  diagnostics.framesReplayUnsafe = s_diagFramesReplayUnsafe.load(std::memory_order_relaxed);
 -  diagnostics.slotReductions = s_diagSlotReductions.load(std::memory_order_relaxed);
 -  diagnostics.lateSealDrops = s_diagLateSealDrops.load(std::memory_order_relaxed);
+-}
+-
+-bool has_interpolated_frame() noexcept {
+-  return s_hasInterpolatedFrame.load(std::memory_order_acquire);
 +  diagnostics.framesLate = s_diagFramesLate.load(std::memory_order_relaxed);
  }
  
--bool has_interpolated_frame() noexcept {
--  return s_hasInterpolatedFrame.load(std::memory_order_acquire);
--}
--
 -uint32_t interpolated_frame_count() noexcept {
 -  if (!has_interpolated_frame()) {
 -    return 0;
@@ -8464,7 +8543,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    auto& snapshot = s_currentFrameTransforms.back().transform;
    if (!snapshot.indexedMatrices) {
      // One-matrix draws all read the current matrix index, which a merge cannot
-@@ -1865,9 +3006,8 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
+@@ -1865,9 +3002,8 @@ void extend_interpolation_draw(uint16_t usedPnMtxMask) noexcept {
    snapshot.usedMatrixMask |= addedSlots;
  }
  
@@ -8476,7 +8555,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
    // Split-screen cameras can draw identical meshes in unrelated view spaces.
    // Scope exact, material-only and sibling-palette history to the guest viewport.
    // Logical coordinates keep render-scale changes out of the camera identity.
-@@ -1875,11 +3015,14 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1875,11 +3011,14 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
    const std::array viewportValues{viewport.left, viewport.top, viewport.width,
                                    viewport.height, viewport.znear, viewport.zfar};
    const HashType viewportIdentity = xxh3_hash_s(viewportValues.data(), sizeof(viewportValues));
@@ -8494,7 +8573,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
        .viewportIdentity = viewportIdentity,
        .usedMatrixMask = usedPnMtxMask,
    };
-@@ -1897,61 +3040,91 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
+@@ -1897,61 +3036,91 @@ std::array<gfx::Range, MaxInterpolatedFrames> record_interpolation_draw(
            xxh3_hash_s(&g_gxState.pnMtx[i].pos, sizeof(Mat3x4<float>),
                        xxh3_hash_s(&g_gxState.pnMtx[i].nrm, sizeof(Mat3x4<float>)));
      }
@@ -8633,7 +8712,7 @@ index a6a8ae17afc196a6528c658af1ec8832915efaaf..ae54150ae65b3b36a15f4fdc4b3b8ebc
  }
  } // namespace aurora::gx
 diff --git a/aurora-main/lib/gx/frame_interpolation.hpp b/aurora-main/lib/gx/frame_interpolation.hpp
-index b85f98d74bace47a147285e6173095337562a2bb..a2f23e8774a041d43d7ccfff88a5f749ee80cdaa 100644
+index b85f98d74bace47a147285e6173095337562a2bb..6dd49ab006d18b8bf4e57022a7067155bcfcd751 100644
 --- a/aurora-main/lib/gx/frame_interpolation.hpp
 +++ b/aurora-main/lib/gx/frame_interpolation.hpp
 @@ -1,15 +1,28 @@
@@ -8677,7 +8756,7 @@ index b85f98d74bace47a147285e6173095337562a2bb..a2f23e8774a041d43d7ccfff88a5f749
  };
  
  FrameInterpolationDrawIdentity make_interpolation_draw_identity(HashType geometry, HashType pipeline,
-@@ -34,62 +49,101 @@ struct InterpolatedUniformLayout {
+@@ -34,62 +49,105 @@ struct InterpolatedUniformLayout {
    // write-combined frame staging.
    const uint8_t* sourceUniformData = nullptr;
    size_t uniformSize = 0;
@@ -8751,6 +8830,10 @@ index b85f98d74bace47a147285e6173095337562a2bb..a2f23e8774a041d43d7ccfff88a5f749
  void report_producer_paced(bool paced) noexcept;
  
 -void begin_frame_interpolation() noexcept;
++// How long the game takes for a step, in retraces: 2 at 30 FPS, where everything goes twice as far within one. For the
++// frames that are finalized from now on.
++void set_step_retraces(uint32_t retraces) noexcept;
++
 +// `blending`: pictures in between may be wanted of the frame that starts.
 +void begin_frame_interpolation(bool blending) noexcept;
 +// Once the frame is recorded. `weights` are the moments its pictures show, 0 the previous frame and 1 this one, in
@@ -9351,14 +9434,15 @@ index e709ab6b26fd82de3b30508e1a7fc66b888b4478..41b994fb0fb473e3e4a5dd4f8e59ab03
    }
 diff --git a/aurora-main/lib/gx/scene_motion.cpp b/aurora-main/lib/gx/scene_motion.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c526e9de9a307c8373a1d682885f29903fb214f
+index 0000000000000000000000000000000000000000..450d0429c06a939bb1dd327456f63fe4d459f649
 --- /dev/null
 +++ b/aurora-main/lib/gx/scene_motion.cpp
-@@ -0,0 +1,317 @@
+@@ -0,0 +1,460 @@
 +#include "scene_motion.hpp"
 +
 +#include <algorithm>
 +#include <cmath>
++#include <cstring>
 +#include <utility>
 +
 +namespace aurora::gx {
@@ -9372,6 +9456,16 @@ index 0000000000000000000000000000000000000000..2c526e9de9a307c8373a1d682885f299
 +constexpr double SmallestDeterminant = 1e-18;
 +// Cosine of the turn within one frame from which on a part counts as spinning (60 degrees).
 +constexpr float SpinningCosine = 0.5f;
++// How far something new may be from the parts that it moves with, how many of them are asked, and how well a movement
++// has to explain where they were. In guest units, for a part of the usual size.
++constexpr float Nearby = 250.f;
++constexpr size_t MostAsked = 24;
++constexpr double Agreement = 3.0;
++constexpr float LargestScale = 4.f;
++// A part that turned further than this (10 degrees) against the camera, and that hardly any other one agrees with,
++// turned by itself.
++constexpr double OwnTurnCosine = 0.985;
++constexpr uint32_t FewParts = 2;
 +
 +using Matrix4 = std::array<std::array<double, 4>, 4>;
 +
@@ -9396,6 +9490,47 @@ index 0000000000000000000000000000000000000000..2c526e9de9a307c8373a1d682885f299
 +bool finite(const Affine& matrix) noexcept {
 +  return std::ranges::all_of(
 +      matrix.rows, [](const auto& r) { return std::ranges::all_of(r, [](double v) { return std::isfinite(v); }); });
++}
++
++PartsAround::Place place_of(const Mat3x4<float>& pose) noexcept { return {pose.m0.w(), pose.m1.w(), pose.m2.w()}; }
++
++float squared_distance(const PartsAround::Place& a, const PartsAround::Place& b) noexcept {
++  const std::array<float, 3> way{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
++  return way[0] * way[0] + way[1] * way[1] + way[2] * way[2];
++}
++
++float largest_scale(const Mat3x4<float>& pose) noexcept {
++  float squared = 0.f;
++  for (size_t c = 0; c < 3; ++c) {
++    squared = std::max(squared, pose.m0[c] * pose.m0[c] + pose.m1[c] * pose.m1[c] + pose.m2[c] * pose.m2[c]);
++  }
++  return std::sqrt(squared);
++}
++
++// How far from `before` a movement would have had what is at `now`.
++double distance_after(const Affine& motion, const PartsAround::Place& now, const PartsAround::Place& before) noexcept {
++  std::array<double, 3> way{};
++  for (size_t r = 0; r < 3; ++r) {
++    const auto& m = motion.rows[r];
++    way[r] = m[0] * now[0] + m[1] * now[1] + m[2] * now[2] + m[3] - before[r];
++  }
++  return std::hypot(way[0], way[1], way[2]);
++}
++
++// Cosine of the angle between the rotations of two movements.
++double turn_between(const Affine& a, const Affine& b) noexcept {
++  double dot = 0.0;
++  double lengthA = 0.0;
++  double lengthB = 0.0;
++  for (size_t r = 0; r < 3; ++r) {
++    for (size_t c = 0; c < 3; ++c) {
++      dot += a.rows[r][c] * b.rows[r][c];
++      lengthA += a.rows[r][c] * a.rows[r][c];
++      lengthB += b.rows[r][c] * b.rows[r][c];
++    }
++  }
++  const double length = std::sqrt(lengthA * lengthB);
++  return length > 0.0 ? (3.0 * dot / length - 1.0) * 0.5 : 1.0;
 +}
 +
 +double distance_from_camera(const Mat3x4<float>& pose) noexcept {
@@ -9557,6 +9692,97 @@ index 0000000000000000000000000000000000000000..2c526e9de9a307c8373a1d682885f299
 +  return winner != m_candidates.end() ? std::optional{winner->motion} : std::nullopt;
 +}
 +
++void PartsAround::add(uint64_t viewport, const Mat3x4<float>& previous, const Mat3x4<float>& current) {
++  if (!m_parts.empty()) {
++    const auto& last = m_parts.back();
++    if (last.viewport == viewport && std::memcmp(&last.current, &current, sizeof(current)) == 0 &&
++        std::memcmp(&last.previous, &previous, sizeof(previous)) == 0) {
++      return;
++    }
++  }
++  const float scale = largest_scale(current);
++  if (std::isfinite(scale)) {
++    m_parts.push_back({.viewport = viewport,
++                       .previous = previous,
++                       .current = current,
++                       .scale = std::clamp(scale, 1.f, LargestScale),
++                       .decided = std::nullopt});
++  }
++}
++
++std::optional<Affine> PartsAround::motion_at(uint64_t viewport, const Place& place, const Affine* camera) {
++  Part* nearest = nullptr;
++  float shortest = Nearby * Nearby;
++  for (auto& part : m_parts) {
++    const float distance = squared_distance(place_of(part.current), place) / (part.scale * part.scale);
++    if (part.viewport == viewport && distance < shortest) {
++      shortest = distance;
++      nearest = &part;
++    }
++  }
++  if (nearest == nullptr) {
++    return std::nullopt;
++  }
++  if (!nearest->decided) {
++    // Where nothing tells how the camera moved, as in the menus, it stands still.
++    constexpr Affine Still{{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}}}};
++    nearest->decided = decide(*nearest, camera != nullptr ? *camera : Still);
++  }
++  return nearest->decided;
++}
++
++Affine PartsAround::decide(const Part& part, const Affine& camera) {
++  const auto now = place_of(part.current);
++  const auto before = place_of(part.previous);
++  const float reach = Nearby * part.scale;
++  m_near.clear();
++  for (const auto& other : m_parts) {
++    const float distance = squared_distance(place_of(other.current), now);
++    if (other.viewport == part.viewport && distance < reach * reach) {
++      m_near.emplace_back(distance, &other);
++    }
++  }
++  if (m_near.size() > MostAsked) {
++    std::ranges::nth_element(m_near, m_near.begin() + MostAsked, {}, &std::pair<float, const Part*>::first);
++    m_near.resize(MostAsked);
++  }
++  // Where the part was is certain. How what is around it turned is what the others have to agree on.
++  const double agreement = Agreement * part.scale;
++  std::optional<Affine> best;
++  uint32_t most = 0;
++  double calmest = -1.0;
++  for (const auto& [distance, candidate] : m_near) {
++    const auto inverse = Affine::from(candidate->current).inverse();
++    if (!inverse) {
++      continue;
++    }
++    const Affine motion = Affine::from(candidate->previous).after(*inverse);
++    if (!finite(motion) || !(distance_after(motion, now, before) <= agreement)) {
++      continue;
++    }
++    const auto agreeing = static_cast<uint32_t>(std::ranges::count_if(m_near, [&](const auto& entry) {
++      const Part& other = *entry.second;
++      return distance_after(motion, place_of(other.current), place_of(other.previous)) <= agreement;
++    }));
++    const double calm = turn_between(motion, camera);
++    if (agreeing > most || (agreeing == most && calm > calmest)) {
++      best = motion;
++      most = agreeing;
++      calmest = calm;
++    }
++  }
++  if (best && (most > FewParts || calmest >= OwnTurnCosine)) {
++    return *best;
++  }
++  // It went where the part did, and turned as everything does when the camera turns.
++  Affine motion = camera;
++  for (size_t r = 0; r < 3; ++r) {
++    auto& m = motion.rows[r];
++    m[3] = before[r] - (m[0] * now[0] + m[1] * now[1] + m[2] * now[2]);
++  }
++  return motion;
++}
++
 +Mat3x4<float> previous_pose(const Mat3x4<float>& previous, const Mat3x4<float>& current) noexcept {
 +  // The trace of R_previous^T * R_current is 1 + 2 cos(angle); columns carry the scale.
 +  float trace = 0.f;
@@ -9674,10 +9900,10 @@ index 0000000000000000000000000000000000000000..2c526e9de9a307c8373a1d682885f299
 +} // namespace aurora::gx
 diff --git a/aurora-main/lib/gx/scene_motion.hpp b/aurora-main/lib/gx/scene_motion.hpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..07c515afd32757d3db90998067bc7de2258f3cfe
+index 0000000000000000000000000000000000000000..e91cfadc78a677c4066c877b8da59c4d30f92d48
 --- /dev/null
 +++ b/aurora-main/lib/gx/scene_motion.hpp
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,105 @@
 +#pragma once
 +
 +// Where the surfaces of the current frame were in the previous one, for DLSS.
@@ -9688,6 +9914,7 @@ index 0000000000000000000000000000000000000000..07c515afd32757d3db90998067bc7de2
 +#include <cstddef>
 +#include <cstdint>
 +#include <optional>
++#include <utility>
 +#include <vector>
 +
 +namespace aurora::gx {
@@ -9717,6 +9944,37 @@ index 0000000000000000000000000000000000000000..07c515afd32757d3db90998067bc7de2
 +    uint64_t vertices = 0;
 +  };
 +  std::vector<Candidate> m_candidates;
++};
++
++// Finds out how something moved that is new in a frame, and so has no past: a flame moves with the kart that it comes
++// out of. The parts of a kart don't all tell the same. A wheel knows where the kart went, but it turns by itself, and a
++// flame that followed it would be sent around its axle. So the parts around it decide: the movement that explains how
++// most of them got where they are.
++class PartsAround {
++public:
++  using Place = std::array<float, 3>;
++
++  // A part that was found in both frames. Draws that only have another material than the one before count once.
++  void add(uint64_t viewport, const Mat3x4<float>& previous, const Mat3x4<float>& current);
++  // From the current view space into the previous one, for something at `place`. `camera` is how the camera moved, if
++  // that is known. Empty if nothing is near.
++  [[nodiscard]] std::optional<Affine> motion_at(uint64_t viewport, const Place& place, const Affine* camera);
++  void clear() noexcept { m_parts.clear(); }
++
++private:
++  struct Part {
++    uint64_t viewport = 0;
++    Mat3x4<float> previous{};
++    Mat3x4<float> current{};
++    // How much larger than usual it is drawn: a kart may have grown.
++    float scale = 1.f;
++    // What the parts around it decided, once it was asked for.
++    std::optional<Affine> decided;
++  };
++  [[nodiscard]] Affine decide(const Part& part, const Affine& camera);
++
++  std::vector<Part> m_parts;
++  std::vector<std::pair<float, const Part*>> m_near;
 +};
 +
 +// Whether the camera turned so far within one frame that hardly anything in the picture was in the previous one, as
