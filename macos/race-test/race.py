@@ -3,7 +3,8 @@
 # with Enhanced Frame Interpolation on. race.py <data> <new work folder> [--packs Luminous,Classic] [--cases pace,filled]      (race.sh does everything)
 #   pace     how many pictures and steps a second and how evenly they come: Luminous at the rate of this computer's display, Classic as if the display had 144 Hz. There is no window: each picture waits for its
 #            moment and counts as shown, so this says what the game delivers, not what the display does with it.
-#   filled   every second step is left out, and the picture filled in for it is compared with the real one, which the game drew as well (as if the display had 120 Hz)
+#   filled   every second step is left out, and the picture filled in for it is compared with the real one, which the game drew as well (as if the display had 120 Hz): the whole picture, and the item roulette
+#            by itself, which is only a small part of it (1.10.0: it turned back at every item, and the whole picture didn't tell)
 # The pack is the genuine one; A is pressed every 1.5 s by the program itself (LCL_KEYS): license, menus, first cup, race; there A is held. Every program gets a new NAND and no saves, so that no setting of the
 # player ("Boot To Retro WFC") can lead online; a program whose login code says a word is ended at once. Pictures are frames the program writes itself.
 import csv, glob, os, re, shutil, subprocess, sys, time
@@ -69,6 +70,24 @@ def away(A, B): # how far apart two pictures are, 0 to 255: the largest differen
     for k in range(0, h, 3):
         o = k * w * 4; u, v = x[o:o + w * 4], y[o:o + w * 4]; d = [max(abs(p - q), abs(g - i), abs(l - m)) for p, q, g, i, l, m in zip(u[0::12], v[0::12], u[1::12], v[1::12], u[2::12], v[2::12])]; s += sum(d); n += len(d)
     return s / n
+def window(P): w, h = P[0], P[1]; return 48 * w // 892, 156 * w // 892, 14 * h // 456, 136 * h // 456 # where the item window is
+def away_there(A, B): # the same as away, in the item window: every second pixel of every second row
+    w = A[0]; x0, x1, y0, y1 = window(A); s = n = 0
+    for k in range(y0, y1, 2):
+        o = (k * w + x0) * 4; e = (k * w + x1) * 4; u, v = A[3][o:e], B[3][o:e]; d = [max(abs(p - q), abs(g - i), abs(l - m)) for p, q, g, i, l, m in zip(u[0::8], v[0::8], u[1::8], v[1::8], u[2::8], v[2::8])]; s += sum(d); n += len(d)
+    return s / n
+def strip(r, name, rows): # item windows: the real one, the filled-in one and the next one, twice as large, next to each other; one row for each
+    lines = []
+    for three in rows:
+        w, kind = three[0][0], three[0][2]; x0, x1, y0, y1 = window(three[0])
+        for k in range(y0, y1):
+            line = b''
+            for P in three:
+                o = (k * w + x0) * 4; u = bytearray(P[3][o:o + (x1 - x0) * 4])
+                if kind == 'rgba': u[0::4], u[2::4] = u[2::4], u[0::4]
+                line += b''.join(bytes(u[i:i + 4]) * 2 for i in range(0, len(u), 4))
+            lines += [line, line]
+    body = b''.join(reversed(lines)); le = lambda v: v.to_bytes(4, 'little'); open(j(r.o, name), 'wb').write(b'BM' + le(54 + len(body)) + le(0) + le(54) + le(40) + le(len(lines[0]) // 4) + le(len(lines)) + b'\1\0\x20\0' + le(0) * 6 + body)
 def sheet(r, name, A, B): # the real one | the filled-in one | where they differ, four times as strong
     w, h, kind, x = A; y = B[3]; rows = []
     for k in range(h - 1, -1, -1):
@@ -78,20 +97,29 @@ def sheet(r, name, A, B): # the real one | the filled-in one | where they differ
         rows.append(bytes(u) + bytes(v) + bytes(d))
     body = b''.join(rows); le = lambda v: v.to_bytes(4, 'little'); open(j(r.o, name), 'wb').write(b'BM' + le(54 + len(body)) + le(0) + le(54) + le(40) + le(3 * w) + le(h) + b'\1\0\x20\0' + le(0) * 6 + body)
 def filled(r): # frame t is left out of the interpolation, the first picture of frame t + 1 is what is filled in for it
-    rows = []
-    for f in sorted(glob.glob(j(r.o, 'dump', '*_p1_*.raw'))):
+    rows, turning, shown = [], [], []; rolls = {int(l.split()[0]) for l in open(j(r.o, 'dump', 'notes.txt')) if l.split()[1:] == ['roll']} # the program says when both item pictures changed
+    for number, f in enumerate(sorted(glob.glob(j(r.o, 'dump', '*_p1_*.raw')))):
         t = int(os.path.basename(f)[:6])
         if os.path.getmtime(f) < r.race + FROM or t & 1: continue
         real, mid, new = load(r, t - 1, 'p0'), load(r, t, 'p0'), load(r, t, 'p1')
-        if real and mid and new: rows.append((away(real, mid), away(real, new), t))
+        if not (real and mid and new): continue
+        if number % 5 == 0: rows.append((away(real, mid), away(real, new), t))
+        if t in rolls:
+            turning.append((away_there(real, mid), away_there(real, new), t))
+            if len(turning) % 2 == 1 and len(shown) < 6: shown.append((real, mid, new))
     if len(rows) < 8: return False, 'only %d pictures to compare' % len(rows)
     e, n = (sum(x[i] for x in rows) / len(rows) for i in (0, 1)); worst = max(rows); moved = [x for x in rows if x[1] > 2] or rows; best = min(moved, key=lambda x: x[0] / x[1])
     print('     %d filled-in pictures against the real ones, 0 to 255: %.2f off on average (the next picture instead: %.2f); worst %.2f of %.2f, at frame %d' % (len(rows), e, n, worst[0], worst[1], worst[2]))
     for name, x in (('worst.bmp', worst), ('best.bmp', best)): sheet(r, name, load(r, x[2] - 1, 'p0'), load(r, x[2], 'p0'))
-    return e < n * .6, 'filled-in pictures are close to the real ones' if e < n * .6 else 'filled-in pictures are NOT close to the real ones'
+    good = e < n * .6; say = 'filled-in pictures are %s to the real ones' % ('close' if good else 'NOT close'); r.rolled = len(turning) >= 4
+    if r.rolled:
+        a, b = (sum(x[i] for x in turning) / len(turning) for i in (0, 1)); evenly = a < b * .5; good = good and evenly; strip(r, 'roulette.bmp', shown)
+        print('     the item roulette, %d filled-in pictures where the next item came in: %.1f off (the next picture instead: %.1f)' % (len(turning), a, b)); say += ', the roulette %s' % ('turns on evenly' if evenly else 'does NOT turn on evenly')
+    else: print('     no item roulette in this race (%d pictures of one)' % len(turning))
+    return good, say
 bad = 0
 for case in cases:
-    env = {'pace': {'Luminous': {}, 'Classic': {'FPS_DEV_REFRESH': '144'}}, 'filled': {p: {'FPS_DEV_REFRESH': '120', 'FPS_DEV_DOUBLE': '1', 'DLSS_DUMP_FROM': '2401', 'DLSS_DUMP_EVERY': '40', 'DLSS_DUMP_COUNT': '2'} for p in FOLDER}}[case]
+    env = {'pace': {'Luminous': {}, 'Classic': {'FPS_DEV_REFRESH': '144'}}, 'filled': {p: {'FPS_DEV_REFRESH': '120', 'FPS_DEV_DOUBLE': '1', 'DLSS_DUMP_FROM': '2401', 'DLSS_DUMP_EVERY': '8', 'DLSS_DUMP_COUNT': '2'} for p in FOLDER}}[case]
     runs = [start(p, case, dict(env[p], **({'DLSS_DUMP': j(work, case + '_' + p, 'dump')} if case == 'filled' else {}))) for p in packs]; print('== %s: %d programs started' % (case, len(runs)), flush=True); play(runs)
     for r in runs:
         x = console(r); crash = [j(d, n) for d, _, fs in os.walk(j(r.o, 'UserData', 'Logs')) for n in fs if n == 'crash_summary.json']; ok, say = r.end == 'ok' and not crash, r.end
@@ -101,4 +129,5 @@ for case in cases:
         for c in crash: print(open(c, errors='replace').read()[:1500])
         if not ok: print('\n'.join('     ' + l[:200] for l in x.splitlines()[-30:]))
         for f in glob.glob(j(r.o, 'dump', '*.raw')): os.remove(f)
+    if case == 'filled' and not any(getattr(r, 'rolled', False) for r in runs): bad += 1; print('FAIL no pack hit an item box in this run, so the roulette was not tested: run it again with --cases filled')
 print('ALL PASSED: now look at the pictures, they must show a race with a running clock' if not bad else '%d FAILED' % bad); sys.exit(bad)
