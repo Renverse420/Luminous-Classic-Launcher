@@ -254,10 +254,12 @@ public sealed partial class NativeBuildService(
             && info.RendererFailed != RendererPatch.Fingerprint
             && (reasons.Count > 0 || !_staysAsBuilt.ContainsKey(pack.Id))
         )
-            reasons.Add(info.Renderer.Length == 0 ? "the launcher's frame rates are new" : "this launcher version draws it in a newer way");
+            reasons.Add(
+                info.Renderer.Length == 0 ? "Enhanced Frame Interpolation is new" : "this launcher version draws it in a newer way"
+            );
         var parts = info.GameId + (info.RetroWfc ? "" : ", without Retro WFC");
         if (info.Renderer.Length == 0)
-            parts += UsesDlss ? ", without the launcher's frame rates and DLSS" : ", without the launcher's frame rates";
+            parts += UsesDlss ? ", without Enhanced Frame Interpolation and DLSS" : ", without Enhanced Frame Interpolation";
         else if (UsesDlss)
             parts += ", with DLSS";
         var failure = info.RendererError.Length == 0 ? "" : $" Building with them failed: {info.RendererError}";
@@ -404,13 +406,13 @@ public sealed partial class NativeBuildService(
                 rate.ToString(CultureInfo.InvariantCulture)
             );
             if (text is null)
-                return Fail($"{ConfigPath(pack)} was changed by hand. Set the frame rate in the game (F10) or in that file.");
+                return Fail($"{ConfigPath(pack)} was changed by hand. Set Enhanced Frame Interpolation in the game (F10) or in that file.");
             WriteConfigFile(ConfigPath(pack), text);
             return Ok();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new OperationError { Message = $"The frame rate could not be saved: {ex.Message}", Exception = ex };
+            return new OperationError { Message = $"Enhanced Frame Interpolation could not be changed: {ex.Message}", Exception = ex };
         }
     }
 

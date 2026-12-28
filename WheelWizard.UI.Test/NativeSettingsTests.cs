@@ -207,10 +207,7 @@ public class NativeSettingsTests
         launcher.Native.GetFrameRate(Packs.Classic).Returns(144u);
         launcher.Native.SetFrameRate(default!, default).ReturnsForAnyArgs(Ok());
         launcher.Open<OtherSettings>();
-        Assert.Equal(
-            (2, "60 FPS (the game's own)"),
-            (launcher.FrameRate("Luminous")!.ItemCount, launcher.FrameRate("Luminous")!.SelectedItem)
-        );
+        Assert.Equal((2, "Off (60 FPS)"), (launcher.FrameRate("Luminous")!.ItemCount, launcher.FrameRate("Luminous")!.SelectedItem));
         Assert.Equal((3, "144 FPS"), (launcher.FrameRate("Classic")!.ItemCount, launcher.FrameRate("Classic")!.SelectedItem));
         Assert.Empty(PageReach.FindUnreachable(launcher.Window));
         launcher.Native.DidNotReceiveWithAnyArgs().SetFrameRate(default!, default);

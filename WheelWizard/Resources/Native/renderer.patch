@@ -761,7 +761,7 @@ index be7e44a200068923ca6a6dfef6b78ba99c708620..ba1b8183d485686c2cd703b687294624
      // Enough for a multi-frame stall at 360 FPS; the trace drops rows past this.
      static std::array<AuroraPresentSample, 256> presents{};
 diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
-index 615922e03a47756abc20560642f186798540b67d..b94d04de1d714b2387a0a53601b36bb8e92c89ac 100644
+index 615922e03a47756abc20560642f186798540b67d..293cc70aa926ec16425c0d2d126d6947f0e34468 100644
 --- a/runtime/src/settings_overlay.cpp
 +++ b/runtime/src/settings_overlay.cpp
 @@ -95,22 +95,9 @@ bool g_audioMuted = RuntimeConfigFile::AudioMuted(false);
@@ -982,13 +982,13 @@ index 615922e03a47756abc20560642f186798540b67d..b94d04de1d714b2387a0a53601b36bb8
          ImGui::TextDisabled(
              "Requests the closest native-resolution display mode to the output frame "
 -            "rate (60 Hz, or the frame interpolation target).");
-+            "rate (60 Hz, or the frame rate below).");
++            "rate (60 Hz, or what is picked for Enhanced Frame Interpolation).");
      }
 -    constexpr std::array<const char*, kFrameInterpolationTargetFps.size()> kFrameInterpolationModes{
 -        "Off", "120 FPS", "180 FPS", "240 FPS", "300 FPS", "360 FPS",
 +    const auto frameRateLabel = [](uint32_t frameRate) -> std::string {
 +        if (frameRate == 0) {
-+            return "60 FPS (original)";
++            return "Off (60 FPS)";
 +        }
 +        if (frameRate == AURORA_INTERPOLATION_DISPLAY_RATE) {
 +            const double refreshRate = aurora_get_display_refresh_rate();
@@ -1022,7 +1022,7 @@ index 615922e03a47756abc20560642f186798540b67d..b94d04de1d714b2387a0a53601b36bb8
 +            ImGui::SetItemDefaultFocus();
 +        }
 +    };
-+    if (ImGui::BeginCombo("Frame rate", frameRateLabel(g_frameRate).c_str())) {
++    if (ImGui::BeginCombo("Enhanced Frame Interpolation", frameRateLabel(g_frameRate).c_str())) {
 +        for (const uint32_t frameRate : kFrameRates) {
 +            offerFrameRate(frameRate);
 +        }
@@ -1132,6 +1132,15 @@ index 615922e03a47756abc20560642f186798540b67d..b94d04de1d714b2387a0a53601b36bb8
                             PerSecond(missed, covered));
      }
      ImGui::Text("game thread busy avg %.2f / max %.2f ms (budget %.2f ms, %.0f%% used)", busyAverage, busyWorst,
+@@ -1651,7 +1817,7 @@ void DrawGameFrameSection() {
+ }
+ 
+ void DrawInterpolationSection(uint32_t targetFps) {
+-    SectionHeader("Frame interpolation");
++    SectionHeader("Enhanced Frame Interpolation");
+     AuroraFrameInterpolationDiagnostics diagnostics{};
+     aurora_get_frame_interpolation_diagnostics(&diagnostics);
+     UpdateInterpolationRates(diagnostics);
 @@ -1667,11 +1833,15 @@ void DrawInterpolationSection(uint32_t targetFps) {
          g_matchHistoryWrite = (g_matchHistoryWrite + 1) % g_matchHistory.size();
      }

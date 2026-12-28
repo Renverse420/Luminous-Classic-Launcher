@@ -88,7 +88,7 @@ public class PackLauncherTests
         _native.Received(1).Launch(Packs.Luminous);
         _presentation
             .Received(notes)
-            .Warn(Arg.Is<string>(note => note.Contains("without the launcher's frame rates") && note.Contains("Rebuild")));
+            .Warn(Arg.Is<string>(note => note.Contains("without Enhanced Frame Interpolation") && note.Contains("Rebuild")));
     }
 
     /// <summary>A build that failed is no reason not to play, as long as the game that is there still goes with the pack.</summary>

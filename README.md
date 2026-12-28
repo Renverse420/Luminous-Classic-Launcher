@@ -132,23 +132,23 @@ A build takes a few minutes the first time and about a minute after a pack updat
 
 `LCL_WIICOMPILED_SETUP` points the launcher at a local copy of the setup (still checked against the SHA-256).
 
-### Frame rates above 60
+### Enhanced Frame Interpolation
 
-Mario Kart Wii takes 60 steps a second, and everything in it counts them: speed, boosts, items, ghosts, online races. More steps would be another game, so the native version draws more pictures instead: the whole scene once more for the moment each picture is seen at, with karts, wheels, characters, items, sparks, the track's moving parts and the HUD at their places in between.
+Mario Kart Wii takes 60 steps a second, and everything in it counts them: speed, boosts, items, ghosts, online races. More steps would be another game, so Enhanced Frame Interpolation draws more pictures instead: the whole scene once more for the moment each picture is seen at, with karts, wheels, characters, items, sparks, the track's moving parts and the HUD at their places in between.
 
-![The Frame rate row in Settings > Packs](docs/images/packs-frame-rate.jpg)
+![Enhanced Frame Interpolation in Settings > Packs](docs/images/packs-enhanced-frame-interpolation.jpg)
 
-- Settings > Packs has the choice for each pack: the game's own 60, or **My monitor** for as many as it shows. In the game, F10 > Graphics has more numbers, and **Delay**: the smoothest pictures are shown about a step (17 ms) later, the shorter delays show where things are about to be.
+- Settings > Packs has the choice for each pack: off, or **My monitor** for as many pictures as it shows. In the game, F10 > Graphics has more numbers, and **Delay**: the smoothest pictures are shown about a step (17 ms) later, the shorter delays show where things are about to be.
 - A computer that can't keep up gets fewer pictures, never fewer than the game's own. The game always keeps its speed.
 - WiiCompiled can already draw up to five pictures between two steps, but wheels, effects, moving textures and the HUD stay at 60 there, and only monitors with a multiple of 60 Hz show them evenly. What the launcher changes for this is in one file, `Resources/Native/renderer.patch`: in WiiCompiled's runtime and in aurora, the part of it that draws. `RendererPatch.cs` puts it into the workspace before each build. Every file is checked against its git id first, so another version of WiiCompiled is never half changed. Should a build with these changes fail on a computer, the launcher takes them out again and builds the game as WiiCompiled made it. Settings > Packs then says what went wrong; the next builds and Rebuild try them again. And when a computer can't build at all, the game that was built before starts as it is, as long as only something new in the launcher is missing in it.
 - WiiCompiled's setup for Windows has aurora ready-made, without these changes, so the launcher compiles aurora along with the game there. That makes a build a little longer.
 
 ### NVIDIA DLSS
 
-On Windows with an NVIDIA RTX card, Settings > Packs has a switch for NVIDIA DLSS in the native version of both packs. Nobody else sees it, in the game's menu neither, and nothing changes for them. WiiCompiled has no DLSS: it is in the same file of changes as the frame rates above.
+On Windows with an NVIDIA RTX card, Settings > Packs has a switch for NVIDIA DLSS in the native version of both packs. Nobody else sees it, in the game's menu neither, and nothing changes for them. WiiCompiled has no DLSS: it is in the same file of changes as Enhanced Frame Interpolation.
 
 - NVIDIA's own files (`nvngx_dlss.dll`, `nvngx_dlssg.dll` and the license, 66 MB) are not in the launcher or its releases. When DLSS is switched on, the launcher downloads them from [NVIDIA's repository](https://github.com/NVIDIA/DLSS) at a pinned commit, checks their SHA-256 and keeps them in `Native\DLSS` (`NvidiaDlss.cs`). They are under NVIDIA's license, which the question before the download links to and which only an adult can accept. Switching DLSS off deletes them.
-- DLSS is on from the next start of the game, with its "Quality" setting, or with "DLAA" for a player who had set the game's resolution to 4x or more: DLAA draws all of the window's pixels, "Quality" two thirds of its width and height. A player who had already picked another setting, or "Off", in the game keeps that. F10 in the game changes it and turns on DLSS frame generation, which needs an RTX 40 or 50 card and a screen with more than 60 Hz. It takes the place of the frame rate above: NVIDIA's network guesses the pictures between two steps, instead of the game drawing them. While DLSS is on, the game's own Resolution setting has no effect. Without NVIDIA's files, or on a computer without such a card, the same program plays without DLSS.
+- DLSS is on from the next start of the game, with its "Quality" setting, or with "DLAA" for a player who had set the game's resolution to 4x or more: DLAA draws all of the window's pixels, "Quality" two thirds of its width and height. A player who had already picked another setting, or "Off", in the game keeps that. F10 in the game changes it and turns on DLSS frame generation, which needs an RTX 40 or 50 card and a screen with more than 60 Hz. It takes the place of Enhanced Frame Interpolation: NVIDIA's network guesses the pictures between two steps, instead of the game drawing them. While DLSS is on, the game's own Resolution setting has no effect. Without NVIDIA's files, or on a computer without such a card, the same program plays without DLSS.
 
 The launcher and the packs are not made or endorsed by NVIDIA. `LCL_DLSS_FOLDER` points the launcher at a folder with local copies of NVIDIA's files (still checked against the SHA-256).
 

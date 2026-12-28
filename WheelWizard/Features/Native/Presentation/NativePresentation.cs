@@ -59,7 +59,7 @@ public sealed class NativePresentation(
                         + "Direct Connection, together with Dolphin and Wii players.\n\nIn the game, F10 "
                         + (OperatingSystem.IsMacOS() ? "(Fn+F10 on most Mac keyboards) " : "")
                         + "opens its settings: pick your controller or the keyboard there. The game starts with 60 FPS; for as many as your screen "
-                        + "shows, change the frame rate there or in Settings > Packs."
+                        + "shows, turn on Enhanced Frame Interpolation there or in Settings > Packs."
                         + (
                             native.CanUseDlss && !native.UsesDlss
                                 ? "\n\nWith your NVIDIA RTX card the game can also use DLSS for a sharper picture: you can switch it on in Settings > Packs."

@@ -25,7 +25,7 @@ public static class NativePlay
     /// <summary>What a player has to hear after a build, or null: this computer couldn't build in what the launcher adds to the renderer.</summary>
     public static string? NoteAfterBuild(PackDefinition pack, NativeBuildStatus status) =>
         status is { State: NativeBuildState.Ready, Info.RendererFailed.Length: > 0 }
-            ? $"{pack.Title} was built, but without the launcher's frame rates and without DLSS: something went wrong with them. "
+            ? $"{pack.Title} was built, but without Enhanced Frame Interpolation and DLSS: something went wrong with them. "
                 + "Settings > Packs says what, and Rebuild there tries it again."
             : null;
 

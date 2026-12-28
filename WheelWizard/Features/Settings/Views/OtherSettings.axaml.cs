@@ -280,11 +280,7 @@ public partial class OtherSettings : UserControl
     // The game's own setting (F10 > Graphics), so what is picked there stands here
     private Control BuildFrameRateRow(PackDefinition pack, uint rate)
     {
-        List<(uint Rate, string Name)> choices =
-        [
-            (NativeFrameRate.OfTheGame, "60 FPS (the game's own)"),
-            (NativeFrameRate.OfTheScreen, "My monitor"),
-        ];
+        List<(uint Rate, string Name)> choices = [(NativeFrameRate.OfTheGame, "Off (60 FPS)"), (NativeFrameRate.OfTheScreen, "My monitor")];
         if (choices.All(choice => choice.Rate != rate))
             choices.Add((rate, $"{rate} FPS"));
         var dropdown = new Dropdown
@@ -311,7 +307,7 @@ public partial class OtherSettings : UserControl
             MessageTranslationHelper.ShowMessage(result.Error);
         };
         return Row(
-            "Frame rate",
+            "Enhanced Frame Interpolation",
             "The native version can draw as many pictures as your monitor shows, so everything moves more smoothly. The game itself keeps its speed. "
                 + "In the game, F10 > Graphics has more choices.",
             dropdown,
