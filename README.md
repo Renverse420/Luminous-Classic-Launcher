@@ -52,7 +52,7 @@ Everything goes through the pack's `My Stuff` folder: the pack itself stays as i
 
 ### Native version (experimental)
 
-On Windows and macOS, Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. On Windows with an NVIDIA RTX card it can use NVIDIA DLSS. See [below](#native-version-wiicompiled).
+On Windows and macOS, Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with [WiiCompiled](https://github.com/patchzyy/Wiicompiled), and Play then starts it without Dolphin. It can show as many pictures a second as your monitor does, and on Windows with an NVIDIA RTX card it can use NVIDIA DLSS. See [below](#native-version-wiicompiled).
 
 | Luminous Redux as a Windows program | CTGP Classic as a Windows program |
 | :---: | :---: |
@@ -116,7 +116,7 @@ The C# namespaces are still `WheelWizard.*`, so fixes from upstream stay easy to
 
 WiiCompiled by patchzyy (GPL-3.0) translates Mario Kart Wii's PowerPC code into C++ and compiles it, on the player's own computer from their own disc. The launcher uses it for the packs:
 
-1. It downloads WiiCompiled's official setup (`WiiCompiled-Setup.exe` or `WiiCompiled-Setup-macos.run` of the pinned release, checked against its SHA-256) and unpacks the payload glued to it: the translator, CMake, Ninja, nodtool and the build workspace, on Windows also the LLVM compiler. A Mac compiles with Apple's Command Line Tools; without them the launcher offers to open Apple's installer. Of WiiCompiled itself, the launcher and its releases only have what it changes in WiiCompiled's source code (`Features/Native`, `Resources/Native/dlss.patch`), and no other mod is downloaded.
+1. It downloads WiiCompiled's official setup (`WiiCompiled-Setup.exe` or `WiiCompiled-Setup-macos.run` of the pinned release, checked against its SHA-256) and unpacks the payload glued to it: the translator, CMake, Ninja, nodtool and the build workspace, on Windows also the LLVM compiler. A Mac compiles with Apple's Command Line Tools; without them the launcher offers to open Apple's installer. Of WiiCompiled itself, the launcher and its releases only have what it changes in WiiCompiled's source code (`Features/Native`, `Resources/Native/renderer.patch`), and no other mod is downloaded.
 2. It extracts the game from the disc image set in the launcher (unmodified PAL, NTSC-U, NTSC-J or NTSC-K). WiiCompiled has no project for the Korean game, so the launcher brings its own (`Resources/Native/Korea`, `KoreanDisc.cs`): a map of the disc's functions and an address table, both made by comparing the Korean disc's code with the PAL disc's.
 3. It adds a profile per installed pack to WiiCompiled's project for that disc (the pack's `CodeR.pul`, its Riivolution XML and save choice; the mod profile WiiCompiled ships with is switched off), translates the game and the pack's code, and compiles the program (`Features/Native`). The Windows setup ships its libraries precompiled; on a Mac the first build of each pack downloads their source code from their projects, at the versions WiiCompiled pins, and compiles them too. The translator gets a copy of `CodeR.pul` that `KamekCode` prepared; the installed pack stays as it is:
    - Every function the game reaches through a pointer gets a branch entry of its own. The translator takes only those for certain and guesses the others, and a call to one it missed ends the program.
@@ -132,15 +132,45 @@ A build takes a few minutes the first time and about a minute after a pack updat
 
 `LCL_WIICOMPILED_SETUP` points the launcher at a local copy of the setup (still checked against the SHA-256).
 
+### Enhanced Frame Interpolation
+
+Mario Kart Wii takes 60 steps a second, and everything in it counts them: speed, boosts, items, ghosts, online races. More steps would be another game, so Enhanced Frame Interpolation draws more pictures instead: the whole scene once more for the moment each picture is seen at, with karts, wheels, characters, items, sparks, the track's moving parts and the HUD at their places in between.
+
+![Enhanced Frame Interpolation in Settings > Packs](docs/images/packs-enhanced-frame-interpolation.jpg)
+
+- Settings > Packs has the choice for each pack: off, or **My monitor** for as many pictures as it shows. In the game, F10 > Graphics has more numbers, and **Delay**: the smoothest pictures are shown about a step (17 ms) later, the shorter delays show where things are about to be.
+- A computer that can't keep up gets fewer pictures, never fewer than the game's own. The game always keeps its speed.
+- WiiCompiled can already draw up to five pictures between two steps, but wheels, effects, moving textures and the HUD stay at 60 there, and only monitors with a multiple of 60 Hz show them evenly. What the launcher changes for this is in one file, `Resources/Native/renderer.patch`: in WiiCompiled's runtime and in aurora, the part of it that draws. `RendererPatch.cs` puts it into the workspace before each build. Every file is checked against its git id first, so another version of WiiCompiled is never half changed. Should a build with these changes fail on a computer, the launcher takes them out again and builds the game as WiiCompiled made it. Settings > Packs then says what went wrong; the next builds and Rebuild try them again. And when a computer can't build at all, the game that was built before starts as it is, as long as only something new in the launcher is missing in it.
+- WiiCompiled's setup for Windows has aurora ready-made, without these changes, so the launcher compiles aurora along with the game there. That makes a build a little longer.
+
 ### NVIDIA DLSS
 
-On Windows with an NVIDIA RTX card, Settings > Packs has a switch for NVIDIA DLSS in the native version of both packs. Nobody else sees it, and nothing changes for them.
+On Windows with an NVIDIA RTX card, Settings > Packs has a switch for NVIDIA DLSS in the native version of both packs. Nobody else sees it, not even in the game's menu, and nothing changes for them. WiiCompiled has no DLSS: it is in the same file of changes as Enhanced Frame Interpolation.
 
-- WiiCompiled has no DLSS. The launcher brings its own changes to WiiCompiled's source code along (`Resources/Native/dlss.patch`: to WiiCompiled's runtime and to aurora, the part of it that draws). `DlssSource.cs` puts them into the workspace before a build with DLSS and takes them out again before one without. Every file is checked against its git id first, so another version of WiiCompiled stops the build instead of being half changed. WiiCompiled's setup has aurora ready-made, without DLSS, so a build with DLSS compiles aurora as well and takes a little longer.
 - NVIDIA's own files (`nvngx_dlss.dll`, `nvngx_dlssg.dll` and the license, 66 MB) are not in the launcher or its releases. When DLSS is switched on, the launcher downloads them from [NVIDIA's repository](https://github.com/NVIDIA/DLSS) at a pinned commit, checks their SHA-256 and keeps them in `Native\DLSS` (`NvidiaDlss.cs`). They are under NVIDIA's license, which the question before the download links to and which only an adult can accept. Switching DLSS off deletes them.
-- A native version that was built without DLSS is built again before its next start. DLSS is then on, with its "Quality" setting, or with "DLAA" for a player who had set the game's resolution to 4x or more: DLAA draws all of the window's pixels, "Quality" two thirds of its width and height. A player who had already picked another setting, or "Off", in the game keeps that. F10 in the game changes it and turns on DLSS frame generation, which needs an RTX 40 or 50 card and a screen with more than 60 Hz. While DLSS is on, the game's own Resolution setting has no effect. Without NVIDIA's files, or on a computer without such a card, the same program plays without DLSS.
+- DLSS is on from the next start of the game, with its "Quality" setting, or with "DLAA" for a player who had set the game's resolution to 4x or more: DLAA draws all of the window's pixels, "Quality" two thirds of its width and height. A player who had already picked another setting, or "Off", in the game keeps that. F10 in the game changes it and turns on DLSS frame generation, which needs an RTX 40 or 50 card and a screen with more than 60 Hz. It takes the place of Enhanced Frame Interpolation: NVIDIA's network guesses the pictures between two steps, instead of the game drawing them. While DLSS is on, the game's own Resolution setting has no effect. Without NVIDIA's files, or on a computer without such a card, the same program plays without DLSS.
 
 The launcher and the packs are not made or endorsed by NVIDIA. `LCL_DLSS_FOLDER` points the launcher at a folder with local copies of NVIDIA's files (still checked against the SHA-256).
+
+## Credits
+
+- [Wheel Wizard](https://github.com/TeamWheelWizard/WheelWizard) by Patchzy, WantToBeeMe and contributors: this launcher is a modified version of it ([more above](#based-on-wheel-wizard)).
+- [WiiCompiled](https://github.com/patchzyy/Wiicompiled) by patchzyy: the native version of the packs. Its graphics come from [aurora](https://github.com/encounter/aurora) by Luke Street (encounter) and contributors, on top of Google's [Dawn](https://dawn.googlesource.com/dawn). WiiCompiled lists [everything else it uses](https://github.com/patchzyy/Wiicompiled/blob/main/THIRD-PARTY-NOTICES.md).
+- [Dolphin](https://github.com/dolphin-emu/dolphin): the emulator the launcher sets up and starts.
+- The [Retro Rewind Team](https://github.com/Retro-Rewind-Team) and [WiiLink](https://wfc.wiilink.ca): Retro WFC and its list of rooms.
+- [GameBanana](https://gamebanana.com/games/5896) and everyone who shares mods there: the Mods page.
+- [NVIDIA](https://github.com/NVIDIA/DLSS): DLSS.
+- Erin: CTGP Classic's artwork.
+- The packs have [a list of their own](https://github.com/Renverse420/CTGP-C-Luminous-Pulsar#credits).
+
+What is known about the inside of the game, and what the changes to the native version are built on, comes from:
+
+- The [Mario Kart Wii decompilation](https://github.com/riidefi/mkw) by riidefi and contributors, also in [snailspeed3's repository](https://github.com/snailspeed3/mkw).
+- [mkw-structures](https://github.com/SeekyCt/mkw-structures) by SeekyCt (Seeky) and contributors.
+- The community's [Ghidra project](https://drive.google.com/drive/folders/1I1VRfeut3NtPeddePutfAaZhduVdKhhc) of the game, which the MKW-SP team points to: names for its functions and structures.
+- [Mario Kart Wii - Service Pack](https://github.com/mkw-sp/mkw-sp) by Pablo Stebler and the MKW-SP team, whose source shows how much of the game works.
+- [Star's symbol map](https://mkwii.com/showthread.php?tid=922).
+- The [Custom Mario Kart Wiiki](https://wiki.tockdom.com/wiki/Main_Page): the game's file formats and its network protocol.
 
 ## Building
 
@@ -157,6 +187,6 @@ For tests on one PC, `LCL_RELEASES_URL` points the launcher at another list of p
 
 GNU General Public License v3.0, see [LICENSE](LICENSE). You are free to use, modify and distribute this software, provided any derivative works are also licensed under the GPL v3.0.
 
-The changes for NVIDIA DLSS (`WheelWizard/Resources/Native/dlss.patch`) hold parts of [WiiCompiled](https://github.com/patchzyy/Wiicompiled) (GPL-3.0) and of [aurora](https://github.com/encounter/aurora) (Copyright (c) 2022 Luke Street, MIT License, printed at the top of that file).
+The changes to the renderer (`WheelWizard/Resources/Native/renderer.patch`) hold parts of [WiiCompiled](https://github.com/patchzyy/Wiicompiled) (GPL-3.0) and of [aurora](https://github.com/encounter/aurora) (Copyright (c) 2022 Luke Street, MIT License, printed at the top of that file).
 
 CTGP Classic's scene, with the winged shell, is based on the screen Erin drew for the pack's Wii launcher. Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Fonts under the SIL Open Font License 1.1: Inter in the launcher, Roboto in the picture of the Mac disk image.

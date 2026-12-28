@@ -219,9 +219,9 @@ public class NativeTests
     }
 
     [Fact]
-    public void ConfigToml_SetsThePaths_AndKeepsTheProgramsOwnSettings()
+    public void Config_SetsThePaths_AndKeepsTheProgramsOwnSettings()
     {
-        var first = NativeBuildService.ConfigToml(null, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Luminous\LumReduxBETA");
+        var first = NativeConfig.ForStart(null, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Luminous\LumReduxBETA");
         Assert.Equal(
             "[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Luminous/LumReduxBETA\"]\n",
             first
@@ -230,7 +230,7 @@ public class NativeTests
         // The program saved its graphics settings and an old disc path; a rebuild changes only the three paths
         var saved =
             "[graphics]\nbackend = \"d3d12\"\n\n[paths]\ndvd_root = \"D:/old\"\nretro_rewind_root = \"\"\n\n[input]\nport0 = \"keyboard\"\n";
-        var updated = NativeBuildService.ConfigToml(saved, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Classic\ctgpclassicB");
+        var updated = NativeConfig.ForStart(saved, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Classic\ctgpclassicB");
         Assert.Equal(
             "[graphics]\nbackend = \"d3d12\"\n\n[paths]\ndvd_root = \"C:/Native/Disc/data\"\nnand_root = \"C:/Native/NAND\"\noverlay_roots = [\"C:/Packs/Classic/ctgpclassicB\"]\nretro_rewind_root = \"\"\n\n[input]\nport0 = \"keyboard\"\n",
             updated
@@ -238,10 +238,10 @@ public class NativeTests
     }
 
     [Fact]
-    public void ConfigToml_WithDlss_NamesNvidiasFiles_AndSwitchesItOnOnce()
+    public void Config_WithDlss_NamesNvidiasFiles_AndSwitchesItOnOnce()
     {
         static string Config(string? existing, string? dlss) =>
-            NativeBuildService.ConfigToml(existing, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Luminous\LumReduxBETA", dlss);
+            NativeConfig.ForStart(existing, @"C:\Native\Disc\data", @"C:\Native\NAND", @"C:\Packs\Luminous\LumReduxBETA", dlss);
 
         var first = Config(null, @"C:\Native\DLSS\1.0");
         Assert.Equal(
@@ -275,9 +275,9 @@ public class NativeTests
     [InlineData("resolution_multiplier = 4.0", "dlaa")]
     [InlineData("resolution_multiplier = 8 # mine", "dlaa")]
     [InlineData("resolution_multiplier = \"high\"", "quality")]
-    public void ConfigToml_WithDlss_StartsWithAllPixels_WhereTheResolutionWasHigh(string setting, string mode)
+    public void Config_WithDlss_StartsWithAllPixels_WhereTheResolutionWasHigh(string setting, string mode)
     {
-        var text = NativeBuildService.ConfigToml($"[video]\n{setting}\n", "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
+        var text = NativeConfig.ForStart($"[video]\n{setting}\n", "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
         Assert.EndsWith($"[video]\ndlss = \"{mode}\"\n{setting}\n", text);
     }
 
@@ -286,10 +286,10 @@ public class NativeTests
     [InlineData("[video] # mine\nvsync = true", "[video] # mine\ndlss = \"quality\"\nvsync = true")]
     [InlineData("[ \"video\" ]\nvsync = true", "[ \"video\" ]\ndlss = \"quality\"\nvsync = true")]
     [InlineData("[video]\n\"dlss\" = \"off\"", "[video]\n\"dlss\" = \"off\"")]
-    public void ConfigToml_WithDlss_TakesHandWrittenSections(string written, string expected)
+    public void Config_WithDlss_TakesHandWrittenSections(string written, string expected)
     {
         var paths = "[paths] # mine, too\n\"dvd_root\" = \"D:/old\"\n\n";
-        var text = NativeBuildService.ConfigToml(paths + written + "\n", "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
+        var text = NativeConfig.ForStart(paths + written + "\n", "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
         Assert.Equal(
             "[paths] # mine, too\ndvd_root = \"C:/Disc\"\nnand_root = \"C:/NAND\"\noverlay_roots = [\"C:/Pack\"]\ndlss_root = \"C:/DLSS\"\n\n"
                 + expected
@@ -301,11 +301,24 @@ public class NativeTests
     [Theory]
     [InlineData("video.vsync = true\n\n[paths]\n")]
     [InlineData("video = { vsync = true }\n\n[paths]\n")]
-    public void ConfigToml_WithDlss_LeavesTheChoiceToTheGame_WhereItCantAddTo(string written)
+    public void Config_WithDlss_LeavesTheChoiceToTheGame_WhereItCantAddTo(string written)
     {
-        var text = NativeBuildService.ConfigToml(written, "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
+        var text = NativeConfig.ForStart(written, "C:/Disc", "C:/NAND", "C:/Pack", "C:/DLSS");
         Assert.StartsWith(written, text);
         Assert.EndsWith("dlss_root = \"C:/DLSS\"\n", text);
+    }
+
+    [Theory]
+    [InlineData(null, "[video]\nrate = 1\n")]
+    [InlineData("[audio]\nmuted = true\n", "[audio]\nmuted = true\n\n[video]\nrate = 1\n")]
+    [InlineData("[video]\nvsync = true\n[audio]\nrate = 48000\n", "[video]\nrate = 1\nvsync = true\n[audio]\nrate = 48000\n")]
+    [InlineData("[ video ] # mine\r\n\"rate\" = 0  # off\r\nvsync = true\r\n", "[ video ] # mine\nrate = 1  # off\nvsync = true\n")]
+    [InlineData("[video]\nrate = 0# off # or on\n", "[video]\nrate = 1# off # or on\n")]
+    [InlineData("video.vsync = true\n", null)]
+    public void Config_TakesASetting_AndNothingElseChanges(string? before, string? after)
+    {
+        Assert.Equal(after, NativeConfig.Write(before, "video", "rate", "1"));
+        Assert.Equal(after is null ? null : "1", NativeConfig.Read(after, "video", "rate"));
     }
 
     [Fact]

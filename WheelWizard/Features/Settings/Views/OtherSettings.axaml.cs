@@ -273,6 +273,46 @@ public partial class OtherSettings : UserControl
                 "SettingsRowMiddle"
             )
         );
+        if (Native.GetFrameRate(pack) is { } rate)
+            rows.Children.Add(BuildFrameRateRow(pack, rate));
+    }
+
+    // The game's own setting (F10 > Graphics), so what is picked there stands here
+    private Control BuildFrameRateRow(PackDefinition pack, uint rate)
+    {
+        List<(uint Rate, string Name)> choices = [(NativeFrameRate.OfTheGame, "Off (60 FPS)"), (NativeFrameRate.OfTheScreen, "My monitor")];
+        if (choices.All(choice => choice.Rate != rate))
+            choices.Add((rate, $"{rate} FPS"));
+        var dropdown = new Dropdown
+        {
+            Name = $"FrameRate{pack.Id}",
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsEnabled = !_settingsAreDisabled,
+        };
+        foreach (var (_, name) in choices)
+            dropdown.Items.Add(name);
+        dropdown.SelectedIndex = choices.FindIndex(choice => choice.Rate == rate);
+        dropdown.SelectionChanged += (_, _) =>
+        {
+            if (dropdown.SelectedIndex < 0 || choices[dropdown.SelectedIndex].Rate == rate)
+                return;
+            var result = Native.SetFrameRate(pack, choices[dropdown.SelectedIndex].Rate);
+            if (result.IsSuccess)
+            {
+                rate = choices[dropdown.SelectedIndex].Rate;
+                return;
+            }
+            dropdown.SelectedIndex = choices.FindIndex(choice => choice.Rate == rate);
+            MessageTranslationHelper.ShowMessage(result.Error);
+        };
+        return Row(
+            "Enhanced Frame Interpolation",
+            "The native version can draw as many pictures as your monitor shows, so everything moves more smoothly. The game itself keeps its speed. "
+                + "In the game, F10 > Graphics has more choices.",
+            dropdown,
+            "SettingsRowMiddle"
+        );
     }
 
     private string WhatElseIsDeleted =>

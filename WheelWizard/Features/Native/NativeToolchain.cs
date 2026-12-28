@@ -57,7 +57,13 @@ public abstract class NativeToolchain
     /// <summary>What else a build folder depends on, e.g. the compiler's version; empty when the path above says it all.</summary>
     public virtual string CompilerVersion => string.Empty;
 
-    /// <summary>Whether NVIDIA DLSS can be built in (<see cref="DlssSource"/>).</summary>
+    /// <summary>
+    /// Whether the download has aurora, the part of WiiCompiled that draws, ready-made. If not, it is compiled with the game in any case, and the
+    /// launcher's changes to it (<see cref="RendererPatch"/>) need nothing else.
+    /// </summary>
+    public virtual bool HasReadyMadeRenderer => false;
+
+    /// <summary>Whether the native version can have NVIDIA DLSS on this system.</summary>
     public virtual bool TakesDlss => false;
 
     /// <summary>CMake's arguments for this system: the compiler, its settings and the libraries.</summary>

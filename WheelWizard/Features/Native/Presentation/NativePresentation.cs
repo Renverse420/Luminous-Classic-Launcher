@@ -58,7 +58,8 @@ public sealed class NativePresentation(
                         + "Unmodified PAL, NTSC-U, NTSC-J and NTSC-K (Korean) discs work. Online, the native version plays on Retro WFC and on "
                         + "Direct Connection, together with Dolphin and Wii players.\n\nIn the game, F10 "
                         + (OperatingSystem.IsMacOS() ? "(Fn+F10 on most Mac keyboards) " : "")
-                        + "opens its settings: pick your controller or the keyboard there."
+                        + "opens its settings: pick your controller or the keyboard there. The game starts with 60 FPS; for as many as your screen "
+                        + "shows, turn on Enhanced Frame Interpolation there or in Settings > Packs."
                         + (
                             native.CanUseDlss && !native.UsesDlss
                                 ? "\n\nWith your NVIDIA RTX card the game can also use DLSS for a sharper picture: you can switch it on in Settings > Packs."
@@ -72,11 +73,14 @@ public sealed class NativePresentation(
         }
         var result = await operations.RunAsync(
             $"Building {pack.Title} for this {NativePlay.Computer}",
-            operation => native.BuildAsync(pack, operation)
+            operation => native.BuildAsync(pack, operation, tryAgain: true)
         );
         if (result.IsFailure)
             MessageTranslationHelper.ShowMessage(result.Error);
-        return native.GetStatus(pack).State == NativeBuildState.Ready;
+        var status = native.GetStatus(pack);
+        if (result.IsSuccess && NativePlay.NoteAfterBuild(pack, status) is { } note)
+            operations.Warn(note);
+        return status.State == NativeBuildState.Ready;
     }
 
     public async Task<bool> ChooseNativeAsync(PackDefinition pack)
@@ -129,10 +133,10 @@ public sealed class NativePresentation(
                         )
                         + $"The launcher downloads NVIDIA's files for it ({NvidiaDlssRelease.Pinned.Megabytes} MB) from NVIDIA's page on GitHub. "
                         + "They have a license that only an adult can accept: if you aren't one yet, ask your parents first.\n\n"
-                        + "If the native version was built without DLSS, its next start builds it again, which takes a few minutes.\n\n"
                         + "In the game, F10 opens the settings. There you can change the quality of DLSS or turn it off, and turn on DLSS frame "
-                        + "generation for more pictures per second. Frame generation is off until you pick it: it needs an RTX 40 or 50 card and a "
-                        + "screen with more than 60 Hz. The Resolution setting does nothing while DLSS is on."
+                        + "generation: pictures made by the card's AI, in place of the game's own ones above 60 FPS. Frame generation is off until "
+                        + "you pick it: it needs an RTX 40 or 50 card and a screen with more than 60 Hz. The Resolution setting does nothing while "
+                        + "DLSS is on."
                 )
                 .SetLink(NvidiaDlssRelease.Pinned.LicenseUrl, "Read NVIDIA's license")
                 .SetButtonText("Accept and download", t("action.cancel"))

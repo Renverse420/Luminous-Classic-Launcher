@@ -86,7 +86,7 @@ public sealed class NativeStatusTests : IDisposable
             DolSha256 = NativeProject.DolSha256(NativeTests.JapaneseProject),
         };
         Put("Native/Disc/disc.json", JsonSerializer.Serialize(disc));
-        // Written by 1.8.0, which knew nothing of DLSS
+        // Written by 1.8.0, which changed nothing in the renderer
         Put(
             "Native/Luminous/build.json",
             $$"""
@@ -126,11 +126,14 @@ public sealed class NativeStatusTests : IDisposable
         return file;
     }
 
-    private void WasBuiltWith(string dlss) =>
+    private void WasBuiltWith(string renderer, string failed = "") =>
         File.WriteAllText(
             BuildJson,
-            File.ReadAllText(BuildJson).Replace("\"RetroWfc\": true", $"\"RetroWfc\": true, \"Dlss\": \"{dlss}\"")
+            File.ReadAllText(BuildJson)
+                .Replace("\"RetroWfc\": true", $"\"RetroWfc\": true, \"Renderer\": \"{renderer}\", \"RendererFailed\": \"{failed}\"")
         );
+
+    private (NativeBuildState, string) Status() => (_native.GetStatus(Packs.Luminous).State, _native.GetStatus(Packs.Luminous).Text);
 
     private void HasCard() => _nvidia.HasCard.Returns(true);
 
@@ -148,47 +151,124 @@ public sealed class NativeStatusTests : IDisposable
     }
 
     [WindowsFact]
-    public void WithoutDlss_NoBuildIsMadeAgain()
+    public void EarlierLaunchersBuild_IsMadeAgain_ForTheFrameRate()
     {
-        HasCard();
-        Assert.Equal(new(NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)."), _native.GetStatus(Packs.Luminous) with { Info = null });
-        Assert.False(_native.NeedsDlssFiles);
+        Assert.Equal(
+            (NativeBuildState.Outdated, "Built for Beta 160; it is rebuilt before playing: Enhanced Frame Interpolation is new."),
+            Status()
+        );
+        Assert.Null(_native.GetFrameRate(Packs.Luminous));
+
+        // 1.9 wrote down what it changed for DLSS under another name
+        File.WriteAllText(
+            BuildJson,
+            File.ReadAllText(BuildJson).Replace("\"RetroWfc\": true", $"\"RetroWfc\": true, \"Dlss\": \"{new string('0', 64)}\"")
+        );
+        Assert.EndsWith("Enhanced Frame Interpolation is new.", Status().Item2);
+    }
+
+    /// <summary>
+    /// Only something new in the launcher is missing, and this computer can't build it in: the game that is there can still be played. With a new
+    /// pack version it can't.
+    /// </summary>
+    [WindowsFact]
+    public async Task WhenOnlyTheLauncherHasSomethingNew_AFailedBuildLeavesTheGamePlayable()
+    {
+        PutWorkspace();
+        var cancelled = new CancellationToken(canceled: true);
+        Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: cancelled))).IsFailure);
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+
+        _processes.GetProcessIds("LuminousRedux").Returns([1234]);
+        Assert.Contains("is running", (await _native.BuildAsync(Packs.Luminous, new())).Error!.Message);
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+        _processes.GetProcessIds("LuminousRedux").Returns([]);
+
+        Assert.True((await _native.BuildAsync(Packs.Luminous, new())).IsFailure);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation)."), Status());
+        Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
+
+        Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "161\nBeta 161");
+        Assert.Equal(
+            (
+                NativeBuildState.Outdated,
+                "Built for Beta 160; it is rebuilt before playing: Beta 161 is installed, Enhanced Frame Interpolation is new."
+            ),
+            Status()
+        );
     }
 
     [WindowsFact]
-    public void SwitchedOn_TheGameIsBuiltAgain_WhereItMakesADifference()
-    {
-        _dlss.Set(true);
-        Assert.Equal(NativeBuildState.Ready, _native.GetStatus(Packs.Luminous).State); // no RTX card in this computer
-
-        HasCard();
-        var status = _native.GetStatus(Packs.Luminous);
-        Assert.Equal(NativeBuildState.Outdated, status.State);
-        Assert.EndsWith("it is rebuilt before playing: DLSS is switched on.", status.Text);
-    }
-
-    [WindowsFact]
-    public void BuiltWithDlss_ItStays_AlsoWhenDlssIsSwitchedOff()
-    {
-        WasBuiltWith(DlssSource.Fingerprint);
-        HasCard();
-        _dlss.Set(true);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, with DLSS)."), StateAndText());
-
-        _dlss.Set(false);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)."), StateAndText());
-
-        (NativeBuildState, string) StateAndText() => (_native.GetStatus(Packs.Luminous).State, _native.GetStatus(Packs.Luminous).Text);
-    }
-
-    [WindowsFact]
-    public void AnotherLaunchersDlss_IsReplaced_OnlyWhileDlssIsOn()
+    public void AnotherLaunchersChanges_AreReplaced()
     {
         WasBuiltWith(new string('0', 64));
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+        Assert.EndsWith("this launcher version draws it in a newer way.", Status().Item2);
+    }
+
+    [WindowsFact]
+    public void DlssSwitch_NeedsNoNewBuild()
+    {
+        WasBuiltWith(RendererPatch.Fingerprint);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)."), Status());
         HasCard();
-        Assert.Equal(NativeBuildState.Ready, _native.GetStatus(Packs.Luminous).State);
         _dlss.Set(true);
-        Assert.EndsWith("this launcher version has a newer DLSS.", _native.GetStatus(Packs.Luminous).Text);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, with DLSS)."), Status());
+        _dlss.Set(false);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)."), Status());
+    }
+
+    /// <summary>The changes couldn't be built in on this computer: it plays with WiiCompiled's own renderer, until there are other changes.</summary>
+    [WindowsFact]
+    public void BuildWithoutTheChanges_Stays_AndSaysSo()
+    {
+        WasBuiltWith("", failed: RendererPatch.Fingerprint);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation)."), Status());
+        Assert.NotNull(NativePlay.NoteAfterBuild(Packs.Luminous, _native.GetStatus(Packs.Luminous)));
+        Assert.Null(_native.GetFrameRate(Packs.Luminous));
+        _dlss.Set(true);
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation and DLSS)."), Status());
+        File.WriteAllText(
+            BuildJson,
+            File.ReadAllText(BuildJson).Replace("\"RendererFailed\"", "\"RendererError\": \"The disk is full.\", \"RendererFailed\"")
+        );
+        Assert.EndsWith("Enhanced Frame Interpolation and DLSS). Building with them failed: The disk is full.", Status().Item2);
+
+        // The game wouldn't know what to do with that
+        HasFiles();
+        Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
+        Assert.DoesNotContain("dlss", File.ReadAllText(Config));
+
+        File.WriteAllText(BuildJson, File.ReadAllText(BuildJson).Replace(RendererPatch.Fingerprint, new string('0', 64)));
+        Assert.EndsWith("Enhanced Frame Interpolation is new.", Status().Item2);
+    }
+
+    /// <summary>The setting is the game's own, so it is read from and written into the game's file, and nothing else in there changes.</summary>
+    [WindowsFact]
+    public void FrameRate_IsTheGamesOwnSetting()
+    {
+        WasBuiltWith(RendererPatch.Fingerprint);
+        Assert.Equal(NativeFrameRate.OfTheGame, _native.GetFrameRate(Packs.Luminous));
+
+        File.SetAttributes(Config, FileAttributes.ReadOnly);
+        Assert.True(_native.SetFrameRate(Packs.Luminous, NativeFrameRate.OfTheScreen).IsSuccess);
+        Assert.True(new FileInfo(Config).IsReadOnly);
+        File.SetAttributes(Config, FileAttributes.Normal);
+        Assert.Equal("[video]\nframe_interpolation_fps = 1\nwindow_width = 1280\n", File.ReadAllText(Config));
+        Assert.Equal(NativeFrameRate.OfTheScreen, _native.GetFrameRate(Packs.Luminous));
+
+        File.WriteAllText(Config, "[video]\nframe_interpolation_fps = 144 # mine\n");
+        Assert.Equal(144u, _native.GetFrameRate(Packs.Luminous));
+
+        // Nothing that the launcher could add to without breaking the file
+        File.WriteAllText(Config, "video.vsync = true\n");
+        Assert.True(_native.SetFrameRate(Packs.Luminous, 0).IsFailure);
+        Assert.Equal("video.vsync = true\n", File.ReadAllText(Config));
+
+        File.Delete(Config);
+        Assert.Null(_native.GetFrameRate(Packs.Luminous));
+        Assert.True(_native.SetFrameRate(Packs.Luminous, 0).IsFailure);
+        Assert.Null(_native.GetFrameRate(Packs.Classic)); // not built
     }
 
     [WindowsFact]
@@ -214,6 +294,7 @@ public sealed class NativeStatusTests : IDisposable
     [WindowsFact]
     public void Start_TellsTheGameWhereNvidiasFilesAre()
     {
+        WasBuiltWith(RendererPatch.Fingerprint);
         Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
         Assert.DoesNotContain("dlss", File.ReadAllText(Config));
 
@@ -240,6 +321,7 @@ public sealed class NativeStatusTests : IDisposable
     [WindowsFact]
     public void ReadOnlySettings_DontStopTheStart_AndStayReadOnly()
     {
+        WasBuiltWith(RendererPatch.Fingerprint);
         File.SetAttributes(Config, FileAttributes.ReadOnly);
         HasFiles();
         _dlss.Set(true);
@@ -284,43 +366,30 @@ public sealed class NativeStatusTests : IDisposable
         Put($"{Workspace}/runtime/src/discord_presence.cpp", DiscordThreadTests.Source);
     }
 
+    /// <summary>
+    /// The launcher's changes don't fit these files, so they can't be built in: the game is made from WiiCompiled's own files, also where the
+    /// build before this one had changed them. There is no translator here, so that doesn't work either.
+    /// </summary>
     [WindowsFact]
-    public async Task BuildWithoutDlss_IsMadeFromWiiCompiledsOwnFiles()
+    public async Task WhenTheChangesDontWork_TheBuildIsMadeFromWiiCompiledsOwnFiles()
     {
         PutWorkspace();
         var own = SourcePatchTests
             .Files.Where(file => file.Value.Before.Length > 0)
             .ToDictionary(file => $"{Workspace}/{file.Key}", file => file.Value.Before);
-        own.Add($"{Workspace}/{DlssSourceTests.LibraryList}", DlssSourceTests.Libraries);
+        own.Add($"{Workspace}/{RendererPatchTests.LibraryList}", RendererPatchTests.Libraries);
         foreach (var (path, content) in own)
             Put(path, content);
-        DlssSource.Set(Path.Combine(_root, Workspace), SourcePatchTests.Patch); // the build before this one had DLSS in it
+        RendererPatch.Set(Path.Combine(_root, Workspace), SourcePatchTests.Patch);
         Assert.All(own, file => Assert.NotEqual(file.Value, File.ReadAllText(Path.Combine(_root, file.Key))));
-
-        Assert.True((await _native.BuildAsync(Packs.Luminous, new())).IsFailure);
-
-        Assert.All(own, file => Assert.Equal(file.Value, File.ReadAllText(Path.Combine(_root, file.Key))));
-        Assert.False(File.Exists(Path.Combine(_root, Workspace, "lib/new/made.cpp")));
-        Assert.False(File.Exists(Path.Combine(_root, Workspace, DlssSource.ListName)));
-    }
-
-    /// <summary>Without the files that DLSS changes.</summary>
-    [WindowsTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task FailedBuild_SaysHowToBuildWithoutDlss_WhenItWasOneWithDlss(bool dlss)
-    {
-        PutWorkspace();
-        _dlss.Set(dlss);
 
         var result = await _native.BuildAsync(Packs.Luminous, new());
 
-        Assert.True(result.IsFailure);
-        Assert.Contains("The native build failed: ", result.Error.Message);
-        const string advice =
-            "The build with NVIDIA DLSS didn't work. If it fails again, switch DLSS off in Settings > Packs to build without it.";
-        Assert.Equal(dlss, result.Error.Message.StartsWith(advice));
-        Assert.Equal(dlss, result.Error.Message.Contains("isn't what it was"));
-        Assert.False(File.Exists(Path.Combine(_root, Workspace, DlssSource.ListName)));
+        // The reason is the build without them, not the changes: nobody has to do anything about those
+        Assert.StartsWith("The native build failed: ", result.Error!.Message);
+        Assert.DoesNotContain("isn't what it was", result.Error.Message);
+        Assert.All(own, file => Assert.Equal(file.Value, File.ReadAllText(Path.Combine(_root, file.Key))));
+        Assert.False(File.Exists(Path.Combine(_root, Workspace, "lib/new/made.cpp")));
+        Assert.False(File.Exists(Path.Combine(_root, Workspace, RendererPatch.ListName)));
     }
 }

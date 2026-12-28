@@ -25,7 +25,10 @@ public enum NativeBuildState
 /// <summary>What one native build was made from; when any of it changes the build is out of date.</summary>
 /// <param name="LoginSha256">Retro WFC's login code at the time of the build; empty when the server couldn't be reached.</param>
 /// <param name="RetroWfc">Whether that code is built in; false too when the translator couldn't take it.</param>
-/// <param name="Dlss">The changes that brought NVIDIA DLSS in (<see cref="DlssSource.Fingerprint"/>); empty for a build without it.</param>
+/// <param name="Renderer">The launcher's changes to the renderer that are in it (<see cref="RendererPatch.Fingerprint"/>); empty when it is WiiCompiled's own.</param>
+/// <param name="RendererFailed">Those that couldn't be built in on this computer, so that it has WiiCompiled's own; empty when that wasn't so.</param>
+/// <param name="RendererFailures">How many builds in a row had to do without them.</param>
+/// <param name="RendererError">What went wrong the last time.</param>
 public sealed record NativeBuildInfo(
     string Tag,
     int PackNumber,
@@ -39,10 +42,23 @@ public sealed record NativeBuildInfo(
     int Recipe = 0,
     string LoginSha256 = "",
     bool RetroWfc = false,
-    string Dlss = ""
+    string Renderer = "",
+    string RendererFailed = "",
+    int RendererFailures = 0,
+    string RendererError = ""
 );
 
 public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
+
+/// <summary>The frame rates that aren't just a number, as the game's Config.toml has them.</summary>
+public static class NativeFrameRate
+{
+    /// <summary>The game's own 60 pictures a second.</summary>
+    public const uint OfTheGame = 0;
+
+    /// <summary>As many as the screen shows.</summary>
+    public const uint OfTheScreen = 1;
+}
 
 public interface INativeBuildService
 {
@@ -59,8 +75,12 @@ public interface INativeBuildService
 
     NativeBuildStatus GetStatus(PackDefinition pack);
 
-    /// <summary>Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack.</summary>
-    Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation);
+    /// <summary>
+    /// Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack. When that doesn't work with the
+    /// launcher's own changes to the renderer (<see cref="RendererPatch"/>), the game is built without them; its status says so, and why.
+    /// </summary>
+    /// <param name="tryAgain">Whether to try those changes again where they have failed in several builds.</param>
+    Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain = false);
 
     /// <summary>
     /// Asks Retro WFC, before Play, whether its login code is still the one built in; if not, <see cref="GetStatus"/> says so from then on.
@@ -73,6 +93,15 @@ public interface INativeBuildService
 
     /// <summary>Deletes what the native builds put on this computer (the tools, the extracted disc, the builds); not saves, not the native NAND.</summary>
     Task<OperationResult> RemoveAllAsync();
+
+    /// <summary>
+    /// How many pictures a second the pack's native version shows (<see cref="NativeFrameRate"/>, or a number picked in the game); null when it
+    /// isn't built, or has WiiCompiled's own renderer.
+    /// </summary>
+    uint? GetFrameRate(PackDefinition pack);
+
+    /// <summary>Sets it for the game's next start.</summary>
+    OperationResult SetFrameRate(PackDefinition pack, uint rate);
 
     /// <summary>Whether NVIDIA DLSS is something for this computer: its native version can have it, and it has an NVIDIA RTX card.</summary>
     bool CanUseDlss { get; }
@@ -125,9 +154,15 @@ public sealed partial class NativeBuildService(
     /// allows those writes instead (<see cref="PackWrites"/>).
     /// 3: the game never waits for Discord (<see cref="DiscordThread"/>; before, it stood still for a second at every loading screen when Discord
     /// didn't answer).
-    /// What only a build with NVIDIA DLSS has doesn't count here: <see cref="DlssSource.Fingerprint"/> stands for that.
+    /// What is changed in the renderer doesn't count here: <see cref="RendererPatch.Fingerprint"/> stands for that.
     /// </summary>
     private const int Recipe = 3;
+
+    /// <summary>
+    /// In so many builds in a row the changes to the renderer have to fail before they aren't tried any more. Once can be a full disk, a virus
+    /// scanner that has a file open, or a lost connection.
+    /// </summary>
+    private const int EnoughFailures = 3;
 
     private static readonly TimeSpan LoginCheckTime = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
@@ -144,10 +179,12 @@ public sealed partial class NativeBuildService(
     private readonly ConcurrentDictionary<string, string> _loginNow = new();
     private readonly ConcurrentDictionary<string, DateTime> _loginChecked = new();
 
-    private DateTime _dlssFailed;
+    // The packs whose build only lacks what is new in the launcher, and that couldn't be built again since it was started
+    private readonly ConcurrentDictionary<PackId, bool> _staysAsBuilt = new();
 
-    // Whether the build that runs now has DLSS in it: if it fails, the player hears how to get one without
-    private bool _buildsDlss;
+    private const string FrameRateKey = "frame_interpolation_fps";
+
+    private DateTime _dlssFailed;
 
     private readonly NativeToolchain? _toolchain = NativeToolchain.ForThisSystem();
 
@@ -172,9 +209,13 @@ public sealed partial class NativeBuildService(
 
     private string BuildDir(PackDefinition pack) => Path.Combine(FolderPath, "Build", pack.Key);
 
+    private string BuildPath(PackDefinition pack) => Toolchain.SafePath(BuildDir(pack), "build").Replace('\\', '/');
+
     public string ProductDir(PackDefinition pack) => Path.Combine(FolderPath, pack.Id == PackId.Classic ? "Classic" : "Luminous");
 
     private string BuildInfoPath(PackDefinition pack) => Path.Combine(ProductDir(pack), "build.json");
+
+    private string ConfigPath(PackDefinition pack) => Path.Combine(ProductDir(pack), "UserData", "Config.toml");
 
     // ---------------------------------------------------------------- status
 
@@ -207,12 +248,23 @@ public sealed partial class NativeBuildService(
             reasons.Add("the game file changed");
         if (_loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256)
             reasons.Add(info.LoginSha256.Length == 0 ? "Retro WFC can be reached now" : "Retro WFC has a new login code");
-        // Not when it is switched off or the card isn't there: a build with DLSS in it plays just as well then
-        if (UsesDlss && CanUseDlss && info.Dlss != DlssSource.Fingerprint)
-            reasons.Add(info.Dlss.Length == 0 ? "DLSS is switched on" : "this launcher version has a newer DLSS");
-        var parts = $"{info.GameId}{(info.RetroWfc ? "" : ", without Retro WFC")}{(UsesDlss && info.Dlss.Length > 0 ? ", with DLSS" : "")}";
+        // When only this is missing and the computer can't build at the moment, the game that is there still goes with the pack
+        if (
+            info.Renderer != RendererPatch.Fingerprint
+            && info.RendererFailed != RendererPatch.Fingerprint
+            && (reasons.Count > 0 || !_staysAsBuilt.ContainsKey(pack.Id))
+        )
+            reasons.Add(
+                info.Renderer.Length == 0 ? "Enhanced Frame Interpolation is new" : "this launcher version draws it in a newer way"
+            );
+        var parts = info.GameId + (info.RetroWfc ? "" : ", without Retro WFC");
+        if (info.Renderer.Length == 0)
+            parts += UsesDlss ? ", without Enhanced Frame Interpolation and DLSS" : ", without Enhanced Frame Interpolation";
+        else if (UsesDlss)
+            parts += ", with DLSS";
+        var failure = info.RendererError.Length == 0 ? "" : $" Building with them failed: {info.RendererError}";
         return reasons.Count == 0
-            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).", info)
+            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).{failure}", info)
             : new(
                 NativeBuildState.Outdated,
                 $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
@@ -262,7 +314,7 @@ public sealed partial class NativeBuildService(
         {
             // The folders may have moved since the build.
             if (ReadDiscInfo() is { } disc)
-                WriteConfig(pack, disc);
+                WriteConfig(pack, disc, info!);
             processes.Start(Toolchain.StartOf(exe));
             return Ok();
         }
@@ -326,6 +378,44 @@ public sealed partial class NativeBuildService(
         }
     }
 
+    // ---------------------------------------------------------------- frame rate
+
+    public uint? GetFrameRate(PackDefinition pack)
+    {
+        if (!IsSupported || ReadBuildInfo(pack) is not { Renderer.Length: > 0 } || !File.Exists(ConfigPath(pack)))
+            return null;
+        try
+        {
+            var written = NativeConfig.Read(File.ReadAllText(ConfigPath(pack)), "video", FrameRateKey);
+            return uint.TryParse(written, NumberStyles.None, CultureInfo.InvariantCulture, out var rate) ? rate : NativeFrameRate.OfTheGame;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null; // the game is saving its settings right now
+        }
+    }
+
+    public OperationResult SetFrameRate(PackDefinition pack, uint rate)
+    {
+        try
+        {
+            var text = NativeConfig.Write(
+                File.ReadAllText(ConfigPath(pack)),
+                "video",
+                FrameRateKey,
+                rate.ToString(CultureInfo.InvariantCulture)
+            );
+            if (text is null)
+                return Fail($"{ConfigPath(pack)} was changed by hand. Set Enhanced Frame Interpolation in the game (F10) or in that file.");
+            WriteConfigFile(ConfigPath(pack), text);
+            return Ok();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new OperationError { Message = $"Enhanced Frame Interpolation could not be changed: {ex.Message}", Exception = ex };
+        }
+    }
+
     // ---------------------------------------------------------------- DLSS
 
     public bool CanUseDlss => _toolchain is { TakesDlss: true } && nvidiaDlss.HasCard;
@@ -375,13 +465,31 @@ public sealed partial class NativeBuildService(
 
     // ---------------------------------------------------------------- build
 
-    public async Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation)
+    public async Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain = false)
     {
         if (!IsSupported)
             return Fail(Unsupported);
         if (!await Gate.WaitAsync(0))
             return Fail("A native build is already running.");
-        _buildsDlss = false;
+        try
+        {
+            if (IsRunning(pack))
+                return Fail($"The native version of {pack.Title} is running. Close it, then build again.");
+            var result = await BuildNowAsync(pack, operation, tryAgain);
+            if (result.IsSuccess)
+                _staysAsBuilt.TryRemove(pack.Id, out _);
+            else if (!operation.CancellationToken.IsCancellationRequested)
+                _staysAsBuilt[pack.Id] = true;
+            return result;
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private async Task<OperationResult> BuildNowAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain)
+    {
         try
         {
             var installed = distributions.Get(pack).InstalledVersion;
@@ -390,8 +498,6 @@ public sealed partial class NativeBuildService(
             var game = settings.Get<string>(settings.GAME_LOCATION);
             if (string.IsNullOrWhiteSpace(game) || !File.Exists(game))
                 return Fail("The game file set in the launcher's settings wasn't found.");
-            if (IsRunning(pack))
-                return Fail($"The native version of {pack.Title} is running. Close it, then build again.");
             operation.Report(new(Message: "Checking this computer's compiler", Percent: 0));
             var computer = await Toolchain.CheckComputerAsync();
             if (computer.IsFailure)
@@ -404,8 +510,7 @@ public sealed partial class NativeBuildService(
             var disc = await EnsureDiscAsync(game, operation);
             if (disc.IsFailure)
                 return disc.Error;
-            var built = await Task.Run(() => TranslateAndCompileAsync(pack, installed, disc.Value, operation), operation.CancellationToken);
-            return built.IsFailure ? WithDlssAdvice(built.Error) : built;
+            return await Task.Run(() => MakeAsync(pack, installed, disc.Value, operation, tryAgain), operation.CancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -413,25 +518,59 @@ public sealed partial class NativeBuildService(
         }
         catch (Exception ex)
         {
-            return WithDlssAdvice(new() { Message = $"The native build failed: {ex.Message}", Exception = ex });
-        }
-        finally
-        {
-            Gate.Release();
+            return Failed(ex);
         }
     }
 
-    /// <summary>When a build with DLSS in it fails, its message starts with the way to one without: DLSS must not cost anybody the game.</summary>
-    private OperationError WithDlssAdvice(OperationError error) =>
-        _buildsDlss
-            ? new()
+    private static OperationError Failed(Exception ex) => new() { Message = $"The native build failed: {ex.Message}", Exception = ex };
+
+    /// <summary>
+    /// The game with the launcher's changes to the renderer. When they can't be built in on this computer it is made as WiiCompiled made it: what
+    /// they are for must not cost anybody the game. The next builds try them again, but not for ever: on a computer that never can they would only
+    /// cost time (<see cref="EnoughFailures"/>).
+    /// </summary>
+    private async Task<OperationResult> MakeAsync(
+        PackDefinition pack,
+        PackVersion installed,
+        DiscInfo disc,
+        DistributionOperation operation,
+        bool tryAgain
+    )
+    {
+        var before = ReadBuildInfo(pack);
+        var (failures, error) =
+            before?.RendererFailed == RendererPatch.Fingerprint ? (before.RendererFailures, before.RendererError) : (0, "");
+        if (tryAgain || failures < EnoughFailures)
+        {
+            // Once more right away: what is compiled already stays, so that takes little time, and what was in the way may be gone
+            var changed = await WithChangesAsync();
+            if (changed.IsFailure)
+                changed = await WithChangesAsync();
+            if (changed.IsSuccess)
+                return await PutInPlaceAsync(pack, disc, changed.Value, operation);
+            // The program's last lines come behind an empty one; they are in its log, too
+            (failures, error) = (failures + 1, changed.Error.Message.Split('\n')[0].Trim());
+        }
+        var original = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: false);
+        return original.IsSuccess
+            ? await PutInPlaceAsync(pack, disc, original.Value with { RendererFailures = failures, RendererError = error }, operation)
+            : original.Error;
+
+        async Task<OperationResult<NativeBuildInfo>> WithChangesAsync()
+        {
+            OperationResult<NativeBuildInfo> result;
+            try
             {
-                Message =
-                    "The build with NVIDIA DLSS didn't work. If it fails again, switch DLSS off in Settings > Packs to build without it.\n\n"
-                    + error.Message,
-                Exception = error.Exception,
+                result = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: true);
             }
-            : error;
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                result = Failed(ex);
+            }
+            operation.CancellationToken.ThrowIfCancellationRequested();
+            return result;
+        }
+    }
 
     private async Task<OperationResult> EnsureToolkitAsync(DistributionOperation operation)
     {
@@ -543,15 +682,19 @@ public sealed partial class NativeBuildService(
         return inside < 0 ? dataPath : Path.Combine(discFolder, dataPath[(inside + folderName.Length)..]);
     }
 
-    private void WriteConfig(PackDefinition pack, DiscInfo disc)
+    private void WriteConfig(PackDefinition pack, DiscInfo disc, NativeBuildInfo info)
     {
-        var config = Path.Combine(ProductDir(pack), "UserData", "Config.toml");
+        var config = ConfigPath(pack);
         var existing = File.Exists(config) ? File.ReadAllText(config) : null;
-        var dlss = UsesDlss ? nvidiaDlss.Find(DlssDir) : null;
-        var text = ConfigToml(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack), dlss);
-        if (text == existing)
-            return;
-        // Somebody may keep the game from changing their settings with a read-only file. It stays one, but the folders have to be right
+        var dlss = UsesDlss && info.Renderer.Length > 0 ? nvidiaDlss.Find(DlssDir) : null;
+        var text = NativeConfig.ForStart(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack), dlss);
+        if (text != existing)
+            WriteConfigFile(config, text);
+    }
+
+    // Somebody may keep the game from changing their settings with a read-only file. It stays one, but the folders have to be right
+    private static void WriteConfigFile(string config, string text)
+    {
         var file = new FileInfo(config);
         var isReadOnly = file is { Exists: true, IsReadOnly: true };
         if (isReadOnly)
@@ -589,13 +732,18 @@ public sealed partial class NativeBuildService(
         return disc;
     }
 
-    private async Task<OperationResult> TranslateAndCompileAsync(
+    /// <summary>Makes the program, in the pack's build folder, and says what it is made from.</summary>
+    /// <param name="isChanged">With the launcher's changes to the renderer, or without.</param>
+    private async Task<OperationResult<NativeBuildInfo>> TranslateAndCompileAsync(
         PackDefinition pack,
         PackVersion installed,
         DiscInfo disc,
-        DistributionOperation operation
+        DistributionOperation operation,
+        bool isChanged
     )
     {
+        // The output of a build without the changes doesn't take the place of what went wrong with them
+        string LogOf(string step) => isChanged ? step : step + "-original";
         var token = operation.CancellationToken;
         var ws = Toolchain.SafePath(WorkspaceDir, "workspace");
         var tk = Toolchain.SafePath(ToolkitDir, "toolkit");
@@ -624,10 +772,8 @@ public sealed partial class NativeBuildService(
         var projectFile = Path.Combine(ws, "projects", projectName, "recomp.yml");
         KoreanDisc.SetRuntime(ws, KoreanDisc.IsKorean(original));
         DiscordThread.Use(ws);
-        // By the switch and not by the card: a portable launcher would build again on every other computer
-        _buildsDlss = UsesDlss;
-        if (Toolchain.TakesDlss)
-            DlssSource.Set(ws, _buildsDlss);
+        // For DLSS, too, whether it is switched on or not: the game takes it when NVIDIA's files are there
+        RendererPatch.Set(ws, isChanged, Toolchain.HasReadyMadeRenderer);
         var region = NativeProject.Region(original) ?? throw new InvalidDataException("The project file names no region.");
         var entry = NativeProject.EntryPoint(original) ?? throw new InvalidDataException("The project file names no entry point.");
         var loginHook = NativeProject.LoginHook(original) ?? throw new InvalidDataException("The project file names no login hook.");
@@ -773,7 +919,7 @@ public sealed partial class NativeBuildService(
             foreach (var step in Steps(loginCode))
             {
                 operation.Report(new(Message: step.Message, Percent: step.Percent));
-                var run = await RunAsync(translator, step.Arguments, ws, step.Log, token, tk);
+                var run = await RunAsync(translator, step.Arguments, ws, LogOf(step.Log), token, tk);
                 if (run.IsFailure)
                     return run;
                 if (step.Log == "base-manifest" && KoreanDisc.IsKorean(original))
@@ -791,7 +937,7 @@ public sealed partial class NativeBuildService(
             translated = await TranslateAsync(null);
         }
         if (translated.IsFailure)
-            return translated;
+            return translated.Error;
 
         // 3. The program's icon and the window's title: the product source names the mod product; it is compiled here, never the shipped runtime.
         var product = Path.Combine(ws, "runtime", "src", "product", "retro_rewind_product.cpp");
@@ -806,7 +952,7 @@ public sealed partial class NativeBuildService(
         var build = BuildDir(pack);
         Directory.CreateDirectory(build);
         string Fwd(string path) => path.Replace('\\', '/');
-        var buildPath = Fwd(Toolchain.SafePath(build, "build"));
+        var buildPath = BuildPath(pack);
         var compilerVersion = Path.Combine(build, "compiler.txt");
         if (
             !IsBuiltWith(Path.Combine(build, "CMakeCache.txt"), Toolchain.Compiler(tk))
@@ -835,15 +981,15 @@ public sealed partial class NativeBuildService(
         ];
         var cmake = Toolchain.CMake(tk);
         operation.Report(new(Message: "Preparing the compile", Percent: 36));
-        var configured = await RunAsync(cmake, configure, ws, $"configure-{pack.Key}", token, tk);
+        var configured = await RunAsync(cmake, configure, ws, LogOf($"configure-{pack.Key}"), token, tk);
         if (configured.IsFailure)
-            return configured;
+            return configured.Error;
         operation.Report(new(Message: $"Compiling {pack.Title} for this {NativePlay.Computer} (a minute or more)", Percent: 40));
         var compiled = await RunAsync(
             cmake,
             ["--build", buildPath, "--target", "RetroRewind", "--parallel", processors.ToString()],
             ws,
-            $"compile-{pack.Key}",
+            LogOf($"compile-{pack.Key}"),
             token,
             tk,
             line =>
@@ -860,32 +1006,9 @@ public sealed partial class NativeBuildService(
             }
         );
         if (compiled.IsFailure)
-            return compiled;
+            return compiled.Error;
 
-        // 5. The program's folder: everything but its UserData (settings, shader cache, logs) is replaced
-        operation.Report(new(Message: "Putting the program in place", Percent: 96));
-        var target = ProductDir(pack);
-        Directory.CreateDirectory(target);
-        foreach (var file in Directory.GetFiles(target))
-            File.Delete(file);
-        foreach (var dir in Directory.GetDirectories(target).Where(dir => Path.GetFileName(dir) != "UserData"))
-            DeleteDirectory(dir);
-        var placed = await Toolchain.PutInPlaceAsync(
-            pack,
-            tk,
-            ws,
-            buildPath,
-            target,
-            (program, arguments, log) => RunAsync(program, arguments, ws, log, token, tk)
-        );
-        if (placed.IsFailure)
-            return placed;
-        File.WriteAllText(Path.Combine(target, "portable.txt"), "portable\n");
-        Directory.CreateDirectory(Path.Combine(target, "UserData"));
-        Directory.CreateDirectory(NandFolderPath);
-        WriteConfig(pack, disc);
-
-        var info = new NativeBuildInfo(
+        return new NativeBuildInfo(
             NativeToolkitRelease.Tag,
             installed.Number,
             installed.Name,
@@ -898,84 +1021,45 @@ public sealed partial class NativeBuildService(
             Recipe,
             login?.Sha256 ?? "",
             hasLogin,
-            _buildsDlss ? DlssSource.Fingerprint : ""
+            Renderer: isChanged ? RendererPatch.Fingerprint : "",
+            RendererFailed: isChanged ? "" : RendererPatch.Fingerprint
         );
+    }
+
+    /// <summary>5. The program's folder: everything but its UserData (settings, shader cache, logs) is replaced.</summary>
+    private async Task<OperationResult> PutInPlaceAsync(
+        PackDefinition pack,
+        DiscInfo disc,
+        NativeBuildInfo info,
+        DistributionOperation operation
+    )
+    {
+        var ws = Toolchain.SafePath(WorkspaceDir, "workspace");
+        var tk = Toolchain.SafePath(ToolkitDir, "toolkit");
+        operation.Report(new(Message: "Putting the program in place", Percent: 96));
+        var target = ProductDir(pack);
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.GetFiles(target))
+            File.Delete(file);
+        foreach (var dir in Directory.GetDirectories(target).Where(dir => Path.GetFileName(dir) != "UserData"))
+            DeleteDirectory(dir);
+        var placed = await Toolchain.PutInPlaceAsync(
+            pack,
+            tk,
+            ws,
+            BuildPath(pack),
+            target,
+            (program, arguments, log) => RunAsync(program, arguments, ws, log, operation.CancellationToken, tk)
+        );
+        if (placed.IsFailure)
+            return placed;
+        File.WriteAllText(Path.Combine(target, "portable.txt"), "portable\n");
+        Directory.CreateDirectory(Path.Combine(target, "UserData"));
+        Directory.CreateDirectory(NandFolderPath);
+        WriteConfig(pack, disc, info);
         File.WriteAllText(BuildInfoPath(pack), JsonSerializer.Serialize(info, JsonOptions));
         operation.Report(new(Message: "Done", Percent: 100));
         return Ok();
-    }
-
-    /// <summary>
-    /// WiiCompiled's own Config.toml for the program, with its <c>[paths]</c> set: the disc's files, the shared native NAND, and
-    /// the pack's folder as the overlay root (the XML is found next to it, and its save line sends saves into the pack's
-    /// riivolution/save). Everything else the program saved there (graphics, controls) stays.
-    /// </summary>
-    /// <param name="dlssRoot">
-    /// The folder with NVIDIA's files when DLSS is used. The game starts with DLSS off, so the first time its mode is picked here; what the player
-    /// picks in the game afterwards is never changed.
-    /// </param>
-    public static string ConfigToml(string? existing, string dvdRoot, string nandRoot, string packFolder, string? dlssRoot = null)
-    {
-        static string TomlString(string path) => JsonSerializer.Serialize(path.Replace('\\', '/'));
-        // Also as a person may write them, though the game never does: [ video ] # mine, "dlss" = "off"
-        static bool IsHeaderOf(string line, string section) =>
-            line.Split('#')[0].Trim() is ['[', .. var name, ']'] && name.Trim(' ', '"', '\'') == section;
-        static string KeyOf(string line) => line.Split('=', 2)[0].Trim().Trim('"', '\'');
-        // "Quality" draws fewer pixels than the window has. A player who had set the game's resolution high gets them all, which is "DLAA"
-        static string FirstDlssMode(IEnumerable<string> video) =>
-            video.Any(line =>
-                KeyOf(line) == "resolution_multiplier"
-                && double.TryParse(line.Split('=', 2)[^1].Split('#')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var times)
-                && times >= 4
-            )
-                ? "dlaa"
-                : "quality";
-        string[] ours =
-        [
-            $"dvd_root = {TomlString(dvdRoot)}",
-            $"nand_root = {TomlString(nandRoot)}",
-            $"overlay_roots = [{TomlString(packFolder)}]",
-            .. dlssRoot is null ? Array.Empty<string>() : [$"dlss_root = {TomlString(dlssRoot)}"],
-        ];
-        var lines = (existing ?? string.Empty).Replace("\r\n", "\n").TrimEnd('\n').Split('\n').ToList();
-        if (lines is [""])
-            lines.Clear();
-
-        // The section's first line, or -1, and the one behind its last
-        (int Header, int End) Section(string name)
-        {
-            var header = lines.FindIndex(line => IsHeaderOf(line, name));
-            var end = header < 0 ? -1 : lines.FindIndex(header + 1, line => line.TrimStart().StartsWith('['));
-            return (header, end < 0 ? lines.Count : end);
-        }
-
-        var (header, end) = Section("paths");
-        if (header < 0)
-        {
-            var section = new List<string> { "[paths]" };
-            section.AddRange(ours);
-            if (lines.Count > 0)
-                section.Add(string.Empty);
-            lines.InsertRange(0, section);
-        }
-        else
-        {
-            for (var i = end - 1; i > header; i--)
-                if (KeyOf(lines[i]) is "dvd_root" or "nand_root" or "overlay_roots" or "dlss_root")
-                    lines.RemoveAt(i);
-            lines.InsertRange(header + 1, ours);
-        }
-
-        if (dlssRoot is not null)
-        {
-            (header, end) = Section("video");
-            if (header >= 0 && lines[header..end].All(line => KeyOf(line) != "dlss"))
-                lines.Insert(header + 1, $"dlss = \"{FirstDlssMode(lines[header..end])}\"");
-            // Not next to "video.vsync = true": with the section made twice the game can't read any of the file
-            else if (header < 0 && !lines.Any(line => KeyOf(line).Split('.')[0].Trim() == "video"))
-                lines.AddRange(["", "[video]", $"dlss = \"{FirstDlssMode([])}\""]);
-        }
-        return string.Join('\n', lines) + "\n";
     }
 
     private static string? ReadOriginalProject(string dir)

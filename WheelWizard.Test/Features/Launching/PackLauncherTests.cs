@@ -66,4 +66,46 @@ public class PackLauncherTests
         });
         _presentation.Received(isOnline ? 0 : 1).Warn("The game starts without DLSS. Download interrupted.");
     }
+
+    /// <summary>Play builds what is out of date. It doesn't lose time with what hasn't worked before, and a player hears what is missing then.</summary>
+    [Theory]
+    [InlineData("", 0)]
+    [InlineData("the changes", 1)]
+    public async Task BuildWithoutTheNewRenderer_StartsToo_AndSaysSo(string failed, int notes)
+    {
+        var info = new NativeBuildInfo("", 1, "", "", "", "", 1, "", default, RendererFailed: failed);
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(
+                new NativeBuildStatus(NativeBuildState.Outdated, ""),
+                new NativeBuildStatus(NativeBuildState.Ready, "", info)
+            );
+        _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Ok());
+
+        Assert.True((await _launcher.Launch()).IsSuccess);
+
+        await _native.Received(1).BuildAsync(Packs.Luminous, Arg.Any<DistributionOperation>(), tryAgain: false);
+        _native.Received(1).Launch(Packs.Luminous);
+        _presentation
+            .Received(notes)
+            .Warn(Arg.Is<string>(note => note.Contains("without Enhanced Frame Interpolation") && note.Contains("Rebuild")));
+    }
+
+    /// <summary>A build that failed is no reason not to play, as long as the game that is there still goes with the pack.</summary>
+    [Theory]
+    [InlineData(NativeBuildState.Ready, 1)]
+    [InlineData(NativeBuildState.Outdated, 0)]
+    [InlineData(NativeBuildState.NotBuilt, 0)]
+    public async Task WhenTheBuildFails_TheGameThatIsThereStarts_IfItCan(NativeBuildState afterwards, int starts)
+    {
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Outdated, ""), new NativeBuildStatus(afterwards, ""));
+        _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Fail("The disk is full.\n\nMore of it"));
+
+        Assert.Equal(starts == 1, (await _launcher.Launch()).IsSuccess);
+
+        _native.Received(starts).Launch(Packs.Luminous);
+        _presentation.Received(starts).Warn("Luminous Redux starts as it was built before: building it again failed. The disk is full.");
+    }
 }
