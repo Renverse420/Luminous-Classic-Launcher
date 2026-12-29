@@ -1159,7 +1159,14 @@ public sealed partial class NativeBuildService(
                 return;
             lock (writeLock)
             {
-                writer.WriteLine(line);
+                try
+                {
+                    writer.WriteLine(line);
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+                {
+                    // A full disk, or cancelled just now. On this thread nobody would catch it, and the launcher would end
+                }
                 tail.Enqueue(line);
                 if (tail.Count > 12)
                     tail.Dequeue();
