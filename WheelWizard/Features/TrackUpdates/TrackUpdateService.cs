@@ -220,7 +220,9 @@ public sealed class TrackUpdateService(
     {
         var downloads = fileSystem.Path.Combine(paths.GetDownloadFolderPath(pack), "Tracks");
         if (!CanChangeFiles || !TakeBackHalfInstalled(pack))
-            return Fail($"{update.Name} was not installed: a game or Dolphin is still open. Close it and try again.");
+            return Fail(
+                $"{update.Name} was not installed: a game or Dolphin is still open. When it is closed, Play brings the new tracks."
+            );
         try
         {
             operation.Report(new(Message: $"Looking at {pack.Title}'s tracks", CanCancel: true));

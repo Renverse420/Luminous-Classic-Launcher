@@ -46,7 +46,14 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>How long an open home page waits before it asks again whether something new came out.</summary>
     private static readonly TimeSpan NewsInterval = TimeSpan.FromMinutes(10);
 
+    /// <summary>The same after one, two and three looks without an answer. Not every minute: GitHub answers an address 60 times an hour.</summary>
+    private static readonly TimeSpan[] RetryIntervals = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5)];
+
     private long _lastLook;
+    private int _failedLooks;
+
+    /// <summary>What was installed when the page last looked, as <see cref="PackDistribution.InstalledName"/> says it.</summary>
+    private string? _installedName;
 
     public HomeViewModel(
         ILauncherProvider launchers,
@@ -183,6 +190,8 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         _status = status;
         _repairMessage = repairMessage;
         _versionText = versionText;
+        _installedName = GetInstalledName(pack);
+        _failedLooks = status == WheelWizardStatus.NoServerButInstalled ? 1 : 0;
         NotifyStateChanged();
         if (status == WheelWizardStatus.Ready)
             _ = LookForTracksAsync(pack, generation);
@@ -219,10 +228,19 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>For a page that stays open: a beta or tracks that came out meanwhile show up by themselves, without a flicker.</summary>
     public async Task CheckForNewsAsync()
     {
+        if (!IsInteractable)
+            return;
+        if (_status is WheelWizardStatus.OutOfDate or WheelWizardStatus.NewTracks)
+        {
+            // What the button offers can come in without this page: a start with "Launch on startup" brings it before the game
+            if (GetInstalledName(ActivePack) != _installedName)
+                await RefreshAsync();
+            return;
+        }
+        var interval = _failedLooks > 0 && _failedLooks <= RetryIntervals.Length ? RetryIntervals[_failedLooks - 1] : NewsInterval;
         if (
-            !IsInteractable
-            || _status is not (WheelWizardStatus.Ready or WheelWizardStatus.NoServerButInstalled)
-            || _time.GetElapsedTime(_lastLook) < NewsInterval
+            _status is not (WheelWizardStatus.Ready or WheelWizardStatus.NoServerButInstalled)
+            || _time.GetElapsedTime(_lastLook) < interval
         )
             return;
         _lastLook = _time.GetTimestamp();
@@ -235,10 +253,18 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         }
         catch
         {
-            return;
+            status = WheelWizardStatus.NoServer;
         }
         if (_disposed || _busy || generation != _refreshGeneration)
             return;
+        // Only news changes a page that is open. Without an answer (GitHub, or a drive that isn't back yet after the computer slept) it
+        // stays as it is and asks again a little later: whoever could press Play before can still do so
+        if (status is not (WheelWizardStatus.Ready or WheelWizardStatus.OutOfDate))
+        {
+            _failedLooks++;
+            return;
+        }
+        _failedLooks = 0;
         if (status != _status)
             await RefreshAsync();
         else if (status == WheelWizardStatus.Ready)
@@ -260,8 +286,9 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             var installed = distribution.InstalledVersion;
             if (status == WheelWizardStatus.OutOfDate && await distribution.GetNewestReleaseAsync() is { } newest)
                 return $"{distribution.InstalledName ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
+            // Without the track update that is installed: with it the line is wider than its column
             if (newTracks is not null)
-                return $"{distribution.InstalledName ?? "?"} installed · {newTracks.Name} is out";
+                return $"{installed?.Name ?? "?"} · {newTracks.Name} is out";
             if (installed is not null)
                 return status == WheelWizardStatus.NoServerButInstalled
                     ? $"{distribution.InstalledName} installed"
@@ -275,6 +302,18 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         }
 
         return string.Empty;
+    }
+
+    private string? GetInstalledName(PackDefinition pack)
+    {
+        try
+        {
+            return _distributions.Get(pack).InstalledName;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public void OpenSettings() => _presentation.OpenSettings();
