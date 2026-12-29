@@ -106,7 +106,11 @@ public partial class HomePage : UserControl, IScenePage, IPollingListener
 
     #region Who is around
 
-    public void OnUpdate(ObservablePollingService sender) => RefreshCards();
+    public void OnUpdate(ObservablePollingService sender)
+    {
+        RefreshCards();
+        _ = Model.CheckForNewsAsync();
+    }
 
     private void RefreshCards()
     {
