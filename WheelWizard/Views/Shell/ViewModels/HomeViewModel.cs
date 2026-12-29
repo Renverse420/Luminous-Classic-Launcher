@@ -4,6 +4,7 @@ using WheelWizard.Launching;
 using WheelWizard.Models.Enums;
 using WheelWizard.Native;
 using WheelWizard.Settings;
+using WheelWizard.TrackUpdates;
 using WheelWizard.Views.Components;
 
 namespace WheelWizard.Views.Shell.ViewModels;
@@ -32,6 +33,20 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
     private bool _disposed;
     private bool _busy;
     private WheelWizardStatus _status = WheelWizardStatus.Loading;
+
+    /// <summary>What <see cref="WheelWizardStatus.NewTracks"/> is about.</summary>
+    private TrackUpdate? _newTracks;
+
+    /// <summary>
+    /// The track update somebody has pressed Update for. If it is still missing afterwards (cancelled, or the download failed), the button
+    /// is Play again, which tries it once more and starts the game without it: nobody has to wait for tracks before they can play.
+    /// </summary>
+    private int _triedTracks;
+
+    /// <summary>How long an open home page waits before it asks again whether something new came out.</summary>
+    private static readonly TimeSpan NewsInterval = TimeSpan.FromMinutes(10);
+
+    private long _lastLook;
 
     public HomeViewModel(
         ILauncherProvider launchers,
@@ -84,6 +99,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
                 or WheelWizardStatus.ConfigNotFinished
                 or WheelWizardStatus.NotInstalled
                 or WheelWizardStatus.OutOfDate
+                or WheelWizardStatus.NewTracks
                 or WheelWizardStatus.Ready;
     public bool CanLaunchDolphin =>
         IsInteractable
@@ -99,7 +115,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             WheelWizardStatus.NoDolphin => "Dolphin not setup",
             WheelWizardStatus.ConfigNotFinished => t("state.config_not_finished"),
             WheelWizardStatus.NotInstalled => t("action.install"),
-            WheelWizardStatus.OutOfDate => t("action.update"),
+            WheelWizardStatus.OutOfDate or WheelWizardStatus.NewTracks => t("action.update"),
             WheelWizardStatus.Ready => t("action.play"),
             _ => t("state.loading"),
         };
@@ -121,7 +137,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             WheelWizardStatus.NoServer or WheelWizardStatus.NoDolphinExtension => "RoadError",
             WheelWizardStatus.NoServerButInstalled or WheelWizardStatus.Ready => "Play",
             WheelWizardStatus.NoDolphin or WheelWizardStatus.ConfigNotFinished => "Settings",
-            WheelWizardStatus.NotInstalled or WheelWizardStatus.OutOfDate => "Download",
+            WheelWizardStatus.NotInstalled or WheelWizardStatus.OutOfDate or WheelWizardStatus.NewTracks => "Download",
             _ => string.Empty,
         };
 
@@ -133,6 +149,7 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         _settings.Set(_settings.ACTIVE_PACK, pack.Key);
         _launcher = _launchers.GetLauncher(pack);
         _versionText = string.Empty;
+        _triedTracks = 0;
         await RefreshAsync();
     }
 
@@ -142,6 +159,8 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             return;
         var generation = ++_refreshGeneration;
         _status = WheelWizardStatus.Loading;
+        _newTracks = null;
+        _lastLook = _time.GetTimestamp();
         NotifyStateChanged();
         WheelWizardStatus status;
         var pack = ActivePack;
@@ -165,16 +184,75 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         _repairMessage = repairMessage;
         _versionText = versionText;
         NotifyStateChanged();
+        if (status == WheelWizardStatus.Ready)
+            _ = LookForTracksAsync(pack, generation);
     }
 
-    private async Task<string> DescribeVersionAsync(PackDefinition pack, WheelWizardStatus status)
+    /// <summary>
+    /// After the button already says Play: the room server has a few seconds to answer, and nobody waits for it, not even the start screen.
+    /// Whoever presses Play before that gets the new tracks, too (<see cref="ILauncher.Launch"/>).
+    /// </summary>
+    private async Task LookForTracksAsync(PackDefinition pack, int generation)
     {
-        var text = await DescribeInstalledAsync(pack, status);
+        TrackUpdate? found;
+        try
+        {
+            found = await _launcher.FindNewTracks();
+        }
+        catch
+        {
+            // Without an answer the pack is as new as anybody knows
+            return;
+        }
+        if (found is null || _disposed || _busy || generation != _refreshGeneration)
+            return;
+        var versionText = await DescribeVersionAsync(pack, WheelWizardStatus.NewTracks, found);
+        if (_disposed || _busy || generation != _refreshGeneration)
+            return;
+        _newTracks = found;
+        _versionText = versionText;
+        if (found.Number != _triedTracks)
+            _status = WheelWizardStatus.NewTracks;
+        NotifyStateChanged();
+    }
+
+    /// <summary>For a page that stays open: a beta or tracks that came out meanwhile show up by themselves, without a flicker.</summary>
+    public async Task CheckForNewsAsync()
+    {
+        if (
+            !IsInteractable
+            || _status is not (WheelWizardStatus.Ready or WheelWizardStatus.NoServerButInstalled)
+            || _time.GetElapsedTime(_lastLook) < NewsInterval
+        )
+            return;
+        _lastLook = _time.GetTimestamp();
+        var generation = _refreshGeneration;
+        var pack = ActivePack;
+        WheelWizardStatus status;
+        try
+        {
+            status = await _launcher.GetCurrentStatus();
+        }
+        catch
+        {
+            return;
+        }
+        if (_disposed || _busy || generation != _refreshGeneration)
+            return;
+        if (status != _status)
+            await RefreshAsync();
+        else if (status == WheelWizardStatus.Ready)
+            await LookForTracksAsync(pack, generation);
+    }
+
+    private async Task<string> DescribeVersionAsync(PackDefinition pack, WheelWizardStatus status, TrackUpdate? newTracks = null)
+    {
+        var text = await DescribeInstalledAsync(pack, status, newTracks);
         // The Play button starts the native build instead of Dolphin
         return text.Length > 0 && _launcher is PackLauncher { PlaysNative: true } ? $"{text} · {NativePlay.Name}" : text;
     }
 
-    private async Task<string> DescribeInstalledAsync(PackDefinition pack, WheelWizardStatus status)
+    private async Task<string> DescribeInstalledAsync(PackDefinition pack, WheelWizardStatus status, TrackUpdate? newTracks)
     {
         try
         {
@@ -182,6 +260,8 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             var installed = distribution.InstalledVersion;
             if (status == WheelWizardStatus.OutOfDate && await distribution.GetNewestReleaseAsync() is { } newest)
                 return $"{distribution.InstalledName ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
+            if (newTracks is not null)
+                return $"{distribution.InstalledName ?? "?"} installed · {newTracks.Name} is out";
             if (installed is not null)
                 return status == WheelWizardStatus.NoServerButInstalled
                     ? $"{distribution.InstalledName} installed"
@@ -228,7 +308,8 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         if (!CanExecuteMain)
             return;
         var action = _status;
-        var setup = action is WheelWizardStatus.NotInstalled or WheelWizardStatus.OutOfDate;
+        var newTracks = _newTracks;
+        var setup = action is WheelWizardStatus.NotInstalled or WheelWizardStatus.OutOfDate or WheelWizardStatus.NewTracks;
         await RunActionAsync(
             async () =>
             {
@@ -237,6 +318,11 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
                 {
                     _presentation.OpenSettings();
                     return Ok();
+                }
+                if (action == WheelWizardStatus.NewTracks && newTracks is not null)
+                {
+                    _triedTracks = newTracks.Number;
+                    return await _launcher.UpdateTracks(newTracks);
                 }
                 return action switch
                 {

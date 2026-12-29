@@ -10,5 +10,8 @@ public enum WheelWizardStatus
     NotInstalled,
     NoServerButInstalled,
     OutOfDate,
+
+    /// <summary>The newest beta, and tracks came out after it that its folder doesn't have yet.</summary>
+    NewTracks,
     Ready,
 }

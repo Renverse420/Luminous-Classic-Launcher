@@ -7,6 +7,7 @@ using WheelWizard.Settings;
 using WheelWizard.Shared;
 using WheelWizard.Shared.Calendar;
 using WheelWizard.Shared.MessageTranslations;
+using WheelWizard.TrackUpdates;
 using WheelWizard.Views.Shell.ViewModels;
 
 namespace WheelWizard.Test.Views.Shell.ViewModels;
@@ -159,6 +160,145 @@ public class HomeViewModelTests
         Assert.False(fixture.Model.CanExecuteMain);
     }
 
+    private static TrackUpdate Tracks(int number) =>
+        new()
+        {
+            Number = number,
+            Oldest = 0,
+            OldestBeta = 159,
+            Files = [],
+        };
+
+    [Fact]
+    public async Task NewTracks_OfferAnUpdate_AndPlayAfterIt()
+    {
+        using var fixture = new Fixture();
+        var update = Tracks(1);
+        fixture.Launcher.FindNewTracks().Returns(update, null as TrackUpdate);
+        fixture.Launcher.UpdateTracks(update).Returns(Ok());
+
+        await fixture.Model.RefreshAsync();
+
+        Assert.Equal(WheelWizardStatus.NewTracks, fixture.Model.Status);
+        Assert.Equal(TranslationFunctions.t("action.update"), fixture.Model.ButtonText);
+        Assert.Equal("Download", fixture.Model.IconName);
+        Assert.True(fixture.Model.CanExecuteMain);
+
+        await fixture.Model.ExecuteMainAsync();
+
+        await fixture.Launcher.Received(1).UpdateTracks(update);
+        await fixture.Launcher.DidNotReceive().Launch();
+        fixture.Presentation.Received(1).SetCloseGuarded(true);
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+        Assert.Equal(TranslationFunctions.t("action.play"), fixture.Model.ButtonText);
+    }
+
+    [Fact]
+    public async Task ACancelledTrackUpdate_LeavesPlay()
+    {
+        using var fixture = new Fixture();
+        fixture.Launcher.FindNewTracks().Returns(Tracks(2));
+        fixture.Launcher.UpdateTracks(Arg.Any<TrackUpdate>()).Returns(Ok());
+        fixture.Launcher.Launch().Returns(Ok());
+        await fixture.Model.RefreshAsync();
+        await fixture.Model.ExecuteMainAsync();
+
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+        fixture.Presentation.DidNotReceive().ShowError(Arg.Any<OperationError>());
+
+        await fixture.Model.ExecuteMainAsync();
+
+        await fixture.Launcher.Received(1).Launch();
+        await fixture.Launcher.Received(1).UpdateTracks(Arg.Any<TrackUpdate>());
+    }
+
+    [Fact]
+    public async Task ATrackUpdateThatFails_SaysWhy_AndLeavesPlay()
+    {
+        using var fixture = new Fixture();
+        fixture.Launcher.FindNewTracks().Returns(Tracks(2));
+        fixture.Launcher.UpdateTracks(Arg.Any<TrackUpdate>()).Returns((OperationResult)Fail("a game or Dolphin is still open"));
+        await fixture.Model.RefreshAsync();
+
+        await fixture.Model.ExecuteMainAsync();
+
+        fixture.Presentation.Received(1).ShowError(Arg.Is<OperationError>(error => error.Message.Contains("Dolphin")));
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+    }
+
+    [Fact]
+    public async Task PlayWorksBeforeTheServerSaysWhetherThereAreNewTracks()
+    {
+        using var fixture = new Fixture();
+        var answer = new TaskCompletionSource<TrackUpdate?>();
+        fixture.Launcher.FindNewTracks().Returns(answer.Task, Task.FromResult<TrackUpdate?>(null));
+        fixture.Launcher.Launch().Returns(Ok());
+        await fixture.Model.RefreshAsync();
+
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+        await fixture.Model.ExecuteMainAsync();
+        answer.SetResult(Tracks(1));
+
+        await fixture.Launcher.Received(1).Launch();
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+    }
+
+    [Fact]
+    public async Task AnOutdatedBeta_IsUpdatedFirst()
+    {
+        using var fixture = new Fixture();
+        fixture.Launcher.GetCurrentStatus().Returns(WheelWizardStatus.OutOfDate);
+        fixture.Launcher.FindNewTracks().Returns(Tracks(1));
+
+        await fixture.Model.RefreshAsync();
+
+        Assert.Equal(WheelWizardStatus.OutOfDate, fixture.Model.Status);
+        await fixture.Launcher.DidNotReceive().FindNewTracks();
+    }
+
+    [Fact]
+    public async Task APageThatStaysOpen_LooksAgainAfterAWhile()
+    {
+        var time = new ManualTimeProvider();
+        using var fixture = new Fixture(time);
+        fixture.Launcher.FindNewTracks().Returns(null as TrackUpdate, Tracks(1));
+        await fixture.Model.RefreshAsync();
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+
+        time.Seconds = 599;
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+        await fixture.Launcher.Received(1).FindNewTracks();
+
+        time.Seconds = 600;
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.NewTracks, fixture.Model.Status);
+        await fixture.Model.CheckForNewsAsync();
+        await fixture.Launcher.Received(2).FindNewTracks();
+    }
+
+    [Fact]
+    public async Task ANewBeta_ShowsUpOnAPageThatStaysOpen()
+    {
+        var time = new ManualTimeProvider();
+        using var fixture = new Fixture(time);
+        await fixture.Model.RefreshAsync();
+        fixture.Launcher.GetCurrentStatus().Returns(WheelWizardStatus.OutOfDate);
+
+        time.Seconds = 601;
+        await fixture.Model.CheckForNewsAsync();
+
+        Assert.Equal(WheelWizardStatus.OutOfDate, fixture.Model.Status);
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider
+    {
+        public long Seconds { get; set; }
+        public override long TimestampFrequency => 1;
+
+        public override long GetTimestamp() => Seconds;
+    }
+
     private sealed class Fixture : IDisposable
     {
         public ILauncher Launcher { get; } = Substitute.For<ILauncher>();
@@ -167,7 +307,7 @@ public class HomeViewModelTests
         public IHomePresentation Presentation { get; } = Substitute.For<IHomePresentation>();
         public HomeViewModel Model { get; }
 
-        public Fixture()
+        public Fixture(TimeProvider? time = null)
         {
             var provider = Substitute.For<ILauncherProvider>();
             provider.GetActiveLauncher().Returns(Launcher);
@@ -183,7 +323,7 @@ public class HomeViewModelTests
                 Dolphin,
                 Settings,
                 Presentation,
-                new ElapsedTimeProvider()
+                time ?? new ElapsedTimeProvider()
             );
         }
 

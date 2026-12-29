@@ -81,6 +81,24 @@ public sealed class PackLauncher(
 
     public Task<OperationResult> Update() => presentation.RunAsync(distributions.Get(pack), DistributionAction.Update);
 
+    public Task<TrackUpdate?> FindNewTracks() => tracks.FindAsync(pack);
+
+    public async Task<OperationResult> UpdateTracks(TrackUpdate update)
+    {
+        var cancelled = false;
+        var result = await presentation.RunAsync(
+            $"{update.Name} for {pack.Title}",
+            async operation =>
+            {
+                var installed = await tracks.InstallAsync(pack, update, operation);
+                cancelled = installed.IsFailure && operation.CancellationToken.IsCancellationRequested;
+                return installed;
+            }
+        );
+        // Whoever pressed Cancel doesn't have to be told
+        return cancelled ? Ok() : result;
+    }
+
     public async Task<WheelWizardStatus> GetCurrentStatus()
     {
         var result = await distributions.Get(pack).GetCurrentStatusAsync();
