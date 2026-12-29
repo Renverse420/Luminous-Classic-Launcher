@@ -114,21 +114,22 @@ index 0000000000000000000000000000000000000000..01a843a4358e40b13375a1599388aa9c
 +    uint32_t m_steadyPace = 1;
 +};
 diff --git a/runtime/include/runtime_config.h b/runtime/include/runtime_config.h
-index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c5d41d593 100644
+index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..dd7e12fcea2a381ec078dacd25dd971829ec5b01 100644
 --- a/runtime/include/runtime_config.h
 +++ b/runtime/include/runtime_config.h
-@@ -48,7 +48,10 @@ struct RuntimeUserConfig {
+@@ -48,7 +48,11 @@ struct RuntimeUserConfig {
      std::optional<std::string> graphicsApi;
      std::optional<std::string> displayMode;
      std::optional<uint32_t> frameInterpolationFps;
 +    std::optional<uint32_t> frameInterpolationAhead;
      std::optional<bool> metalFxSpatialUpscaling;
 +    std::optional<std::string> dlssMode;
++    std::optional<std::string> dlssModel;
 +    std::optional<uint32_t> dlssGeneratedFrames;
      std::optional<bool> skipUnreadyPipelines;
      std::optional<bool> vsync;
      std::optional<bool> gxWorker;
-@@ -92,6 +95,7 @@ struct RuntimeUserConfig {
+@@ -92,6 +96,7 @@ struct RuntimeUserConfig {
      std::optional<std::string> discordClientId;
      std::optional<std::string> nandRoot;
      std::optional<std::string> dvdRoot;
@@ -136,13 +137,20 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
      // The one canonical Retro Rewind installation, owned and updated by the frontend. Setup records
      // it here instead of copying the pack, so an asset-only update is visible on the next launch.
      std::optional<std::string> retroRewindRoot;
-@@ -179,8 +183,25 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
+@@ -179,8 +184,32 @@ inline bool IsSupportedDisplayMode(std::string_view value) {
      return std::find(values.begin(), values.end(), value) != values.end();
  }
  
 +inline bool IsSupportedDlssMode(std::string_view value) {
 +    static constexpr std::array<std::string_view, 6> values{
 +        "off", "dlaa", "quality", "balanced", "performance", "ultra_performance",
++    };
++    return std::find(values.begin(), values.end(), value) != values.end();
++}
++
++inline bool IsSupportedDlssModel(std::string_view value) {
++    static constexpr std::array<std::string_view, 7> values{
++        "automatic", "e", "f", "j", "k", "l", "m",
 +    };
 +    return std::find(values.begin(), values.end(), value) != values.end();
 +}
@@ -163,7 +171,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
  }
  
  inline std::optional<std::filesystem::path> ExecutableDirectory() {
-@@ -297,6 +318,7 @@ inline void EnsureConfigFile() {
+@@ -297,6 +326,7 @@ inline void EnsureConfigFile() {
                "force_aspect = false\n"
                "resolution_multiplier = 1.0\n"
                "frame_interpolation_fps = 0\n"
@@ -171,7 +179,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
                "display_mode = \"windowed\"\n"
                "graphics_api = \"auto\"\n"
                "skip_unready_pipelines = true\n"
-@@ -339,6 +361,9 @@ inline void EnsureConfigFile() {
+@@ -339,6 +369,9 @@ inline void EnsureConfigFile() {
                "[paths]\n"
                "# dvd_root = \"D:\\\\MarioKartWii\\\\DATA\"\n"
                "# nand_root = \"D:\\\\WiiNand\"\n"
@@ -181,7 +189,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
                "# retro_rewind_root = \"D:\\\\RetroRewind\\\\RetroRewind6\"\n"
                "# overlay_roots = [\"D:\\\\RetroRewind\"]\n";
      RuntimeHostFile::WriteAtomically(path, output.str(), false);
-@@ -486,8 +511,20 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+@@ -486,8 +519,24 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
          value && IsSupportedFrameInterpolationFps(*value)) {
          config.frameInterpolationFps = *value;
      }
@@ -195,6 +203,10 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
 +        value && IsSupportedDlssMode(*value)) {
 +        config.dlssMode = *value;
 +    }
++    if (auto value = FindConfigValue<std::string>(document, "video", "dlss_model");
++        value && IsSupportedDlssModel(*value)) {
++        config.dlssModel = *value;
++    }
 +    if (auto value = FindConfigUint(document, "video", "dlss_generated_frames");
 +        value && IsSupportedDlssGeneratedFrames(*value)) {
 +        config.dlssGeneratedFrames = *value;
@@ -202,7 +214,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
      config.skipUnreadyPipelines = FindConfigValue<bool>(document, "video", "skip_unready_pipelines");
      config.vsync = FindConfigValue<bool>(document, "video", "vsync");
      config.gxWorker = FindConfigValue<bool>(document, "video", "gx_worker");
-@@ -539,6 +576,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
+@@ -539,6 +588,7 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
  
      config.nandRoot = FindConfigValue<std::string>(document, "paths", "nand_root");
      config.dvdRoot = FindConfigValue<std::string>(document, "paths", "dvd_root");
@@ -210,7 +222,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
      config.retroRewindRoot = FindConfigValue<std::string>(document, "paths", "retro_rewind_root");
      if (auto roots = FindConfigValue<std::vector<std::string>>(document, "paths", "overlay_roots")) {
          for (auto& root : *roots) {
-@@ -734,11 +772,35 @@ inline bool SetFrameInterpolationFps(uint32_t value) {
+@@ -734,11 +784,43 @@ inline bool SetFrameInterpolationFps(uint32_t value) {
      return WriteSetting("video", "frame_interpolation_fps", std::to_string(value));
  }
  
@@ -235,6 +247,14 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
 +    return WriteSetting("video", "dlss", FormatString(value));
 +}
 +
++inline bool SetDlssModel(std::string value) {
++    if (!IsSupportedDlssModel(value)) {
++        return false;
++    }
++    Mutable().dlssModel = value;
++    return WriteSetting("video", "dlss_model", FormatString(value));
++}
++
 +inline bool SetDlssGeneratedFrames(uint32_t value) {
 +    if (!IsSupportedDlssGeneratedFrames(value)) {
 +        return false;
@@ -246,13 +266,18 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
  inline bool SetDisplayMode(std::string value) {
      if (!IsSupportedDisplayMode(value)) {
          return false;
-@@ -990,6 +1052,16 @@ inline float ResolutionMultiplier(float fallback = 1.0f) {
+@@ -990,6 +1072,21 @@ inline float ResolutionMultiplier(float fallback = 1.0f) {
      return std::max(0.0f, Get().resolutionMultiplier.value_or(fallback));
  }
  
 +// NVIDIA DLSS Super Resolution: "off", "dlaa", "quality", "balanced", "performance" or "ultra_performance".
 +inline std::string DlssMode(std::string fallback = "off") {
 +    return Get().dlssMode.value_or(std::move(fallback));
++}
++
++// NVIDIA's network for it: "automatic", or the letter of its "preset": "e", "f", "j", "k", "l" or "m".
++inline std::string DlssModel(std::string fallback = "automatic") {
++    return Get().dlssModel.value_or(std::move(fallback));
 +}
 +
 +// Frames NVIDIA DLSS generates between two of the game's, 0 to 5.
@@ -263,7 +288,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
  inline bool MetalFxSpatialUpscaling(bool fallback = false) {
      return Get().metalFxSpatialUpscaling.value_or(fallback);
  }
-@@ -1104,6 +1176,10 @@ inline uint32_t FrameInterpolationFps(uint32_t fallback = 0) {
+@@ -1104,6 +1201,10 @@ inline uint32_t FrameInterpolationFps(uint32_t fallback = 0) {
      return Get().frameInterpolationFps.value_or(fallback);
  }
  
@@ -274,7 +299,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
  // Whether to skip draws whose graphics pipeline has not finished compiling yet.
  inline bool SkipUnreadyPipelines(bool fallback = true) {
      return Get().skipUnreadyPipelines.value_or(fallback);
-@@ -1197,6 +1273,12 @@ inline std::filesystem::path ResolvedDvdRoot() {
+@@ -1197,6 +1298,12 @@ inline std::filesystem::path ResolvedDvdRoot() {
      return configured.empty() ? std::filesystem::path{} : ResolveRelativeToConfig(configured);
  }
  
@@ -287,7 +312,7 @@ index 9c8f7777d93e9bde5949e5ffcb2e80c9967085ee..c3f0a51b39aa6bb8a4fc8f005044809c
  /// The canonical Retro Rewind installation the frontend owns, or "" when none is recorded.
  inline std::string RetroRewindRoot(std::string fallback = "") {
      return Get().retroRewindRoot.value_or(std::move(fallback));
-@@ -1242,6 +1324,9 @@ inline void LogLoadedConfig() {
+@@ -1242,6 +1349,9 @@ inline void LogLoadedConfig() {
              if (config.frameInterpolationFps) {
                  std::cout << " frame_interpolation_fps=" << *config.frameInterpolationFps;
              }
@@ -761,7 +786,7 @@ index be7e44a200068923ca6a6dfef6b78ba99c708620..ba1b8183d485686c2cd703b687294624
      // Enough for a multi-frame stall at 360 FPS; the trace drops rows past this.
      static std::array<AuroraPresentSample, 256> presents{};
 diff --git a/runtime/src/settings_overlay.cpp b/runtime/src/settings_overlay.cpp
-index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff13799e58fdb 100644
+index 615922e03a47756abc20560642f186798540b67d..ea1b17740f003319208ea5108e0c886ef2cd31f0 100644
 --- a/runtime/src/settings_overlay.cpp
 +++ b/runtime/src/settings_overlay.cpp
 @@ -95,22 +95,9 @@ bool g_audioMuted = RuntimeConfigFile::AudioMuted(false);
@@ -790,7 +815,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  int g_displayMode = [] {
      const std::string mode = RuntimeConfigFile::DisplayMode("windowed");
      if (mode == "borderless") {
-@@ -136,6 +123,34 @@ bool g_widescreen = RuntimeConfigFile::WidescreenEnabled(true);
+@@ -136,6 +123,62 @@ bool g_widescreen = RuntimeConfigFile::WidescreenEnabled(true);
  #if defined(__APPLE__)
  bool g_metalFxSpatialUpscaling = RuntimeConfigFile::MetalFxSpatialUpscaling(false);
  #endif
@@ -814,6 +839,34 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
 +                                 [&](const DlssModeItem& item) { return name == item.configName; });
 +    return it != kDlssModes.end() ? &*it : &kDlssModes.front();
 +}();
++struct DlssModelItem {
++    const char* label;
++    const char* configName;
++    AuroraDlssModel model;
++    // How close to a supersampled picture they come was measured in a race; the rest is from NVIDIA's guide.
++    const char* note;
++};
++constexpr std::array<DlssModelItem, 7> kDlssModels = {{
++    {"Automatic", "automatic", AURORA_DLSS_MODEL_AUTOMATIC, nullptr},
++    {"M (transformer, DLSS 4.5)", "m", AURORA_DLSS_MODEL_M,
++     "With L the best picture in this game. Slower on RTX 20 and 30 cards."},
++    {"L (transformer, DLSS 4.5)", "l", AURORA_DLSS_MODEL_L,
++     "As good as M, but the slowest, above all on RTX 20 and 30 cards. Made for Ultra Performance."},
++    {"K (transformer, DLSS 4)", "k", AURORA_DLSS_MODEL_K,
++     "NVIDIA's own choice from DLAA to Balanced. Quicker than M and L, above all on RTX 20 and 30 cards."},
++    {"J (transformer, DLSS 4)", "j", AURORA_DLSS_MODEL_J,
++     "Like K. Moving things leave less of a trail, but it can flicker more."},
++    {"F (older, no transformer)", "f", AURORA_DLSS_MODEL_F,
++     "The quickest, together with E, and softer. NVIDIA is phasing it out."},
++    {"E (older, no transformer)", "e", AURORA_DLSS_MODEL_E,
++     "The quickest, together with F. NVIDIA is phasing it out."},
++}};
++const DlssModelItem* g_dlssModel = [] {
++    const std::string name = RuntimeConfigFile::DlssModel();
++    const auto it = std::find_if(kDlssModels.begin(), kDlssModels.end(),
++                                 [&](const DlssModelItem& item) { return name == item.configName; });
++    return it != kDlssModels.end() ? &*it : &kDlssModels.front();
++}();
 +uint32_t g_dlssGeneratedFrames = RuntimeConfigFile::DlssGeneratedFrames();
 +// How many the display mode was last chosen for.
 +uint32_t g_expectedGeneratedFrames = 0;
@@ -825,7 +878,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  uint32_t g_disabledPostProcessingPaths = RuntimeConfigFile::DisabledPostProcessingPaths(0);
  std::array<int32_t, PAD_MAX_CONTROLLERS> g_configuredControllerIndices = [] {
      std::array<int32_t, PAD_MAX_CONTROLLERS> indices{};
-@@ -202,14 +217,34 @@ constexpr std::array<ResolutionItem, 8> kResolutions = {{
+@@ -202,14 +245,34 @@ constexpr std::array<ResolutionItem, 8> kResolutions = {{
      {"3x", 3.0f}, {"4x", 4.0f}, {"6x", 6.0f}, {"8x", 8.0f},
  }};
  
@@ -834,26 +887,26 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
 +                                               240, 300, 360};
 +
 +constexpr ImVec4 kWarnColor{1.0f, 0.75f, 0.25f, 1.0f};
- 
--bool IsHighResolutionScale(float scale) {
--    return std::fabs(scale - 6.0f) < 0.001f || std::fabs(scale - 8.0f) < 0.001f;
++
 +// With Super Resolution the picture is as large as in the window, and DLSS picks the size to render at.
 +bool DlssSetsResolution() {
 +    AuroraDlssInfo info{};
 +    aurora_get_dlss_info(&info);
 +    return info.superResolution == AURORA_DLSS_STATUS_ACTIVE || info.superResolution == AURORA_DLSS_STATUS_WAITING;
- }
++}
  
--bool IsHighFrameRateMode() {
--    return kFrameInterpolationTargetFps[static_cast<size_t>(g_frameInterpolationMode)] > 60;
+-bool IsHighResolutionScale(float scale) {
+-    return std::fabs(scale - 6.0f) < 0.001f || std::fabs(scale - 8.0f) < 0.001f;
 +// Whether DLSS makes frames in races, or is about to. The renderer's own interpolation is off then.
 +bool DlssGeneratesFrames() {
 +    AuroraDlssInfo info{};
 +    aurora_get_dlss_info(&info);
 +    return info.frameGeneration == AURORA_DLSS_STATUS_ACTIVE || info.frameGeneration == AURORA_DLSS_STATUS_WAITING ||
 +           info.frameGeneration == AURORA_DLSS_STATUS_PREPARING;
-+}
-+
+ }
+ 
+-bool IsHighFrameRateMode() {
+-    return kFrameInterpolationTargetFps[static_cast<size_t>(g_frameInterpolationMode)] > 60;
 +// Frame rate on screen that the settings ask for, or 0 when nothing adds frames.
 +uint32_t TargetPresentedFps() {
 +    if (DlssGeneratesFrames()) {
@@ -865,7 +918,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  }
  
  void SetResolutionScale(float scale) {
-@@ -219,12 +254,6 @@ void SetResolutionScale(float scale) {
+@@ -219,12 +282,6 @@ void SetResolutionScale(float scale) {
      RuntimeConfigFile::SetResolutionMultiplier(scale);
  }
  
@@ -878,7 +931,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  using ControllerNames::FindNativeButton;
  
  uint32_t ConfiguredNativeButton(const NativeButtonItem& item, const std::string& token) {
-@@ -1173,6 +1202,98 @@ void DrawAudioSettings() {
+@@ -1173,6 +1230,122 @@ void DrawAudioSettings() {
      }
  }
  
@@ -943,6 +996,30 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
 +        ImGui::TextDisabled("Renders %ux%u, shows %ux%u.", info.renderWidth, info.renderHeight, info.outputWidth,
 +                            info.outputHeight);
 +    }
++    const bool upscales = g_dlssMode->mode != AURORA_DLSS_OFF;
++    ImGui::BeginDisabled(!upscales);
++    if (ImGui::BeginCombo("NVIDIA DLSS model", g_dlssModel->label)) {
++        for (const auto& item : kDlssModels) {
++            const bool selected = g_dlssModel == &item;
++            if (ImGui::Selectable(item.label, selected) && !selected) {
++                g_dlssModel = &item;
++                aurora_set_dlss_model(item.model);
++                RuntimeConfigFile::SetDlssModel(item.configName);
++            }
++            if (selected) {
++                ImGui::SetItemDefaultFocus();
++            }
++        }
++        ImGui::EndCombo();
++    }
++    ImGui::EndDisabled();
++    if (upscales && g_dlssModel->note != nullptr) {
++        DrawDlssNote(g_dlssModel->note);
++    } else if (upscales && (info.superResolution == AURORA_DLSS_STATUS_ACTIVE ||
++                            info.superResolution == AURORA_DLSS_STATUS_WAITING)) {
++        DrawDlssNote(info.model == AURORA_DLSS_MODEL_M ? "Model M here: the best picture in this game."
++                                                       : "The one NVIDIA recommends here.");
++    }
 +
 +    constexpr std::array<const char*, 6> kGeneratedFrames{
 +        "Off", "2x (120 FPS)", "3x (180 FPS)", "4x (240 FPS)", "5x (300 FPS)", "6x (360 FPS)",
@@ -977,7 +1054,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  void DrawGraphicsSettings() {
      g_displayMode = static_cast<int>(aurora_get_display_mode());
      if (ImGui::BeginCombo("Aspect ratio (restart required)", g_widescreen ? "16:9" : "4:3")) {
-@@ -1232,41 +1353,92 @@ void DrawGraphicsSettings() {
+@@ -1232,41 +1405,92 @@ void DrawGraphicsSettings() {
      if (g_displayMode == AURORA_DISPLAY_MODE_EXCLUSIVE) {
          ImGui::TextDisabled(
              "Requests the closest native-resolution display mode to the output frame "
@@ -1092,7 +1169,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  #if defined(__APPLE__)
      const bool metalFxSupported = aurora_is_metalfx_spatial_supported();
      ImGui::BeginDisabled(!metalFxSupported);
-@@ -1372,7 +1544,6 @@ constexpr float kLatePresentMs = 1.0f;
+@@ -1372,7 +1596,6 @@ constexpr float kLatePresentMs = 1.0f;
  constexpr ImU32 kBusyColor = IM_COL32(255, 170, 60, 220);
  constexpr ImU32 kWaitColor = IM_COL32(110, 160, 255, 200);
  constexpr ImVec4 kHeaderColor{0.55f, 0.8f, 1.0f, 1.0f};
@@ -1100,7 +1177,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  
  struct StepSample {
      float ms = 0.0f;     // duration, also the plotted height
-@@ -1486,9 +1657,7 @@ struct InterpolationRates {
+@@ -1486,9 +1709,7 @@ struct InterpolationRates {
      uint64_t lastSkippedSlots = 0;
      float sealedPerSecond = 0.0f;
      float lowMatchPercent = 0.0f;
@@ -1111,7 +1188,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
      float skippedSlotsPerSecond = 0.0f;
  };
  InterpolationRates g_interpolationRates;
-@@ -1517,10 +1686,7 @@ void UpdateInterpolationRates(const AuroraFrameInterpolationDiagnostics& now) {
+@@ -1517,10 +1738,7 @@ void UpdateInterpolationRates(const AuroraFrameInterpolationDiagnostics& now) {
      const float sealed = delta(now.framesSealed, rates.last.framesSealed);
      rates.sealedPerSecond = sealed / seconds;
      rates.lowMatchPercent = sealed > 0 ? 100.0f * delta(now.framesLowMatch, rates.last.framesLowMatch) / sealed : 0;
@@ -1123,7 +1200,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
      rates.skippedSlotsPerSecond = delta(skipped, rates.lastSkippedSlots) / seconds;
      rates.sampledAt = time;
      rates.last = now;
-@@ -1637,7 +1803,7 @@ void DrawGameFrameSection() {
+@@ -1637,7 +1855,7 @@ void DrawGameFrameSection() {
      const float busyAverage = busyCount ? busyTotal / static_cast<float>(busyCount) : 0.0f;
      ImGui::Text("%.1f fps   1%% low %.1f   worst %.2f ms", stats.fps, stats.onePercentLowFps, stats.worstMs);
      if (missed > 0) {
@@ -1132,7 +1209,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
                             PerSecond(missed, covered));
      }
      ImGui::Text("game thread busy avg %.2f / max %.2f ms (budget %.2f ms, %.0f%% used)", busyAverage, busyWorst,
-@@ -1651,7 +1817,7 @@ void DrawGameFrameSection() {
+@@ -1651,7 +1869,7 @@ void DrawGameFrameSection() {
  }
  
  void DrawInterpolationSection(uint32_t targetFps) {
@@ -1141,7 +1218,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
      AuroraFrameInterpolationDiagnostics diagnostics{};
      aurora_get_frame_interpolation_diagnostics(&diagnostics);
      UpdateInterpolationRates(diagnostics);
-@@ -1667,11 +1833,15 @@ void DrawInterpolationSection(uint32_t targetFps) {
+@@ -1667,11 +1885,15 @@ void DrawInterpolationSection(uint32_t targetFps) {
          g_matchHistoryWrite = (g_matchHistoryWrite + 1) % g_matchHistory.size();
      }
      const auto& rates = g_interpolationRates;
@@ -1160,7 +1237,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
      // Matched but rejected by the motion gate: these repeat the end pose in every slot, which looks
      // like duplicated frames while every timing number stays healthy.
      ImGui::TextColored(diagnostics.frozen > 0 ? kWarnColor : ImGui::GetStyleColorVec4(ImGuiCol_Text),
-@@ -1680,14 +1850,12 @@ void DrawInterpolationSection(uint32_t targetFps) {
+@@ -1680,14 +1902,12 @@ void DrawInterpolationSection(uint32_t targetFps) {
                         diagnostics.frozen - std::min(diagnostics.frozen, diagnostics.frozenMoved + diagnostics.frozenTurned),
                         diagnostics.rotationCompensated);
      const ImVec4 lowColor = rates.lowMatchPercent > 10.0f ? kWarnColor : ImGui::GetStyleColorVec4(ImGuiCol_Text);
@@ -1180,7 +1257,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
      // scene move at 60 Hz even though presents run at the target rate.
      std::array<float, PerfStats::kFrameHistorySize> ordered{};
      for (size_t i = 0; i < ordered.size(); ++i) {
-@@ -1715,12 +1883,19 @@ void DrawRendererSection(double refreshRate, bool vsync) {
+@@ -1715,12 +1935,19 @@ void DrawRendererSection(double refreshRate, bool vsync) {
  void DrawFpsOverlay(float menuHeight) {
      AuroraPresentTiming presentTiming{};
      aurora_get_present_timing(&presentTiming);
@@ -1203,7 +1280,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
      PerfStats::SetOverlayEnabled(g_debugOverlay);
      const bool showFps = g_showFps || g_debugOverlay;
      if (!showFps && !unevenPacing && !interpolationInactive) {
-@@ -1757,14 +1932,13 @@ void DrawFpsOverlay(float menuHeight) {
+@@ -1757,14 +1984,13 @@ void DrawFpsOverlay(float menuHeight) {
          }
          if (interpolationInactive) {
              ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.25f, 1.0f),
@@ -1221,7 +1298,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
          }
          if (g_debugOverlay) {
              ImGui::SetWindowFontScale(0.9f);
-@@ -1922,8 +2096,8 @@ float DrawTopBar() {
+@@ -1922,8 +2148,8 @@ float DrawTopBar() {
      if (!ImGui::BeginMainMenuBar()) return 0.0f;
      const float barScale = MenuBarScale(viewport->Size.x);
      ImGui::SetWindowFontScale(barScale);
@@ -1232,7 +1309,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
          // Popups inherit the compact bar font but use full-sized controls.
          ImGui::SetWindowFontScale(1.0f / barScale);
          return true;
-@@ -1935,15 +2109,13 @@ float DrawTopBar() {
+@@ -1935,15 +2161,13 @@ float DrawTopBar() {
          return std::fabs(item.scale - g_resolutionScale) < 0.001f;
      });
      const char* resolutionLabel = resolutionIt != kResolutions.end() ? resolutionIt->label : "Custom";
@@ -1253,7 +1330,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
                  SetResolutionScale(resolution.scale);
              }
          }
-@@ -2040,6 +2212,19 @@ void UpdateCursorAutoHide() {
+@@ -2040,6 +2264,19 @@ void UpdateCursorAutoHide() {
      }
  }
  
@@ -1273,7 +1350,7 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
  // Alt+Enter toggles the display mode inside aurora without going through the
  // F10 combo, so the active mode is compared against the last persisted one
  // every frame and written back on change.
-@@ -2076,9 +2261,12 @@ void InitializeRuntimeSettings() noexcept {
+@@ -2076,9 +2313,13 @@ void InitializeRuntimeSettings() noexcept {
  #if defined(__APPLE__)
      aurora_set_metalfx_spatial(g_metalFxSpatialUpscaling);
  #endif
@@ -1284,12 +1361,13 @@ index 615922e03a47756abc20560642f186798540b67d..3b241d31b6f46880b50cbbca0a5ff137
 +    aurora_set_frame_interpolation_ahead(static_cast<float>(g_picturesAhead) / 100.0f);
 +    aurora_set_scene_layout(kSceneDepthStart, kUnitsPerMeter);
 +    aurora_set_dlss_mode(g_dlssMode->mode);
++    aurora_set_dlss_model(g_dlssModel->model);
 +    aurora_set_dlss_generated_frames(g_dlssGeneratedFrames);
 +    g_expectedGeneratedFrames = aurora_get_dlss_expected_generated_frames();
      aurora_set_display_mode(static_cast<AuroraDisplayMode>(g_displayMode));
      g_displayMode = static_cast<int>(aurora_get_display_mode());
      aurora_set_disable_copy_filter(g_disableCopyFilter);
-@@ -2165,6 +2353,7 @@ void Draw() noexcept {
+@@ -2165,6 +2406,7 @@ void Draw() noexcept {
      // ImGui is only touched on this thread; the render worker replays a frozen copy.
      ApplyConfiguredMappings();
      PersistDisplayModeIfChanged();
@@ -1368,10 +1446,10 @@ index 0f2a02a5ceb0334077f7b65f974b65ee36bf345b..b06f0739d3fdc087252e397f8ea8cabd
  
  typedef enum {
 diff --git a/aurora-main/include/aurora/gfx.h b/aurora-main/include/aurora/gfx.h
-index e9cc12f32b17b1b7f5b90311417f0b200719a55f..7f16d9e3f1c8ac8152d4972ce1250f9820c5f7a4 100644
+index e9cc12f32b17b1b7f5b90311417f0b200719a55f..2bc539744d23465c42b08061cd23a1dd959c5b99 100644
 --- a/aurora-main/include/aurora/gfx.h
 +++ b/aurora-main/include/aurora/gfx.h
-@@ -90,35 +90,132 @@ void aurora_set_vblank_paced_presents(bool enabled);
+@@ -90,35 +90,152 @@ void aurora_set_vblank_paced_presents(bool enabled);
  // Interpolation health: the per-frame fields describe the last frame, the counters accumulate
  // since it was configured.
  typedef struct {
@@ -1463,6 +1541,21 @@ index e9cc12f32b17b1b7f5b90311417f0b200719a55f..7f16d9e3f1c8ac8152d4972ce1250f98
 +  AURORA_DLSS_ULTRA_PERFORMANCE,
 +} AuroraDlssMode;
 +
++// The network Super Resolution works with, by NVIDIA's letters and numbers for them ("presets").
++typedef enum {
++  // The one that suits the mode and the card.
++  AURORA_DLSS_MODEL_AUTOMATIC = 0,
++  // From before the transformers. NVIDIA has deprecated these two.
++  AURORA_DLSS_MODEL_E = 5,
++  AURORA_DLSS_MODEL_F = 6,
++  // The transformers of DLSS 4.
++  AURORA_DLSS_MODEL_J = 10,
++  AURORA_DLSS_MODEL_K = 11,
++  // The transformers of DLSS 4.5, which take longer. NVIDIA's own choice for ULTRA_PERFORMANCE (L) and PERFORMANCE (M).
++  AURORA_DLSS_MODEL_L = 12,
++  AURORA_DLSS_MODEL_M = 13,
++} AuroraDlssModel;
++
 +typedef enum {
 +  AURORA_DLSS_STATUS_OFF,
 +  AURORA_DLSS_STATUS_ACTIVE,
@@ -1487,6 +1580,9 @@ index e9cc12f32b17b1b7f5b90311417f0b200719a55f..7f16d9e3f1c8ac8152d4972ce1250f98
 +  uint32_t renderHeight;
 +  uint32_t outputWidth;
 +  uint32_t outputHeight;
++  // The model in use while superResolution is ACTIVE or WAITING. AUTOMATIC: NVIDIA's library chose, and does not say
++  // which.
++  AuroraDlssModel model;
 +  // Pictures generated between two rendered ones, and as many as the card can make (0 until DLSS has been started).
 +  uint32_t generatedFrames;
 +  uint32_t maxGeneratedFrames;
@@ -1499,6 +1595,8 @@ index e9cc12f32b17b1b7f5b90311417f0b200719a55f..7f16d9e3f1c8ac8152d4972ce1250f98
 +// Take effect with the next frame. With Super Resolution the picture is always as large as in the window.
 +void aurora_set_dlss_mode(AuroraDlssMode mode);
 +AuroraDlssMode aurora_get_dlss_mode();
++void aurora_set_dlss_model(AuroraDlssModel model);
++AuroraDlssModel aurora_get_dlss_model();
 +// Pictures DLSS generates between two rendered ones: 0 (off) to 5. Takes the place of transform interpolation.
 +void aurora_set_dlss_generated_frames(uint32_t count);
 +uint32_t aurora_get_dlss_generated_frames();
@@ -4778,10 +4876,10 @@ index 00be1f2399e66f6279b10464cdec889cb9f50933..26dbed358a680ed62753020bbaa1a7d7
  // Like synchronize(), but gives up after `timeout`. Returns whether the worker caught up.
 diff --git a/aurora-main/lib/gfx/temporal.cpp b/aurora-main/lib/gfx/temporal.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..0928db8759d62561a8506282224a6275040063ca
+index 0000000000000000000000000000000000000000..b3f3e2dcf12631b97cf47da2b2fac5775f8862a2
 --- /dev/null
 +++ b/aurora-main/lib/gfx/temporal.cpp
-@@ -0,0 +1,1025 @@
+@@ -0,0 +1,1040 @@
 +#include "temporal.hpp"
 +
 +#include "encoding.hpp"
@@ -4825,6 +4923,7 @@ index 0000000000000000000000000000000000000000..0928db8759d62561a8506282224a6275
 +
 +// Settings, written by any thread.
 +std::atomic<AuroraDlssMode> s_requestedMode{AURORA_DLSS_OFF};
++std::atomic<AuroraDlssModel> s_requestedModel{AURORA_DLSS_MODEL_AUTOMATIC};
 +std::atomic_uint32_t s_requestedGeneratedFrames{0};
 +// An evaluation failed; the feature stays off until something changes. Set by the render worker.
 +std::atomic_bool s_upscaleFailed{false};
@@ -5288,6 +5387,10 @@ index 0000000000000000000000000000000000000000..0928db8759d62561a8506282224a6275
 +      .visibleEfb = visibleEfb,
 +      .framebuffer = framebuffer,
 +  };
++  if (input.mode != dlss::Mode::Off) {
++    // Without Super Resolution another model changes nothing.
++    input.model = static_cast<dlss::Model>(s_requestedModel.load(std::memory_order_acquire));
++  }
 +  float aspect = 0.f;
 +  const auto viewport = window::get_present_aspect_ratio(aspect)
 +                            ? webgpu::calculate_present_viewport_for_aspect(surface.width, surface.height, aspect)
@@ -5485,6 +5588,7 @@ index 0000000000000000000000000000000000000000..0928db8759d62561a8506282224a6275
 +      .renderHeight = s.scene.visible.y,
 +      .outputWidth = s.output.visible.x,
 +      .outputHeight = s.output.visible.y,
++      .model = static_cast<AuroraDlssModel>(s.upscaling ? dlss::model_in_use() : dlss::Model::Automatic),
 +      .generatedFrames = s.generatedFrames,
 +      .maxGeneratedFrames = dlss::max_generated_frames(),
 +  };
@@ -5757,6 +5861,15 @@ index 0000000000000000000000000000000000000000..0928db8759d62561a8506282224a6275
 +
 +AuroraDlssMode aurora_get_dlss_mode() { return aurora::gfx::temporal::s_requestedMode.load(std::memory_order_acquire); }
 +
++void aurora_set_dlss_model(AuroraDlssModel model) {
++  aurora::gfx::temporal::s_requestedModel.store(model, std::memory_order_release);
++  // They take more or less time for each picture.
++  aurora::gfx::presentation::reset_picture_budget();
++}
++AuroraDlssModel aurora_get_dlss_model() {
++  return aurora::gfx::temporal::s_requestedModel.load(std::memory_order_acquire);
++}
++
 +void aurora_set_dlss_generated_frames(uint32_t count) {
 +  aurora::gfx::temporal::s_requestedGeneratedFrames.store(count, std::memory_order_release);
 +}
@@ -5809,10 +5922,10 @@ index 0000000000000000000000000000000000000000..0928db8759d62561a8506282224a6275
 +bool aurora_exit_needs_termination() { return aurora::webgpu::dlss::in_process(); }
 diff --git a/aurora-main/lib/gfx/temporal.hpp b/aurora-main/lib/gfx/temporal.hpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ae0534c981ce4417f8b164086d1fe2e26b25905a
+index 0000000000000000000000000000000000000000..907c36014f826f7a922798e78de73777a6e2a285
 --- /dev/null
 +++ b/aurora-main/lib/gfx/temporal.hpp
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,189 @@
 +#pragma once
 +
 +// Frames for DLSS Super Resolution and DLSS Frame Generation.
@@ -5854,6 +5967,7 @@ index 0000000000000000000000000000000000000000..ae0534c981ce4417f8b164086d1fe2e2
 +
 +struct PlanInput {
 +  webgpu::dlss::Mode mode = webgpu::dlss::Mode::Off;
++  webgpu::dlss::Model model = webgpu::dlss::Model::Automatic;
 +  uint32_t generatedFrames = 0;
 +  // Size of the EFB and of the part the display copy shows, in the guest's pixels.
 +  Vec2<uint32_t> efb;
@@ -6003,10 +6117,10 @@ index 0000000000000000000000000000000000000000..ae0534c981ce4417f8b164086d1fe2e2
 +} // namespace aurora::gfx::temporal
 diff --git a/aurora-main/lib/gfx/temporal_plan.cpp b/aurora-main/lib/gfx/temporal_plan.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a7c7f0e7efb526b674650ef196b5efda920df0f
+index 0000000000000000000000000000000000000000..e0a119c7b82fff35aa56d7a45862a48e149b5e0a
 --- /dev/null
 +++ b/aurora-main/lib/gfx/temporal_plan.cpp
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,211 @@
 +#include "temporal.hpp"
 +
 +#include <algorithm>
@@ -6070,6 +6184,7 @@ index 0000000000000000000000000000000000000000..5a7c7f0e7efb526b674650ef196b5efd
 +    plan.output = layer_for_visible(input.picture, input.efb, input.visibleEfb);
 +    plan.scene = layer_for_visible(render, input.efb, input.visibleEfb);
 +    plan.setup.mode = input.mode;
++    plan.setup.model = input.model;
 +    plan.setup.render = {render.x, render.y};
 +    plan.setup.output = {input.picture.x, input.picture.y};
 +    plan.setup.guides = plan.setup.render;
@@ -11532,10 +11647,10 @@ index 406f83cad6debf6c4c3a249147da7c83a1ae184b..a0d7e19de0907124980fb3b3f8269788
      pass.PopDebugGroup();
 diff --git a/aurora-main/lib/webgpu/dlss.hpp b/aurora-main/lib/webgpu/dlss.hpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..6bb092192f64b6c407c2caec30a4746621bfdb19
+index 0000000000000000000000000000000000000000..5db9b8f6c8e500faf2a0ff7c11b5d5bffa7645d1
 --- /dev/null
 +++ b/aurora-main/lib/webgpu/dlss.hpp
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,172 @@
 +#pragma once
 +
 +// DLSS Super Resolution and DLSS Frame Generation on the renderer's own Direct3D 12 device and queue.
@@ -11577,10 +11692,23 @@ index 0000000000000000000000000000000000000000..6bb092192f64b6c407c2caec30a47466
 +  UltraPerformance,
 +};
 +
++// NVIDIA's networks for Super Resolution, by the numbers of their "presets".
++enum class Model : uint8_t {
++  // The one that suits the mode and the card.
++  Automatic = 0,
++  E = 5,
++  F = 6,
++  J = 10,
++  K = 11,
++  L = 12,
++  M = 13,
++};
++
 +// What is to run. All sizes are those of the visible picture.
 +struct Setup {
 +  // Super Resolution draws the scene at `render` and rebuilds it at `output`.
 +  Mode mode = Mode::Off;
++  Model model = Model::Automatic;
 +  Size render;
 +  Size output;
 +  // Frame Generation makes this many pictures between two rendered ones, at the size they are presented in.
@@ -11638,6 +11766,8 @@ index 0000000000000000000000000000000000000000..6bb092192f64b6c407c2caec30a47466
 +// so `active` may ask for less than `setup`. No other call may be running, and none of the textures in use by Dawn.
 +Outcome configure(const Setup& setup);
 +const Setup& active() noexcept;
++// The network Super Resolution was last started with. Automatic: NVIDIA's library chose.
++Model model_in_use() noexcept;
 +// Pictures the card can generate between two rendered ones; 0 until NGX has been started.
 +uint32_t max_generated_frames() noexcept;
 +
@@ -11695,10 +11825,10 @@ index 0000000000000000000000000000000000000000..6bb092192f64b6c407c2caec30a47466
 +} // namespace aurora::webgpu::dlss
 diff --git a/aurora-main/lib/webgpu/dlss_d3d12.cpp b/aurora-main/lib/webgpu/dlss_d3d12.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710efe5899d9
+index 0000000000000000000000000000000000000000..cd346b8df35e0c97d8295c6c68b178c65e176af5
 --- /dev/null
 +++ b/aurora-main/lib/webgpu/dlss_d3d12.cpp
-@@ -0,0 +1,940 @@
+@@ -0,0 +1,992 @@
 +#include "dlss.hpp"
 +
 +#include "gpu.hpp"
@@ -11890,6 +12020,7 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +std::mutex s_mutex;
 +std::unique_ptr<Context> s_context;
 +Setup s_active;
++Model s_modelInUse = Model::Automatic;
 +uint32_t s_maxGeneratedFrames = 0;
 +bool s_closed = false;
 +
@@ -12177,6 +12308,55 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +  }
 +}
 +
++const char* preset_parameter(Mode mode) noexcept {
++  switch (mode) {
++  case Mode::Quality:
++    return "DLSS.Hint.Render.Preset.Quality";
++  case Mode::Balanced:
++    return "DLSS.Hint.Render.Preset.Balanced";
++  case Mode::Performance:
++    return "DLSS.Hint.Render.Preset.Performance";
++  case Mode::UltraPerformance:
++    return "DLSS.Hint.Render.Preset.UltraPerformance";
++  case Mode::Off:
++  case Mode::DLAA:
++    break;
++  }
++  return "DLSS.Hint.Render.Preset.DLAA";
++}
++
++// Automatic: the library chooses.
++Model model_to_ask_for(const Setup& setup) noexcept {
++  if (setup.model != Model::Automatic) {
++    return setup.model;
++  }
++  // DLSS uses its newer network M only where few pixels are rendered. In the other modes too it comes clearly closer to
++  // a supersampled picture (1.5 dB at Quality), at little more cost from the RTX 40 on, which is where Frame Generation
++  // starts as well. Older cards take about twice as long with it and keep the defaults.
++  const bool manyPixels = setup.mode != Mode::Performance && setup.mode != Mode::UltraPerformance;
++  return manyPixels && s_context->library.frame_generation().available ? Model::M : Model::Automatic;
++}
++
++const char* model_name(Model model) noexcept {
++  switch (model) {
++  case Model::E:
++    return "model E";
++  case Model::F:
++    return "model F";
++  case Model::J:
++    return "model J";
++  case Model::K:
++    return "model K";
++  case Model::L:
++    return "model L";
++  case Model::M:
++    return "model M";
++  case Model::Automatic:
++    break;
++  }
++  return "NVIDIA's choice of model";
++}
++
 +bool create_super_resolution(const Setup& setup, std::string& detail) {
 +  auto& parameters = s_context->superResolutionParameters;
 +  parameters = s_context->library.new_parameters();
@@ -12194,22 +12374,21 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +  parameters.set("PerfQualityValue", static_cast<int>(quality(setup.mode)));
 +  parameters.set("DLSS.Feature.Create.Flags", MotionAtRenderSize | DepthInverted);
 +  parameters.set("DLSS.Enable.Output.Subrects", 0);
-+  // DLSS uses its newer network ("preset M") only where few pixels are rendered. In these modes too it comes clearly
-+  // closer to a supersampled picture (1.5 dB at Quality), at little more cost from the RTX 40 on, which is where Frame
-+  // Generation starts as well. Older cards take two to three times as long with it and keep the defaults.
-+  if (s_context->library.frame_generation().available) {
-+    constexpr uint32_t PresetM = 13;
-+    for (const char* mode :
-+         {"DLSS.Hint.Render.Preset.DLAA", "DLSS.Hint.Render.Preset.Quality", "DLSS.Hint.Render.Preset.Balanced"}) {
-+      parameters.set(mode, PresetM);
-+    }
++  const Model model = model_to_ask_for(setup);
++  if (model != Model::Automatic) {
++    parameters.set(preset_parameter(setup.mode), static_cast<uint32_t>(model));
 +  }
 +  if (!create_texture(Texture::SceneColor, setup.render) || !create_texture(Texture::Upscaled, setup.output)) {
 +    detail = "no memory for the pictures";
 +    return false;
 +  }
-+  return create_feature(ngx::Feature::SuperResolution, parameters, s_context->superResolution, detail,
-+                        "DLSS Super Resolution");
++  if (!create_feature(ngx::Feature::SuperResolution, parameters, s_context->superResolution, detail,
++                      "DLSS Super Resolution")) {
++    detail += fmt::format(", {}", model_name(model));
++    return false;
++  }
++  s_modelInUse = model;
++  return true;
 +}
 +
 +bool add_generator(const Rect& picture, const Rect& guides, std::string& detail) {
@@ -12384,6 +12563,7 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +  if (usable(wantsSuperResolution, outcome.superResolution)) {
 +    if (create_super_resolution(setup, outcome.detail)) {
 +      ready.mode = setup.mode;
++      ready.model = setup.model;
 +      ready.render = setup.render;
 +      ready.output = setup.output;
 +    } else {
@@ -12406,8 +12586,8 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +  }
 +  s_active = ready;
 +  if (ready.mode != Mode::Off) {
-+    Log.info("DLSS Super Resolution: {}x{} -> {}x{}", ready.render.width, ready.render.height, ready.output.width,
-+             ready.output.height);
++    Log.info("DLSS Super Resolution: {}x{} -> {}x{}, {}", ready.render.width, ready.render.height, ready.output.width,
++             ready.output.height, model_name(s_modelInUse));
 +    log_library(SuperResolutionLibrary);
 +  }
 +  if (ready.generatedFrames != 0) {
@@ -12419,6 +12599,8 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +}
 +
 +const Setup& active() noexcept { return s_active; }
++
++Model model_in_use() noexcept { return s_modelInUse; }
 +
 +uint32_t max_generated_frames() noexcept { return s_maxGeneratedFrames; }
 +
@@ -12641,10 +12823,10 @@ index 0000000000000000000000000000000000000000..ce870b689ac83affe361a4871c24710e
 +} // namespace aurora::webgpu::dlss
 diff --git a/aurora-main/lib/webgpu/dlss_stub.cpp b/aurora-main/lib/webgpu/dlss_stub.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e801b020d3d64eebc3029c925c1f35ba330058a7
+index 0000000000000000000000000000000000000000..d323914c5d7f57e84f1b9145558c7146c52ce857
 --- /dev/null
 +++ b/aurora-main/lib/webgpu/dlss_stub.cpp
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,38 @@
 +#include "dlss.hpp"
 +
 +namespace aurora::webgpu::dlss {
@@ -12665,6 +12847,8 @@ index 0000000000000000000000000000000000000000..e801b020d3d64eebc3029c925c1f35ba
 +  static constexpr Setup off;
 +  return off;
 +}
++
++Model model_in_use() noexcept { return Model::Automatic; }
 +
 +uint32_t max_generated_frames() noexcept { return 0; }
 +
