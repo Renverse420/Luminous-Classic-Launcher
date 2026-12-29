@@ -67,7 +67,9 @@ internal static class HomePage
         ((Made)(object)settings).Say = rest.Setting;
         ((Made)(object)releases).Say = (_, _) =>
             Task.FromResult<OperationResult<IReadOnlyList<PackRelease>>>(
-                new PackRelease[] { new(159, "beta-159", new("full.zip", "", 1, null), []) }
+                rest.IsOffline
+                    ? new OperationError { Message = "no internet" }
+                    : new PackRelease[] { new(159, "beta-159", new("full.zip", "", 1, null), []) }
             );
         ((Made)(object)game).Say = (_, _) =>
         {
@@ -145,7 +147,7 @@ internal static class HomePage
         Check(
             "ten minutes later: Update",
             await Until(() => home.Status == WheelWizardStatus.NewTracks)
-                && home.VersionText.EndsWith(" installed · Track Update 1 is out")
+                && home.VersionText == "Beta 159 · Track Update 1 is out"
                 && home.CanExecuteMain
         );
 
@@ -169,7 +171,7 @@ internal static class HomePage
         // a fresh page (the launcher was started again): it says so by itself
         (string, byte[]?)[] Next(int number) =>
             [
-                ("/Binaries/Config.pul", Data(22, 102_000)),
+                ("/Binaries/Config.pul", Data(22 + number, 102_000)),
                 ("/Race/Course/572.szs", Data(25, 9_000_000)),
                 ("/Race/Course/3.szs", Data(6, 6_000_000)),
                 ("/Race/Course/5.szs", null),
@@ -223,7 +225,7 @@ internal static class HomePage
         );
         rest.Errors.Clear();
 
-        // a game is open: said in words, nothing changed
+        // a game is open: said in words, nothing changed; when it is closed, Play brings them and starts the game
         server.Mode = Mode.Fine;
         server.Publish(4, Next(4));
         rest.Ahead += TimeSpan.FromMinutes(11);
@@ -237,20 +239,75 @@ internal static class HomePage
             "Update while a game is open: it says so",
             home.Status == WheelWizardStatus.Ready
                 && rest.Errors is [var error]
-                && error.Contains("still open")
+                && error.Contains("still open. When it is closed, Play brings")
                 && !File.Exists(At("Tracks/573.szs"))
         );
         rest.Errors.Clear();
-
-        // Play brings them after all, then the game starts
         await home.ExecuteMainAsync();
         await Until(() => home.VersionText.EndsWith(" · newest"));
         Check(
-            "Play: the tracks first, then the game",
-            home.Status == WheelWizardStatus.Ready
+            "Play after that: the tracks first, then the game",
+            home.VersionText.EndsWith(", Track Update 4 · newest")
                 && rest is { Starts: 2, Errors.Count: 0, Warnings.Count: 1 }
-                && home.VersionText.EndsWith(", Track Update 4 · newest")
                 && Next(4).All(file => Has(TrackUpdate.InPackFolder(file.Item1), file.Item2))
+        );
+
+        // no internet, or a drive that isn't back yet, when the page looks: it stays as it is and looks again a minute later
+        server.Publish(5, Next(5));
+        foreach (
+            var (what, broken) in new (string, Action<bool>)[]
+            {
+                ("no internet during a look", off => rest.IsOffline = off),
+                ("the game's drive isn't there during a look", off => rest.IsUnplugged = off),
+            }
+        )
+        {
+            var (before, changes) = (Now(), 0);
+            home.PropertyChanged += Count;
+            broken(true);
+            rest.Ahead += TimeSpan.FromMinutes(11);
+            await home.CheckForNewsAsync();
+            await Task.Delay(200);
+            home.PropertyChanged -= Count;
+            Check(what + ": the page stays as it is", Now() == before && changes == 0 && home.CanExecuteMain);
+            broken(false);
+            void Count(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => changes++;
+        }
+        await home.CheckForNewsAsync();
+        await Task.Delay(200);
+        Check("a moment later: not yet", home.Status == WheelWizardStatus.Ready);
+        rest.Ahead += TimeSpan.FromMinutes(2);
+        await home.CheckForNewsAsync();
+        Check(
+            "two minutes later (the second look without an answer in a row): Update",
+            await Until(() => home.Status == WheelWizardStatus.NewTracks) && home.VersionText.EndsWith(" · Track Update 5 is out")
+        );
+
+        // somebody else brings them: "Launch on startup" does, before the game starts
+        await tracks.InstallAsync(pack, (await tracks.FindAsync(pack))!, new());
+        await home.CheckForNewsAsync();
+        await Until(() => home.Status == WheelWizardStatus.Ready);
+        Check(
+            "they came in without this page: Play",
+            home.Status == WheelWizardStatus.Ready && home.VersionText.EndsWith(", Track Update 5 · newest")
+        );
+
+        // Play brings tracks after all, then the game starts
+        server.Publish(6, Next(6));
+        await home.RefreshAsync();
+        await Until(() => home.Status == WheelWizardStatus.NewTracks);
+        rest.StopAt = 40;
+        await home.ExecuteMainAsync();
+        rest.StopAt = 1000;
+        await Until(() => home.VersionText.EndsWith(" is out"));
+        await home.ExecuteMainAsync();
+        await Until(() => home.VersionText.EndsWith(" · newest"));
+        Check(
+            "cancelled, then Play: the tracks first, then the game",
+            home.Status == WheelWizardStatus.Ready
+                && rest is { Starts: 3, Errors.Count: 0, Warnings.Count: 1 }
+                && home.VersionText.EndsWith(", Track Update 6 · newest")
+                && Next(6).All(file => Has(TrackUpdate.InPackFolder(file.Item1), file.Item2))
         );
 
         // no server
@@ -275,6 +332,8 @@ internal sealed class Rest : TimeProvider, IDistributionOperationPresentation, I
     public int StopAt { get; set; } = 1000;
     public int Guards { get; private set; }
     public bool IsGameRunning { get; set; }
+    public bool IsOffline { get; set; }
+    public bool IsUnplugged { get; set; }
 
     public override long GetTimestamp() => base.GetTimestamp() + (long)(Ahead.TotalSeconds * TimestampFrequency);
 
@@ -282,7 +341,7 @@ internal sealed class Rest : TimeProvider, IDistributionOperationPresentation, I
         method switch
         {
             "CheckExtensionConfiguration" => ExtensionConfigurationInfo.ExtensionFoundOrNotNeeded,
-            "PathsSetupCorrectly" => true,
+            "PathsSetupCorrectly" => !IsUnplugged,
             "ValidateCorePathSettings" => Ok(new SettingsValidationReport([])),
             _ => throw new NotSupportedException(method),
         };
