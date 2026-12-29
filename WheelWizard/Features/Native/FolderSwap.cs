@@ -89,7 +89,10 @@ public static class FolderSwap
         private readonly List<string> _new = Entries(fresh, marker, markerIsFirst: false);
         private readonly List<string> _newFiles =
         [
-            .. Directory.GetFiles(fresh, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(fresh, file)),
+            .. Directory
+                .GetFiles(fresh, "*", SearchOption.AllDirectories)
+                .Where(file => !GoesAlong(file))
+                .Select(file => Path.GetRelativePath(fresh, file)),
         ];
 
         public void Run()
@@ -142,7 +145,19 @@ public static class FolderSwap
     }
 
     private static List<string> Entries(string folder, string marker, bool markerIsFirst) =>
-        [.. Directory.GetFileSystemEntries(folder).OrderBy(path => (Path.GetFileName(path) == marker) != markerIsFirst)];
+        [
+            .. Directory
+                .GetFileSystemEntries(folder)
+                .Where(path => !GoesAlong(path))
+                .OrderBy(path => (Path.GetFileName(path) == marker) != markerIsFirst),
+        ];
+
+    /// <summary>
+    /// What a drive has no place for (a Finder tag on exFAT, for example), macOS keeps in a second file beside the first, "._name", and moves that one
+    /// along by itself: it is gone when its own turn comes.
+    /// </summary>
+    private static bool GoesAlong(string path) =>
+        OperatingSystem.IsMacOS() && Path.GetFileName(path).StartsWith("._", StringComparison.Ordinal);
 
     /// <summary>The newest first.</summary>
     private static IEnumerable<string> OldFolders(string target)

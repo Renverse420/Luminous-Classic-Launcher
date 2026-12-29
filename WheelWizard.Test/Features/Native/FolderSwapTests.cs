@@ -189,6 +189,20 @@ public sealed class FolderSwapTests : IDisposable
         Assert.Equal(["Luminous", "Luminous.new"], Folders());
     }
 
+    /// <summary>
+    /// On a drive that has no place for a file's attributes (exFAT), macOS keeps them in "._name" beside it and moves that one along by itself. So the
+    /// swap must not touch it: on this drive it is an ordinary file, and stays where it is.
+    /// </summary>
+    [MacFact]
+    public async Task WhatMacOSKeepsBesideAFile_IsLeftToMacOS()
+    {
+        Put("Luminous/._build.json", "macOS'");
+        Put("Luminous.new/._game.exe", "macOS'");
+        await Replace();
+        Assert.Equal(NewGame, Files().Where(file => !file.StartsWith("._")));
+        Assert.True(File.Exists(At("Luminous.new/._game.exe")));
+    }
+
     // ---------------------------------------------------------------- the launcher was closed in the middle
 
     private const string Waiting = "Luminous.old-20261229120000000";
