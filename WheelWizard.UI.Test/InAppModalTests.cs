@@ -452,6 +452,27 @@ public class InAppModalTests
         Assert.Contains(modal, owner.Modals.GetVisualDescendants().OfType<MessageBoxWindow>());
     }
 
+    /// <summary>"Play as it is" is kept; whoever only closes the question has not said that.</summary>
+    [AvaloniaTheory]
+    [InlineData("YesButton", true)]
+    [InlineData("NoButton", false)]
+    [InlineData("escape", null)]
+    [InlineData("backdrop", null)]
+    [InlineData("close", null)]
+    public async Task AQuestion_KnowsNoFromClosed(string how, bool? expected)
+    {
+        using var owner = new ModalTestWindow();
+        owner.Show();
+        var answer = new DistributionOperationPresentation().AskAsync("Build it again?", "It takes a while.", "Build", "Play as it is");
+        Layout(owner);
+        var question = owner.GetVisualDescendants().OfType<YesNoWindow>().Single();
+        if (question.FindControl<ActionButton>(how) is { } button)
+            Click(owner, button);
+        else
+            Dismiss(owner, how);
+        Assert.Equal(expected, await answer.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
     [AvaloniaFact]
     public async Task WindowDragStrip_RemainsInteractiveWithoutDismissingOrEnablingThePage()
     {

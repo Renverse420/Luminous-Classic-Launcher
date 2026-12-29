@@ -41,29 +41,63 @@ public sealed class PackLauncher(
     {
         await BringDlssUpToDateAsync();
         await native.CheckLoginCodeAsync(pack);
-        if (native.GetStatus(pack).State != NativeBuildState.Ready)
+        var status = native.GetStatus(pack);
+        if (status.State == NativeBuildState.Ready)
         {
-            var built = await presentation.RunAsync(
-                $"Building {pack.Title} for this {NativePlay.Computer}",
-                operation => native.BuildAsync(pack, operation)
+            if (status.HasOldLogin) // it stays as it was built, or couldn't be built again
+                presentation.Warn($"Retro WFC may not let this build of {pack.Title} in. Settings > Packs, Rebuild makes a new one.");
+            return native.Launch(pack);
+        }
+
+        // A download that isn't needed to play: the player says when
+        if (status.CanWait && native.DownloadMegabytes is > 0 and var megabytes)
+        {
+            var answer = await presentation.AskAsync(
+                $"Build {pack.Title} again with a newer WiiCompiled?",
+                $"This launcher version has a newer one. It is a download of {megabytes} MB, and the build takes a few minutes. The game you have still "
+                    + "plays"
+                    + (status.HasOldLogin ? ", but Retro WFC has a new login code and may not let it in" : "")
+                    + ". If you keep it, you can build the new one whenever you like: Settings > Packs, Rebuild.",
+                "Download and build",
+                "Play as it is"
             );
-            var status = native.GetStatus(pack);
-            if (built.IsFailure)
+            if (answer is null)
+                return Ok(); // closed: nothing starts, and the next Play asks again
+            if (answer is false)
             {
-                // Only something new in the launcher was to be built in: the game that is there plays as it did before
-                if (status.State != NativeBuildState.Ready)
-                    return built;
-                presentation.Warn(
-                    $"{pack.Title} starts as it was built before: building it again failed. {built.Error.Message.Split('\n')[0]}"
-                );
+                native.Postpone(pack);
                 return native.Launch(pack);
             }
-            // A cancelled build ends without an error; nothing to start then.
-            if (status.State != NativeBuildState.Ready)
-                return Ok();
-            if (NativePlay.NoteAfterBuild(pack, status) is { } note)
-                presentation.Warn(note);
         }
+
+        var cancelled = false;
+        var built = await presentation.RunAsync(
+            $"Building {pack.Title} for this {NativePlay.Computer}",
+            async operation =>
+            {
+                var result = await native.BuildAsync(pack, operation);
+                cancelled = result.IsFailure && operation.CancellationToken.IsCancellationRequested;
+                return result;
+            }
+        );
+        if (built.IsSuccess && !cancelled)
+            return native.Launch(pack);
+
+        // Only something new in the launcher was to be built in: the game that is there plays as it did before
+        var now = native.GetStatus(pack);
+        var stillPlays = now.State == NativeBuildState.Ready;
+        if (cancelled)
+        {
+            if (stillPlays)
+                presentation.Warn($"Nothing new was built. Play starts {pack.Title} as it was built before.");
+            return Ok();
+        }
+        if (!stillPlays)
+            return built;
+        presentation.Warn(
+            $"{pack.Title} starts as it was built before: building it again failed. {built.Error!.Message.Split('\n')[0]}"
+                + (now.HasOldLogin ? " Retro WFC may not let it in." : "")
+        );
         return native.Launch(pack);
     }
 

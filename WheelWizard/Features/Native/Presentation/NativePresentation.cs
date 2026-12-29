@@ -12,12 +12,13 @@ namespace WheelWizard.Native.Presentation;
 /// </summary>
 public interface INativePresentation
 {
-    /// <summary>Builds the pack's native version in a progress window; true when it is ready afterwards.</summary>
+    /// <summary>Builds the pack's native version in a progress window; true when it was built.</summary>
     Task<bool> BuildAsync(PackDefinition pack);
 
     /// <summary>
     /// "Play with: Native PC" or "Native Mac" (Home's switch, the Packs page): builds first when needed. Native stays chosen only with a finished build, so Play
-    /// never starts a first build nobody agreed to; Dolphin otherwise. True when Play now starts the native version.
+    /// never starts a first build nobody agreed to; Dolphin otherwise. A build of an earlier launcher version that still plays counts, too: Play asks about
+    /// a new one. True when Play now starts the native version.
     /// </summary>
     Task<bool> ChooseNativeAsync(PackDefinition pack);
 
@@ -43,13 +44,26 @@ public sealed class NativePresentation(
 {
     public async Task<bool> BuildAsync(PackDefinition pack)
     {
-        if (native.DownloadMegabytes is > 0 and var megabytes)
+        var download =
+            $"WiiCompiled by patchzyy, changed for the packs ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; {native.DownloadMegabytes} MB)";
+        if (native.DownloadMegabytes > 0 && native.GetStatus(pack).State != NativeBuildState.NotBuilt)
+        {
+            var again = await operations.AskAsync(
+                $"Build {pack.Title} again with a newer WiiCompiled?",
+                $"The launcher downloads {download}. This build takes a few minutes; later ones about a minute.",
+                "Build",
+                t("action.cancel")
+            );
+            if (again is not true)
+                return false;
+        }
+        else if (native.DownloadMegabytes > 0)
         {
             var go = await new YesNoWindow()
                 .SetMainText($"Build {pack.Title} for this {NativePlay.Computer}?")
                 .SetExtraText(
-                    $"The first build downloads WiiCompiled {NativeToolkitRelease.Tag} by patchzyy ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; "
-                        + $"{megabytes} MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
+                    $"The first build downloads {download}, extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; "
+                        + "later builds about a minute. "
                         + (
                             OperatingSystem.IsMacOS()
                                 ? "It uses Apple's Command Line Tools; macOS offers them if they aren't on this Mac yet. "
@@ -71,16 +85,19 @@ public sealed class NativePresentation(
             if (!go)
                 return false;
         }
+        var isBuilt = false; // a cancelled build ends without an error, and the game of before may still be there
         var result = await operations.RunAsync(
             $"Building {pack.Title} for this {NativePlay.Computer}",
-            operation => native.BuildAsync(pack, operation, tryAgain: true)
+            async operation =>
+            {
+                var built = await native.BuildAsync(pack, operation);
+                isBuilt = built.IsSuccess;
+                return built;
+            }
         );
         if (result.IsFailure)
             MessageTranslationHelper.ShowMessage(result.Error);
-        var status = native.GetStatus(pack);
-        if (result.IsSuccess && NativePlay.NoteAfterBuild(pack, status) is { } note)
-            operations.Warn(note);
-        return status.State == NativeBuildState.Ready;
+        return isBuilt;
     }
 
     public async Task<bool> ChooseNativeAsync(PackDefinition pack)
@@ -93,7 +110,8 @@ public sealed class NativePresentation(
             ChooseDolphin(pack);
             return false;
         }
-        var ready = native.GetStatus(pack).State == NativeBuildState.Ready || await BuildAsync(pack);
+        var status = native.GetStatus(pack);
+        var ready = status.State == NativeBuildState.Ready || status.CanWait || await BuildAsync(pack);
         SettingsEditing.Set(settings, NativePlay.SettingOf(settings, pack), ready ? NativePlay.Native : NativePlay.Dolphin);
         return ready;
     }

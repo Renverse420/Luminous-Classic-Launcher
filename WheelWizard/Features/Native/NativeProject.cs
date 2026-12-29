@@ -29,27 +29,9 @@ public static partial class NativeProject
         return dol is null ? null : Field(dol, "sha256", 4);
     }
 
-    /// <summary>Where the game loads its StaticR.rel (<c>inputs: rel: load_address:</c>).</summary>
-    public static uint? StaticRAddress(string yaml) =>
-        Block(yaml, "inputs", 0) is { } inputs && Block(inputs, "rel", 2) is { } rel ? Address(Field(rel, "load_address", 4)) : null;
-
     public static string? Region(string yaml) => Block(yaml, "project", 0) is { } project ? Field(project, "region", 2) : null;
 
     public static string? GameId(string yaml) => Block(yaml, "project", 0) is { } project ? Field(project, "game_id", 2) : null;
-
-    /// <summary>
-    /// Where Pulsar packs hook the game's login for Retro WFC (<c>retro_wfc_legacy_bootstrap_hook</c>). The hook loads the server's own code
-    /// and runs it, which a program translated beforehand can't do: the native version has that code built in (<see cref="RetroWfcLogin"/>).
-    /// </summary>
-    public static uint? LoginHook(string yaml) =>
-        Block(yaml, "profiles", 0) is { } profiles && Block(profiles, "retro-rewind", 2) is { } template
-            ? Address(Field(template, "retro_wfc_legacy_bootstrap_hook", 4))
-            : null;
-
-    private static uint? Address(string? value) =>
-        value is ['0', 'x', .. var digits] && uint.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var address)
-            ? address
-            : null;
 
     /// <summary>The first translation entry point (<c>translation: entry_points:</c>).</summary>
     public static string? EntryPoint(string yaml) =>
@@ -57,7 +39,10 @@ public static partial class NativeProject
 
     /// <summary>
     /// The project with Retro Rewind's profile switched off and one profile per pack. The module addresses, region, game id and
-    /// clean DOL come from the shipped Retro Rewind profile, which holds this release's values.
+    /// clean DOL come from the shipped Retro Rewind profile, which holds this release's values. So does the place where Pulsar packs hook the
+    /// game's login for Retro WFC (<c>retro_wfc_legacy_bootstrap_hook</c>): the hook loads the server's own code and runs it, which a program
+    /// translated beforehand can't do, so the translator takes it out. With that code built in (<see cref="RetroWfcLogin"/>) the pack goes online
+    /// without the hook, otherwise the game shows its own connection error there.
     /// </summary>
     /// <param name="loginCode">Whether the server's login code is built in; the translator gets its file separately.</param>
     public static string WithPackProfiles(string yaml, IEnumerable<NativeProfile> profiles, bool loginCode)
@@ -71,14 +56,13 @@ public static partial class NativeProject
 
         var text = RetroRewindEnabledRegex().Replace(yaml, "${1}false", 1);
         var builder = new StringBuilder(text.TrimEnd()).Append('\n');
-        string[] login = loginCode
-            ?
-            [
-                "enable_retro_wfc: true",
-                $"retro_wfc_payload: {Copy("retro_wfc_payload")}",
-                $"retro_wfc_legacy_bootstrap_hook: {Copy("retro_wfc_legacy_bootstrap_hook")}",
-            ]
-            : ["enable_retro_wfc: false"];
+        string[] login =
+        [
+            .. loginCode
+                ? ["enable_retro_wfc: true", $"retro_wfc_payload: {Copy("retro_wfc_payload")}"]
+                : new[] { "enable_retro_wfc: false" },
+            $"retro_wfc_legacy_bootstrap_hook: {Copy("retro_wfc_legacy_bootstrap_hook")}",
+        ];
         foreach (var profile in profiles)
         {
             builder.Append(

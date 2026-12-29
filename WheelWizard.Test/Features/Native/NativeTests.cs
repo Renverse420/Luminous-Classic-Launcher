@@ -65,9 +65,6 @@ public class NativeTests
         Assert.Equal("J", NativeProject.Region(JapaneseProject));
         Assert.Equal("RMCJ01", NativeProject.GameId(JapaneseProject));
         Assert.Equal("0x800060A4", NativeProject.EntryPoint(JapaneseProject));
-        Assert.Equal(0x800ED608u, NativeProject.LoginHook(JapaneseProject));
-        Assert.Null(NativeProject.LoginHook(JapaneseProject.Replace("_legacy_bootstrap_hook", "_hook")));
-        Assert.Equal(0x8050FC60u, NativeProject.StaticRAddress(JapaneseProject));
     }
 
     [Fact]
@@ -104,7 +101,8 @@ public class NativeTests
         Assert.Contains("    region: J", luminous);
         Assert.Contains("    module_link_base: 0x80398C60", luminous);
         Assert.Contains("    requires_game_id: RMCJ01", luminous);
-        Assert.Contains("    enable_retro_wfc: false", luminous);
+        // Without the server's login code, too, the translator has to know where the packs' own login hook is: it takes that out
+        Assert.Contains("    enable_retro_wfc: false\n    retro_wfc_legacy_bootstrap_hook: 0x800ED608\n", luminous);
         Assert.DoesNotContain("payload", luminous);
         Assert.Contains("      xml: ../Riivolution/LuminousReduxBETA.xml", luminous);
         Assert.Contains("        - section: Luminous Redux v2 BETA", luminous);

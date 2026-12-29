@@ -75,8 +75,10 @@
 
                     <StackPanel Grid.Column="1" Margin="16,0,0,0" Spacing="2">
                         <components:FormFieldLabel Text="Native builds: WiiCompiled" Margin="0,0,0,2"/>
-                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this computer with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads WiiCompiled's own setup from its GitHub release and builds on this computer from your disc and the installed pack; only the launcher's own changes to its source code are part of the launcher. They hold parts of aurora, © 2022 Luke Street, under the MIT License. The launcher is not made or endorsed by WiiCompiled's authors." />
+                        <SelectableTextBlock Classes="TinyText" TextWrapping="Wrap" Text="Settings > Packs can build a pack into a program for this computer with WiiCompiled by patchzyy, licensed under the GNU GPL v3. The launcher downloads a version of it that was changed for the packs, and builds on this computer from your disc and the installed pack. Its renderer is based on aurora, © 2022 Luke Street, under the MIT License. WiiCompiled itself is not part of the launcher. The launcher is not made or endorsed by WiiCompiled's authors." />
                         <components:ActionButton Text="WiiCompiled on GitHub" FontSize="12" Tag="https://github.com/patchzyy/Wiicompiled"
+                                               HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
+                        <components:ActionButton Text="The version for the packs" FontSize="12" Tag="https://github.com/Renverse420/Wiicompiled"
                                                HorizontalAlignment="Left" Click="OpenLick_OnClick" Tone="Brand" Variant="Link" Padding="0" MinHeight="0"/>
                     </StackPanel>
                 </Grid>
