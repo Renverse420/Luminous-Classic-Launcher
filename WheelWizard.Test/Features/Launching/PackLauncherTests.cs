@@ -184,7 +184,9 @@ public class PackLauncherTests
         Assert.True((await _launcher.Launch()).IsSuccess);
 
         _native.DidNotReceiveWithAnyArgs().Launch(default!);
-        _presentation.Received(notes).Warn("Nothing new was built. Play starts Luminous Redux as it was built before.");
+        _presentation
+            .Received(notes)
+            .Warn("Nothing new was built. Play starts Luminous Redux as it was built before, until the launcher is closed.");
     }
 
     /// <summary>A build that failed is no reason not to play, as long as the game that is there still goes with the pack.</summary>

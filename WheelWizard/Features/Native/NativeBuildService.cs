@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -566,7 +565,7 @@ public sealed partial class NativeBuildService(
             )
                 Postpone(pack); // this computer can't build it in the newer way, and would fail at every start
             else
-                PostponeUntilClosed(pack); // cancelled, or what was in the way may be gone at the next start: no connection, a full disk
+                PostponeUntilClosed(pack); // cancelled, or what was in the way may be gone at the next start: no connection, a full disk, a virus scanner
             return result;
         }
         finally
@@ -611,7 +610,10 @@ public sealed partial class NativeBuildService(
 
     private static OperationError Failed(Exception ex) => new() { Message = $"The native build failed: {ex.Message}", Exception = ex };
 
-    /// <summary>The translator or the compiler stopped with an error, or can't be started: what one of them can't do now, it can't at the next start.</summary>
+    /// <summary>
+    /// The translator or the compiler stopped with an error: what one of them can't do now, it can't at the next start. One that can't be started isn't
+    /// meant: a virus scanner may only be looking at it.
+    /// </summary>
     private sealed class ToolStopped : OperationError;
 
     private static OperationError Stopped(OperationError error) => new ToolStopped { Message = error.Message, Exception = error.Exception };
@@ -1194,14 +1196,7 @@ public sealed partial class NativeBuildService(
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += (_, e) => Line(e.Data);
         process.ErrorDataReceived += (_, e) => Line(e.Data);
-        try
-        {
-            process.Start();
-        }
-        catch (Win32Exception ex)
-        {
-            return Failed(ex); // it is gone, or a virus scanner doesn't let it start
-        }
+        process.Start();
         Tools.Add(process);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();

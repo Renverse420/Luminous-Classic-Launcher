@@ -251,17 +251,13 @@ public sealed class NativeStatusTests : IDisposable
     [InlineData(NoConnection, "no connection", false)]
     [InlineData(Cancelled, "was cancelled", false)]
     [InlineData(TheTranslatorStops, "stopped with exit code", true)]
-    [InlineData(TheTranslatorIsGone, "The native build failed: ", true)]
+    [InlineData(TheTranslatorIsGone, "The native build failed: ", false)] // a virus scanner looks at it, for example
     public async Task ABuildThatFailed_IsPutOffForGood_OnlyWhenThisComputerCantDoIt(string why, string message, bool isForGood)
     {
         if (why != NoConnection)
             PutWorkspace();
         if (why == TheTranslatorStops)
-        {
-            // A program that can't do anything with a translator's arguments
-            var translator = Put($"{Toolkit}/Translator/Translator.Cli.exe", "");
-            File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), translator, overwrite: true);
-        }
+            PutTranslatorThatStops();
         var result = await _native.BuildAsync(Packs.Luminous, new(CancellationToken: new(canceled: why == Cancelled)));
         Assert.Contains(message, result.Error!.Message);
         Assert.Equal(NativeBuildState.Ready, Status().Item1);
@@ -301,7 +297,8 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Equal((NativeBuildState.Outdated, true, true), (Status().Item1, CanWait, _native.GetStatus(Packs.Luminous).HasOldLogin));
         Assert.Contains("Retro WFC has a new login code", Status().Item2);
 
-        Assert.True((await _native.BuildAsync(Packs.Luminous, new())).IsFailure); // no translator here
+        PutTranslatorThatStops();
+        Assert.Contains("stopped with exit code", (await _native.BuildAsync(Packs.Luminous, new())).Error!.Message);
         void StaysWithANote()
         {
             Assert.Equal((NativeBuildState.Ready, true), (Status().Item1, _native.GetStatus(Packs.Luminous).HasOldLogin));
@@ -538,6 +535,14 @@ public sealed class NativeStatusTests : IDisposable
     private const string Toolkit = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/Toolkit";
     private const string Workspace = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/BuildWorkspace";
     private const string Marker = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/complete.txt";
+
+    /// <summary>A program that can't do anything with a translator's arguments.</summary>
+    private void PutTranslatorThatStops() =>
+        File.Copy(
+            Path.Combine(Environment.SystemDirectory, "where.exe"),
+            Put($"{Toolkit}/Translator/Translator.Cli.exe", ""),
+            overwrite: true
+        );
 
     /// <summary>WiiCompiled as far as a build needs it to come to the disc, which is none.</summary>
     private void PutWorkspace()
