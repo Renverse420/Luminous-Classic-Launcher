@@ -133,10 +133,10 @@ public sealed class NativePresentation(
                         )
                         + $"The launcher downloads NVIDIA's files for it ({NvidiaDlssRelease.Pinned.Megabytes} MB) from NVIDIA's page on GitHub. "
                         + "They have a license that only an adult can accept: if you aren't one yet, ask your parents first.\n\n"
-                        + "In the game, F10 opens the settings. There you can change the quality of DLSS or turn it off, and turn on DLSS frame "
-                        + "generation: pictures made by the card's AI, in place of the game's own ones above 60 FPS. Frame generation is off until "
-                        + "you pick it: it needs an RTX 40 or 50 card and a screen with more than 60 Hz. The Resolution setting does nothing while "
-                        + "DLSS is on."
+                        + "In the game, F10 opens the settings. There you can change the quality of DLSS or turn it off, pick NVIDIA's model for it, "
+                        + "and turn on DLSS frame generation: pictures made by the card's AI, in place of the game's own ones above 60 FPS. Frame "
+                        + "generation is off until you pick it: it needs an RTX 40 or 50 card and a screen with more than 60 Hz. The Resolution "
+                        + "setting does nothing while DLSS is on."
                 )
                 .SetLink(NvidiaDlssRelease.Pinned.LicenseUrl, "Read NVIDIA's license")
                 .SetButtonText("Accept and download", t("action.cancel"))

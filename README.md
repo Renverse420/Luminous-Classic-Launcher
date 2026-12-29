@@ -18,7 +18,7 @@ Packs come from the releases of [Luminous-Classic-Releases](https://github.com/R
 
 | An update on its way | Settings > Packs |
 | :---: | :---: |
-| ![An update on its way](docs/images/1.7.0/update.jpg) | ![Settings > Packs](docs/images/packs-dlss.jpg) |
+| ![An update on its way](docs/images/1.7.0/update.jpg) | ![Settings > Packs](docs/images/packs-dlss-2.jpg) |
 
 ### Changelog
 
@@ -149,6 +149,9 @@ On Windows with an NVIDIA RTX card, Settings > Packs has a switch for NVIDIA DLS
 
 - NVIDIA's own files (`nvngx_dlss.dll`, `nvngx_dlssg.dll` and the license, 66 MB) are not in the launcher or its releases. When DLSS is switched on, the launcher downloads them from [NVIDIA's repository](https://github.com/NVIDIA/DLSS) at a pinned commit, checks their SHA-256 and keeps them in `Native\DLSS` (`NvidiaDlss.cs`). They are under NVIDIA's license, which the question before the download links to and which only an adult can accept. Switching DLSS off deletes them.
 - DLSS is on from the next start of the game, with its "Quality" setting, or with "DLAA" for a player who had set the game's resolution to 4x or more: DLAA draws all of the window's pixels, "Quality" two thirds of its width and height. A player who had already picked another setting, or "Off", in the game keeps that. F10 in the game changes it and turns on DLSS frame generation, which needs an RTX 40 or 50 card and a screen with more than 60 Hz. It takes the place of Enhanced Frame Interpolation: NVIDIA's network guesses the pictures between two steps, instead of the game drawing them. While DLSS is on, the game's own Resolution setting has no effect. Without NVIDIA's files, or on a computer without such a card, the same program plays without DLSS.
+- F10 also has the list of NVIDIA's models: the transformers M and L (DLSS 4.5), K and J (DLSS 4), and the older F and E, which NVIDIA is phasing out. It starts at "Automatic": M at DLAA, Quality and Balanced where DLSS frame generation can run (an RTX 40 card or newer, with Windows' hardware-accelerated GPU scheduling on), and NVIDIA's own choice everywhere else. In a race of this game M and L came closest to the same picture drawn at 8 times the resolution, in every setting. NVIDIA removed the models before E.
+
+![NVIDIA's models in the game's settings (F10)](docs/images/dlss-models.jpg)
 
 The launcher and the packs are not made or endorsed by NVIDIA. `LCL_DLSS_FOLDER` points the launcher at a folder with local copies of NVIDIA's files (still checked against the SHA-256).
 

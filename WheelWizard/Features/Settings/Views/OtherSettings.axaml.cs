@@ -115,7 +115,7 @@ public partial class OtherSettings : UserControl
             + (
                 isWaiting
                     ? $"Play starts Dolphin now, which has no DLSS: pick {NativePlay.Name} at \"Play with\" below."
-                    : "In the game's settings (F10) you pick its quality or Off, and frame generation."
+                    : "In the game's settings (F10) you pick its quality or Off, its model and frame generation."
             );
     }
 
