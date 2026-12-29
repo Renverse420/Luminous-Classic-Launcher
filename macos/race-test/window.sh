@@ -1,7 +1,8 @@
 #!/bin/bash
 # TEST ONLY (branch dev): Enhanced Frame Interpolation in a REAL window on a Mac: the released program (before) next to the one with the change (now), Luminous only.
 #   window.sh build <data> <new work folder>     no windows: two copies of <data>, a CLONE of a launcher's data folder that native.sh has prepared, each with a program the launcher's own code builds
-#   window.sh play <work folder>                 ASK THE PLAYER FIRST: four races one after the other, about 80 s each, in front of everything and with the keyboard, without sound; the last but one in full screen
+#   window.sh play <work folder> [before]        ASK THE PLAYER FIRST: four races one after the other, about 70 s each, in front of everything and with the keyboard, without sound; the second one in full screen. The third one is the
+#                                                same as the first, but the renderer doesn't act on when the display showed its pictures. before: the released program instead, in a window and in full screen
 here=$(cd "$(dirname "$0")" && pwd); step=$1; shift
 if [ "$step" = build ]; then
     d=$(cd "$1" && pwd) || exit 1; case "$d" in "$HOME/Library/Application Support/"*) echo "this is the player's own folder: clone it first"; exit 1;; esac
@@ -20,6 +21,9 @@ elif [ "$step" = play ]; then
     w=$(cd "$1" && pwd) || exit 1; r="$w/runs-$(date +%H%M%S)"; mkdir "$r"
     # the player's own settings from the report (2026-12-28): 4 times the resolution, 120 pictures, delay 50 %, this size
     own="window_width = 2014;window_height = 1229;window_x = 0;window_y = 85;late_tick_start = true;resolution_multiplier = 4;frame_interpolation_fps = 120;frame_interpolation_ahead = 50"
-    python3 "$here/window.py" "$r" "before-window=$w/before=$own" "now-window=$w/now=$own" "now-fullscreen=$w/now=$own;display_mode = \"exclusive\"" "now-vsync=$w/now=$own;vsync = true"; end=$?
+    case "$2" in
+        before) python3 "$here/window.py" "$r" "before-window=$w/before=$own" "before-fullscreen=$w/before=$own;display_mode = \"exclusive\""; end=$?;;
+        *) python3 "$here/window.py" "$r" "now-window=$w/now=$own" "now-fullscreen=$w/now=$own;display_mode = \"exclusive\"" "now-window-nowatch=$w/now=$own;!LCL_NO_WATCH=1" "now-vsync=$w/now=$own;vsync = true"; end=$?;;
+    esac
     for p in "$r"/*/*.bmp; do sips -s format jpeg "$p" --out "${p%.bmp}.jpg" > /dev/null 2>&1 && rm "$p"; done; echo "pictures and tables in $r"; exit $end
 else echo "window.sh build <data> <new work folder>  or  window.sh play <work folder>"; exit 1; fi

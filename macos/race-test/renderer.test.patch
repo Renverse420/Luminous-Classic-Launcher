@@ -1794,10 +1794,10 @@ index 0000000000000000000000000000000000000000..18dde160b491a16bd7cd1696e54bcab6
 +set_source_files_properties("dawn/TracyPlatform.cpp" PROPERTIES COMPILE_OPTIONS "-fno-rtti")
 +set_source_files_properties("gx/blended_fields.cpp" "gx/frame_interpolation.cpp" "gx/scene_motion.cpp" PROPERTIES COMPILE_OPTIONS "-fno-finite-math-only")
 diff --git a/aurora-main/lib/aurora.cpp b/aurora-main/lib/aurora.cpp
-index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e143ac0985b 100644
+index 225683249148bac870abd65e02fdca2ebbc5f5ac..20e844b38199eff1306be277497bf4e92579aeec 100644
 --- a/aurora-main/lib/aurora.cpp
 +++ b/aurora-main/lib/aurora.cpp
-@@ -1,3 +1,8 @@
+@@ -1,9 +1,15 @@
 +#include <cstdio>
 +#include <cstdlib>
 +#include <fstream> // LCL_
@@ -1806,7 +1806,14 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
  #include <aurora/aurora.h>
  #include <aurora/time.hpp>
  #include "audio.hpp"
-@@ -12,6 +17,9 @@
+ #include "video.hpp"
+ 
+ #ifdef AURORA_ENABLE_GX
++#include "dawn/BackendBinding.hpp"
+ #include "gfx/resources.hpp"
+ #include "gfx/presentation.hpp"
+ #include <dolphin/gx.h>
+@@ -12,6 +18,9 @@
  #include "gfx/depth_peek.hpp"
  #include "gfx/recording.hpp"
  #include "gfx/render_worker.hpp"
@@ -1816,7 +1823,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
  #include "gx/command_processor.hpp"
  #include "gx/fifo.hpp"
  #include "gx/frame_interpolation.hpp"
-@@ -63,7 +71,8 @@ struct MetalFXSlot {
+@@ -63,7 +72,8 @@ struct MetalFXSlot {
    std::unique_ptr<webgpu::metalfx::SpatialScaler> scaler;
    wgpu::BindGroup bindGroup;
  };
@@ -1826,7 +1833,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
  size_t g_metalfxNextSlot = 0;
  webgpu::metalfx::SpatialScaler* g_metalfxPendingOutput = nullptr;
  bool g_metalfxFailed = false;
-@@ -263,6 +272,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
+@@ -263,6 +273,10 @@ AuroraInfo initialize(int argc, char* argv[], const AuroraConfig& config) noexce
      g_config.cachePath = strdup(g_config.cachePath);
    }
  
@@ -1837,7 +1844,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
    if (g_config.resourcesPath == nullptr) {
      g_config.resourcesPath = SDL_GetBasePath();
    } else {
-@@ -489,6 +502,7 @@ bool begin_frame_gx() noexcept {
+@@ -489,6 +503,7 @@ bool begin_frame_gx() noexcept {
  #ifdef AURORA_ENABLE_GX
    gx::update();
    window::apply_pending_surface_changes();
@@ -1845,13 +1852,16 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
    if (!gfx::begin_frame()) {
      return false;
    }
-@@ -551,22 +565,68 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -551,22 +566,73 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
                       const gfx::InterpolationReplay& replay) {
      const auto presentMode = webgpu::g_graphicsConfig.surfaceConfiguration.presentMode;
      const bool blockingPresent = presentMode == wgpu::PresentMode::Fifo || presentMode == wgpu::PresentMode::FifoRelaxed;
 +    // A window has few images. With Metal and Vulkan it may take until the display shows another one before the next is
 +    // free, without V-Sync as well. Direct3D 12 only waits for the graphics card then.
 +    const bool imageMayBeAwaited = webgpu::g_backendType != wgpu::BackendType::D3D12;
++    // A Mac's window gives an image back while it is still on the screen, and the graphics card has to wait for that.
++    // It is often busy with nothing else.
++    const bool cardWaitsForWindow = webgpu::g_backendType == wgpu::BackendType::Metal;
      // A headless window never reaches the screen: render and submit as usual, but skip the acquire, blit and present.
      const bool headless = window::is_headless();
      // The last present's Present call time, for the vblank pacer.
@@ -1892,16 +1902,18 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
        show = show && !headless;
 -      if (show && blockingPresent) {
 +      gfx::presentation::PictureSubmission submission;
++      const bool sceneFirst = show && (blockingPresent || (planned != nullptr && imageMayBeAwaited));
 +      uint32_t sceneNumber = 0;
 +      if (planned != nullptr) {
 +        // To hand a picture over takes a moment as well, so that less than this is no rest.
 +        constexpr uint64_t LeastRest = 500'000;
 +        submission = {.overdueNanos = planned->overdueNanos,
++                      .lostNanos = planned->lostNanos,
 +                      .first = preparedSince != 0,
-+                      .cardBusy = gfx::presentation::is_graphics_card_busy(),
-+                      .threadBusy = std::exchange(s_restNanos, 0) < LeastRest};
++                      .threadBusy = std::exchange(s_restNanos, 0) < LeastRest,
++                      .cardBusy = !cardWaitsForWindow && gfx::presentation::is_graphics_card_busy()};
 +      }
-+      if (show && (blockingPresent || (planned != nullptr && imageMayBeAwaited))) {
++      if (sceneFirst) {
 +        // The graphics card can go ahead with the scene while the window's next image is still on the screen.
          const wgpu::CommandBufferDescriptor sceneDescriptor{.label = "Scene command buffer"};
          const auto sceneCommands = encoder.Finish(&sceneDescriptor);
@@ -1917,19 +1929,35 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
  
          const wgpu::CommandEncoderDescriptor presentDescriptor{.label = "Present encoder"};
          encoder = g_device.CreateCommandEncoder(&presentDescriptor);
-@@ -604,6 +664,11 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -574,6 +640,7 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+ 
+       wgpu::Texture currentTexture;
+       wgpu::TextureView currentView;
++      uint32_t windowImage = 0;
+       auto surfaceStatus = wgpu::SurfaceGetCurrentTextureStatus::Error;
+       uint64_t surfaceWaitNanos = 0;
+       uint64_t acquireNanos = 0;
+@@ -596,6 +663,7 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+               surfaceStatus == wgpu::SurfaceGetCurrentTextureStatus::SuccessSuboptimal) {
+             currentTexture = std::move(surfaceTexture.texture);
+             currentView = currentTexture.CreateView();
++            windowImage = webgpu::last_window_image();
+           }
+           if (surfaceStatus == wgpu::SurfaceGetCurrentTextureStatus::SuccessSuboptimal) {
+             Log.info("Surface texture is SuccessSuboptimal, reconfiguring swapchain");
+@@ -604,6 +672,11 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          }
        }
  
-+      // Not if the scene still isn't done: then nothing had to wait for the image.
-+      constexpr uint64_t LongWait = 500'000;
-+      submission.awaitedImage =
-+          sceneNumber != 0 && acquireNanos > LongWait && gfx::presentation::is_scene_done(sceneNumber);
++      if (planned != nullptr && sceneFirst) {
++        constexpr uint64_t LongWait = 500'000;
++        submission.awaitedImage = acquireNanos > LongWait && gfx::presentation::is_scene_done(sceneNumber);
++      }
 +
        const bool canPresent = currentTexture && currentView;
  
        if (canPresent) {
-@@ -612,9 +677,9 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -612,9 +685,9 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          if (rmlBindGroup && !rmlOverlay) {
            presentBindGroup = rmlBindGroup;
          } else {
@@ -1941,7 +1969,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
              presentBindGroup = webgpu::create_copy_bind_group(resampledSource);
            }
          }
-@@ -691,27 +756,104 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -691,27 +764,102 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        if (finalPresent) {
          webgpu::gpu_prof::frame_end(encoder);
        }
@@ -1988,13 +2016,11 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
 +      }
 +      uint32_t pictureNumber = 0;
 +      if (planned != nullptr) {
-+        if (submission.submitNanos == 0) {
-+          submission.submitNanos = gfx::presentation::now_nanos();
-+        }
++        (sceneFirst ? submission.restNanos : submission.submitNanos) = gfx::presentation::now_nanos();
 +        if (submission.first) {
 +          // Without the wait for the window's image, if that came before.
 +          const uint64_t taken = submission.submitNanos - preparedSince;
-+          gfx::presentation::report_preparation(taken - std::min(taken, sceneNumber == 0 ? acquireNanos : 0));
++          gfx::presentation::report_preparation(taken - std::min(taken, sceneFirst ? 0 : acquireNanos));
 +          preparedSince = 0;
 +        }
 +        pictureNumber = gfx::presentation::note_picture_submitted(submission);
@@ -2049,7 +2075,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
          const uint64_t wakeNanos = gfx::presentation::now_nanos();
          wgpu::ConvertibleStatus status = wgpu::Status::Error;
          uint64_t presentCallNanos = 0;
-@@ -719,7 +861,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -719,7 +867,13 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
            window::SurfaceLock surfaceLock;
  
            // Another thread may have released the surface since it was checked above.
@@ -2058,10 +2084,13 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
 +            presentCallNanos = gfx::presentation::now_nanos();
 +            status = wgpu::Status::Success;
 +          } else if (window::is_presentable() && g_surface) {
++            if (planned != nullptr && windowImage != 0) {
++              gfx::presentation::note_image(windowImage, planned->showNanos);
++            }
              presentCallNanos = gfx::presentation::now_nanos();
              status = g_surface.Present();
              surfaceWaitNanos += gfx::presentation::now_nanos() - presentCallNanos;
-@@ -728,6 +873,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -728,6 +882,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          if (blockingPresent) {
            gfx::presentation::report_display_present_wait(surfaceWaitNanos);
          }
@@ -2072,7 +2101,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
  
          if (status) {
            gfx::after_present();
-@@ -768,11 +917,88 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -768,11 +926,88 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        }
      };
  
@@ -2165,7 +2194,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
      const uint32_t groupSize = slots + 1;
      const auto deadline = [&](uint32_t slot) -> uint64_t {
        return slots != 0 && schedule.baseNanos != 0 && schedule.intervalNanos != 0
-@@ -783,7 +1009,7 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -783,7 +1018,7 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        return !blockingPresent ||
               gfx::presentation::admit_display_present(std::max(presentAt, gfx::presentation::now_nanos()));
      };
@@ -2174,7 +2203,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
      // presented just after the previous latch so a stall of most of a period still makes it. An image that
      // misses its latch takes the next vblank, and that vblank's own slot is dropped.
      const auto grid = gfx::presentation::vblank_paced_presents() && blockingPresent && slots != 0 &&
-@@ -818,6 +1044,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -818,6 +1053,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
        groupPresented = groupPresented || lastPresentCallNanos != 0;
      };
      for (uint32_t slot = 0; slot < slots; ++slot) {
@@ -2185,7 +2214,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
        uint64_t presentAt = deadline(slot);
        if (grid) {
          if (const auto drop = vblank_present(slot, presentAt); drop != VBlankDrop::None) {
-@@ -835,17 +1065,19 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -835,17 +1074,19 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
            continue;
          }
        }
@@ -2211,7 +2240,7 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
      if (grid) {
        uint64_t presentAt = 0;
        // A frame with nothing on screen yet shows its native image at once, so lateness never blanks it.
-@@ -854,23 +1086,17 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+@@ -854,23 +1095,17 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
          show = true;
          presentAt = 0;
        }
@@ -2238,11 +2267,52 @@ index 225683249148bac870abd65e02fdca2ebbc5f5ac..9a02875e65d8ab97a246e81fd4bb3e14
  
      TracyPlotConfig("aurora: lastVertSize", tracy::PlotFormatType::Memory, false, true, 0);
      TracyPlotConfig("aurora: lastUniformSize", tracy::PlotFormatType::Memory, false, true, 0);
+diff --git a/aurora-main/lib/dawn/BackendBinding.cpp b/aurora-main/lib/dawn/BackendBinding.cpp
+index 447ead855b709494be9403184ff22d644a6dd626..68092524618e74d2dfbcca2b77296fa8cf51a5e3 100644
+--- a/aurora-main/lib/dawn/BackendBinding.cpp
++++ b/aurora-main/lib/dawn/BackendBinding.cpp
+@@ -49,6 +49,11 @@ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptor(SDL_Wind
+ 
+ } // namespace utils
+ 
++#if !defined(SDL_PLATFORM_MACOS) && !defined(SDL_PLATFORM_IOS) && !defined(SDL_PLATFORM_TVOS)
++uint32_t last_window_image() noexcept { return 0; }
++void set_window_image_callback(WindowImageCallback) noexcept {}
++#endif
++
+ wgpu::Surface create_window_surface(const wgpu::Instance& instance, SDL_Window* window, const char* label) {
+   if (!instance || window == nullptr) {
+     return nullptr;
+diff --git a/aurora-main/lib/dawn/BackendBinding.hpp b/aurora-main/lib/dawn/BackendBinding.hpp
+index ac49d5cdef3ef3db3c838384baf19d515cf53c8f..2eaa4eb14434f58f15f88dd3b60895e56cdf5ccd 100644
+--- a/aurora-main/lib/dawn/BackendBinding.hpp
++++ b/aurora-main/lib/dawn/BackendBinding.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ 
++#include <cstdint>
+ #include <memory>
+ #include <webgpu/webgpu_cpp.h>
+ 
+@@ -10,3 +11,13 @@ namespace aurora::webgpu::utils {
+ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptor(SDL_Window* window);
+ 
+ } // namespace aurora::webgpu::utils
++
++namespace aurora::webgpu {
++
++// Metal says when the display has shown an image of the window. They have numbers: that of the last one the window gave
++// (0 where nothing is known about them), and whom to tell when one was seen, or 0 if never. That may be on any thread.
++uint32_t last_window_image() noexcept;
++using WindowImageCallback = void (*)(uint32_t number, uint64_t seenNanos) noexcept;
++void set_window_image_callback(WindowImageCallback callback) noexcept;
++
++} // namespace aurora::webgpu
 diff --git a/aurora-main/lib/dawn/MetalBinding.mm b/aurora-main/lib/dawn/MetalBinding.mm
-index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..1c4f094b5ad581b2a3b5c2b33c9a1fbd9b22d85a 100644
+index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..55b4239bdbff4c4a2d01a2e5ebd7d873f3ed9009 100644
 --- a/aurora-main/lib/dawn/MetalBinding.mm
 +++ b/aurora-main/lib/dawn/MetalBinding.mm
-@@ -1,11 +1,63 @@
+@@ -1,11 +1,124 @@
  #include "BackendBinding.hpp"
  
  #import <Foundation/Foundation.h>
@@ -2254,8 +2324,69 @@ index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..1c4f094b5ad581b2a3b5c2b33c9a1fbd
 +#include <cstdlib>
 +#include <mutex>
 +#include <time.h>
++#import <Metal/Metal.h>
++#import <QuartzCore/CAMetalLayer.h>
  #include <SDL3/SDL_metal.h>
  #include <SDL3/SDL_properties.h>
++#import <objc/runtime.h>
++
++#include <atomic>
++#include <chrono>
++#include <time.h>
++
++namespace aurora::webgpu {
++namespace {
++std::atomic<WindowImageCallback> g_imageCallback = nullptr;
++std::atomic_uint32_t g_lastImage = 0;
++
++using NextDrawable = id<CAMetalDrawable> (*)(id, SEL);
++NextDrawable g_nextDrawable = nullptr;
++
++id<CAMetalDrawable> next_drawable(id self, SEL command) {
++  id<CAMetalDrawable> drawable = g_nextDrawable(self, command);
++  const auto callback = g_imageCallback.load(std::memory_order_acquire);
++  if (drawable == nil || callback == nullptr) {
++    return drawable;
++  }
++  const uint32_t number = g_lastImage.fetch_add(1, std::memory_order_relaxed) + 1;
++  [drawable addPresentedHandler:^(id<MTLDrawable> seen) {
++    // In seconds, on the clock that stands still while the Mac sleeps. 0 if the display never showed it.
++    const double at = seen.presentedTime;
++    if (at <= 0.0) {
++      callback(number, 0);
++      return;
++    }
++    const auto now = std::chrono::steady_clock::now().time_since_epoch();
++    const auto ago = static_cast<int64_t>(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) - static_cast<int64_t>(at * 1e9);
++    callback(number, static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count() - ago));
++  }];
++  return drawable;
++}
++
++// Gives the window's layer a class of its own, which only adds that.
++void watch_images(CAMetalLayer* layer) {
++  static const Class watched = [] {
++    const Class plain = NSClassFromString(@"CAMetalLayer");
++    const Class made = objc_allocateClassPair(plain, "AuroraMetalLayer", 0);
++    if (made != Nil) {
++      g_nextDrawable = reinterpret_cast<NextDrawable>(class_getMethodImplementation(plain, @selector(nextDrawable)));
++      class_addMethod(made, @selector(nextDrawable), reinterpret_cast<IMP>(next_drawable), "@@:");
++      objc_registerClassPair(made);
++    }
++    return made;
++  }();
++  if (watched != Nil && object_getClass(layer) == class_getSuperclass(watched)) {
++    object_setClass(layer, watched);
++  }
++}
++} // namespace
++
++uint32_t last_window_image() noexcept { return g_lastImage.load(std::memory_order_relaxed); }
++
++void set_window_image_callback(WindowImageCallback callback) noexcept {
++  g_imageCallback.store(callback, std::memory_order_release);
++}
++} // namespace aurora::webgpu
  
  namespace aurora::webgpu::utils {
  namespace {
@@ -2306,7 +2437,7 @@ index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..1c4f094b5ad581b2a3b5c2b33c9a1fbd
  constexpr const char* MetalViewProperty = "aurora.metal_view";
  
  void SDLCALL destroy_metal_view(void*, void* value) {
-@@ -29,6 +81,7 @@ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptorCocoa(SDL
+@@ -29,10 +142,12 @@ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptorCocoa(SDL
      }
    }
    std::shared_ptr<wgpu::SurfaceSourceMetalLayer> desc = std::make_shared<wgpu::SurfaceSourceMetalLayer>();
@@ -2314,6 +2445,11 @@ index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..1c4f094b5ad581b2a3b5c2b33c9a1fbd
    desc->layer = SDL_Metal_GetLayer(view);
    if (desc->layer == nullptr) {
      return nullptr;
+   }
++  watch_images((__bridge CAMetalLayer*)desc->layer);
+   return std::move(desc);
+ }
+ } // namespace aurora::webgpu::utils
 diff --git a/aurora-main/lib/dolphin/gx/GXAurora.cpp b/aurora-main/lib/dolphin/gx/GXAurora.cpp
 index 0317ace9968a862e6e50dea4a8135dc9c2f543de..9508d2baea7fa069935fc569c2563de8ecc2da03 100644
 --- a/aurora-main/lib/dolphin/gx/GXAurora.cpp
@@ -2661,10 +2797,10 @@ index fd2830fb47daa8789974b6cbee4d1198a3b86948..6f6b39d9473847c1b4b4bd14291744fe
  
  } // namespace aurora::gfx
 diff --git a/aurora-main/lib/gfx/frame.cpp b/aurora-main/lib/gfx/frame.cpp
-index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f9d85304f 100644
+index 402e48273125c052eb937ecbaa03cb40bf38edd8..2bfe1f57faeddd36a36278bd3bbc78ed42989700 100644
 --- a/aurora-main/lib/gfx/frame.cpp
 +++ b/aurora-main/lib/gfx/frame.cpp
-@@ -8,13 +8,16 @@
+@@ -8,13 +8,17 @@
  #include "readback/readback.hpp"
  #include "depth_peek.hpp"
  #include "color_peek.hpp"
@@ -2676,12 +2812,13 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
  #include "tex_copy_conv.hpp"
  #include "tex_palette_conv.hpp"
  #include "texture_replacement.hpp"
++#include "../dawn/BackendBinding.hpp"
  #include "../gx/gx.hpp"
 +#include "../gx/pipeline.hpp"
  #ifdef AURORA_ENABLE_RMLUI
  #include "../rmlui/pipeline.hpp"
  #endif
-@@ -22,6 +25,7 @@
+@@ -22,6 +26,7 @@
  #include "../webgpu/gpu_prof.hpp"
  
  #include <array>
@@ -2689,7 +2826,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
  #include <atomic>
  #include <chrono>
  #include <cstdint>
-@@ -339,7 +343,9 @@ wgpu::TextureFormat depth_format() noexcept { return webgpu::g_graphicsConfig.de
+@@ -339,7 +344,9 @@ wgpu::TextureFormat depth_format() noexcept { return webgpu::g_graphicsConfig.de
  
  uint32_t sample_count() noexcept { return webgpu::g_graphicsConfig.msaaSamples; }
  
@@ -2700,7 +2837,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
    RenderTargetLayout layout{
        .colorAttachmentCount = 1,
        .colorAttachments = {{{
-@@ -359,6 +365,14 @@ RenderTargetLayout scene_render_target_layout() noexcept {
+@@ -359,6 +366,14 @@ RenderTargetLayout scene_render_target_layout() noexcept {
          .height = webgpu::g_normalBuffer.size.height,
      };
    }
@@ -2715,15 +2852,16 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
    finalize_render_target_layout(layout);
    return layout;
  }
-@@ -462,6 +476,7 @@ void initialize() {
+@@ -462,6 +477,8 @@ void initialize() {
    }
  
    render_worker::initialize();
 +  render_worker::set_between_work_callback(presentation::look_after_pictures);
++  webgpu::set_window_image_callback(presentation::note_image_seen);
    // This appears to take a while and blocks the render thread for periods of time
    // render_worker::set_event_pump([] {
    //   if (g_instance) {
-@@ -616,6 +631,7 @@ void initialize() {
+@@ -616,6 +633,7 @@ void initialize() {
  void shutdown() {
    render_worker::synchronize();
    render_worker::shutdown();
@@ -2731,7 +2869,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
    g_processEventsQueued.store(false, std::memory_order_release);
    g_lastPresentNs.store(0, std::memory_order_release);
    g_presentPeriodNs.store(0, std::memory_order_release);
-@@ -691,6 +707,15 @@ bool wait_for_staging_buffer(size_t slot) {
+@@ -691,6 +709,15 @@ bool wait_for_staging_buffer(size_t slot) {
    }
  }
  
@@ -2747,7 +2885,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
  size_t acquire_frame_slot() {
    ZoneScopedN("Acquire frame slot");
    const auto waitStart = PresentClock::now();
-@@ -700,6 +725,7 @@ size_t acquire_frame_slot() {
+@@ -700,6 +727,7 @@ size_t acquire_frame_slot() {
        const auto waitDuration = PresentClock::now() - waitStart;
        const double waitMs = std::chrono::duration<double, std::milli>{waitDuration}.count();
        TracyPlot("aurora: frameSlotWaitMs", waitMs);
@@ -2755,7 +2893,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
        return *slot;
      }
  
-@@ -761,11 +787,14 @@ bool begin_frame() {
+@@ -761,11 +789,14 @@ bool begin_frame() {
  
    begin_recording(frame, frameSlot);
    begin_pipeline_frame();
@@ -2772,7 +2910,7 @@ index 402e48273125c052eb937ecbaa03cb40bf38edd8..6c4e40f103a2795feeab036af4aa668f
    });
    g_cpuFrameStart = PresentClock::now();
    return true;
-@@ -795,36 +824,82 @@ void end_frame(EndFrameCallback callback) {
+@@ -795,36 +826,82 @@ void end_frame(EndFrameCallback callback) {
    }
    end_pipeline_frame();
    ++g_frameIndex;
@@ -2939,10 +3077,10 @@ index 3e3614734d66a10d58851d97c55bb02a939b19e8..df92c450bdeedf0f5b6cb2a5f199ba01
  } // namespace aurora::gfx::detail
 diff --git a/aurora-main/lib/gfx/picture_budget.hpp b/aurora-main/lib/gfx/picture_budget.hpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..c1c9a2aa1bb66ff672ac405a1fbbea16564a24d3
+index 0000000000000000000000000000000000000000..c538dfd2280759d64229bd1f1fe5a67ede78cfc7
 --- /dev/null
 +++ b/aurora-main/lib/gfx/picture_budget.hpp
-@@ -0,0 +1,145 @@
+@@ -0,0 +1,149 @@
 +#pragma once
 +
 +// How many of the wanted pictures are made while the graphics card or the processor cannot keep up.
@@ -2954,25 +3092,28 @@ index 0000000000000000000000000000000000000000..c1c9a2aa1bb66ff672ac405a1fbbea16
 +#include <utility>
 +
 +namespace aurora::gfx {
-+// How it went with one picture.
++// How it went with one picture that was shown.
 +struct PictureOutcome {
 +  uint64_t doneNanos = 0;
 +  // The last time somebody asked and the graphics card was not done with it.
 +  uint64_t unfinishedNanos = 0;
-+  // Not done by then, it is late.
++  // Not done by then, it is late, and very late.
 +  uint64_t overdueNanos = 0;
-+  // The graphics card was still busy with the picture before when it was given this one.
-+  bool cardBusy = false;
-+  // The thread that makes the pictures had no rest before this one.
++  uint64_t lostNanos = 0;
++  // The thread that makes the pictures had no rest before this one, or the graphics card.
 +  bool threadBusy = false;
++  bool cardBusy = false;
 +
-+  // Late alone doesn't mean that. The window may have kept its next image for a while, and a graphics card with little
-+  // to do saves power and takes its time: then both rest before each picture. With too much work one of them never
-+  // does.
++  // Late alone doesn't mean that: the window may have kept its next image for a while, and a graphics card with little
++  // to do saves power and takes its time.
 +  [[nodiscard]] constexpr bool shows_too_much_work() const noexcept {
-+    // Seen done after its time, but never unfinished after it, it may have been in time.
-+    const bool late = doneNanos > overdueNanos && unfinishedNanos > overdueNanos;
-+    return late && (cardBusy || threadBusy);
++    return ((threadBusy || cardBusy) && later_than(overdueNanos)) || later_than(lostNanos);
++  }
++
++private:
++  // Seen done after a time, but never unfinished after it, it may have been done by then.
++  [[nodiscard]] constexpr bool later_than(uint64_t nanos) const noexcept {
++    return doneNanos > nanos && unfinishedNanos > nanos;
 +  }
 +};
 +
@@ -2982,8 +3123,9 @@ index 0000000000000000000000000000000000000000..c1c9a2aa1bb66ff672ac405a1fbbea16
 +// thread reports, and any may ask.
 +class PictureBudget {
 +public:
-+  // Another picture, and whether it was too much. `longestStride` is the most times of the display from one picture to
-+  // the next with which there are still more pictures than steps, or 0 if the display is too slow for that anyway.
++  // Another picture, and whether it was too much: left out, or as PictureOutcome says. `longestStride` is the most
++  // times of the display from one picture to the next with which there are still more pictures than steps, or 0 if the
++  // display is too slow for that anyway.
 +  void note(bool tooMuch, uint32_t longestStride, uint64_t nowNanos) noexcept {
 +    if (longestStride == 0) {
 +      reset();
@@ -3059,7 +3201,7 @@ index 0000000000000000000000000000000000000000..c1c9a2aa1bb66ff672ac405a1fbbea16
 +  // Half seconds, and how many bad ones among the last eight are too many.
 +  static constexpr uint64_t Window = Second / 2;
 +  static constexpr int TooManyBadWindows = 4;
-+  static constexpr uint32_t MostTooMuchPercent = 20;
++  static constexpr uint32_t MostTooMuchPercent = 10;
 +  // The graphics card needs a moment to get used to another number of pictures.
 +  static constexpr uint64_t Settling = Second / 2;
 +  static constexpr uint64_t FirstPatience = 5 * Second;
@@ -3090,10 +3232,10 @@ index 0000000000000000000000000000000000000000..c1c9a2aa1bb66ff672ac405a1fbbea16
 +} // namespace aurora::gfx
 diff --git a/aurora-main/lib/gfx/picture_clock.cpp b/aurora-main/lib/gfx/picture_clock.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..e5f251207e73c789eb8569117d6b6a1587aaa697
+index 0000000000000000000000000000000000000000..7860b4037e44a5eb3b0c726689278c64c4bd1607
 --- /dev/null
 +++ b/aurora-main/lib/gfx/picture_clock.cpp
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,226 @@
 +#include "picture_clock.hpp"
 +
 +#include <algorithm>
@@ -3169,6 +3311,17 @@ index 0000000000000000000000000000000000000000..e5f251207e73c789eb8569117d6b6a15
 +  m_slack.reset();
 +  m_pull = 0;
 +  m_delay = 0.0;
++}
++
++void PictureClock::move(uint64_t byNanos) noexcept {
++  if (!m_running) {
++    return;
++  }
++  // As if the last one had been later already.
++  m_show += byNanos;
++  m_wanted += byNanos;
++  m_room.move(static_cast<double>(byNanos));
++  m_slack.move(static_cast<double>(byNanos));
 +}
 +
 +uint64_t PictureClock::next_show(const DisplayGrid& grid) const noexcept {
@@ -3311,10 +3464,10 @@ index 0000000000000000000000000000000000000000..e5f251207e73c789eb8569117d6b6a15
 +} // namespace aurora::gfx
 diff --git a/aurora-main/lib/gfx/picture_clock.hpp b/aurora-main/lib/gfx/picture_clock.hpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..004c61c38875c62b980689ec2493f952ab1fec18
+index 0000000000000000000000000000000000000000..014724972b9b94c7e36f1f2ffadc4198ac0cbf94
 --- /dev/null
 +++ b/aurora-main/lib/gfx/picture_clock.hpp
-@@ -0,0 +1,129 @@
+@@ -0,0 +1,131 @@
 +#pragma once
 +
 +// When pictures are shown that blend the game's steps, and which moment of the game each of them shows.
@@ -3413,6 +3566,8 @@ index 0000000000000000000000000000000000000000..004c61c38875c62b980689ec2493f952
 +  std::span<const PlannedPicture> advance(uint64_t completeNanos, uint64_t readyNanos, uint64_t usualNanos,
 +                                          const DisplayGrid& grid, uint64_t waitedNanos = 0);
 +  void reset() noexcept;
++  // From now on every picture is shown this much later. For a grid whose phase isn't known.
++  void move(uint64_t byNanos) noexcept;
 +
 +  // From the completion of a step until its end is shown, on average.
 +  [[nodiscard]] double delay_nanos() const noexcept { return m_delay; }
@@ -3522,10 +3677,11 @@ index ffc6477e908bca56308e0ddf8cdd392b41fa01ce..08e90616bac8c1d1d58fdb6b7e2689c5
  PipelineRef find_pipeline(const gx::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking = false);
  PipelineRef find_pipeline(const clear::PipelineConfig& config, const RenderTargetLayout& layout, bool blocking = false);
 diff --git a/aurora-main/lib/gfx/presentation.cpp b/aurora-main/lib/gfx/presentation.cpp
-index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cffb70b95e3 100644
+index 7409a48210f55a73870d7eb413b5e717f71753f2..35c209320d253e02b97cab945a61ff76b213c3c5 100644
 --- a/aurora-main/lib/gfx/presentation.cpp
 +++ b/aurora-main/lib/gfx/presentation.cpp
-@@ -1,7 +1,10 @@
+@@ -1,7 +1,12 @@
++#include <cstdio> // LCL_
  #include "presentation.hpp"
  
 +#include "picture_budget.hpp"
@@ -3533,10 +3689,11 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  #include "render_worker.hpp"
  #include "resources.hpp"
 +#include "temporal.hpp"
++#include "window_watch.hpp"
  #include "../gx/frame_interpolation.hpp"
  #include "../internal.hpp"
  #include "../window.hpp"
-@@ -18,6 +21,7 @@
+@@ -18,6 +23,7 @@
  #include <mutex>
  #include <optional>
  #include <thread>
@@ -3544,7 +3701,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  #include <vector>
  
  #if defined(_WIN32)
-@@ -28,6 +32,8 @@
+@@ -28,6 +34,8 @@
  
  namespace aurora::gfx::presentation {
  namespace {
@@ -3553,7 +3710,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  using PresentClock = std::chrono::steady_clock;
  
  struct PresentTimingSample {
-@@ -57,12 +63,21 @@ std::atomic_uint64_t g_skippedLateCount = 0;
+@@ -57,12 +65,21 @@ std::atomic_uint64_t g_skippedLateCount = 0;
  std::atomic_bool g_vblankPacedPresents = false;
  // Render worker only.
  uint64_t g_lastShownVblank = 0;
@@ -3578,15 +3735,16 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  std::atomic_uint64_t g_scheduleBaseNanos = 0;
  std::atomic_uint64_t g_scheduleIntervalNanos = 0;
  std::atomic_uint64_t g_nativeIntervalNanos = 0;
-@@ -73,6 +88,7 @@ constexpr double MaxDisplayCredit = 2.0;
+@@ -73,6 +90,8 @@ constexpr double MaxDisplayCredit = 2.0;
  constexpr double AdmitDisplayCredit = 0.75;
  double g_displayCredit = MaxDisplayCredit;
  uint64_t g_displayCreditAt = 0;
++bool g_windowFull = false;
 +bool g_displayFull = false;
  
  // Native present offset (see native_present_deadline). Render worker only.
  // Three seconds at 60 Hz: the game does a few ms of extra scene work about once a second, so the
-@@ -287,6 +303,13 @@ void report_display_present_wait(uint64_t waitNanos) noexcept {
+@@ -287,6 +306,16 @@ void report_display_present_wait(uint64_t waitNanos) noexcept {
    }
  }
  
@@ -3595,12 +3753,15 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +  g_displayFull = period != 0 && waitNanos > period / 2 && now_nanos() > latestNanos;
 +}
 +
-+bool take_display_full() noexcept { return std::exchange(g_displayFull, false); }
++bool take_display_full() noexcept {
++  const bool windowFull = std::exchange(g_windowFull, false);
++  return std::exchange(g_displayFull, false) || windowFull;
++}
 +
  bool display_shows_interpolation(uint64_t intervalNanos) noexcept {
    const uint64_t period = window::refresh_period_nanos();
    return period == 0 || intervalNanos == 0 || period * 20 < intervalNanos * 19;
-@@ -340,32 +363,26 @@ std::optional<VBlankGrid> display_vblank_grid() noexcept {
+@@ -340,32 +369,26 @@ std::optional<VBlankGrid> display_vblank_grid() noexcept {
  #endif
  }
  
@@ -3643,7 +3804,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
    if (error > period / 2) {
      error -= period;
    } else if (error <= -period / 2) {
-@@ -373,15 +390,25 @@ std::optional<VBlankGrid> tracked_vblank_grid() noexcept {
+@@ -373,15 +396,25 @@ std::optional<VBlankGrid> tracked_vblank_grid() noexcept {
    }
    if (std::abs(error) <= period / 16) {
      // Agrees: re-anchor on the report's vblank, keeping 7/8 of the tracked phase.
@@ -3676,7 +3837,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  }
  
  void reset_vblank_pacing() noexcept { g_vblankPacingEpoch.fetch_add(1, std::memory_order_acq_rel); }
-@@ -411,6 +438,342 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
+@@ -411,6 +444,474 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
  
  bool producer_paced() noexcept { return g_producerPaced.load(std::memory_order_acquire); }
  
@@ -3757,6 +3918,10 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +  // The last time somebody asked and it was not done.
 +  uint64_t waitingNanos = 0;
 +  std::atomic_uint64_t doneNanos = 0;
++  // Its scene, if that was submitted before the rest, and whether that time is exact: told at once, and not only when
++  // this thread asked.
++  std::atomic_uint64_t sceneDoneNanos = 0;
++  std::atomic_bool sceneExact = false;
 +};
 +constexpr uint32_t SubmittedPictures = 16;
 +std::array<SubmittedPicture, SubmittedPictures> g_submitted{};
@@ -3764,8 +3929,11 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +uint32_t g_finishedCount = 0;
 +uint64_t g_lastDoneNanos = 0;
 +uint64_t g_lastLookNanos = 0;
-+uint32_t g_scenesSubmitted = 0;
-+std::atomic_uint32_t g_lastSceneDone = 0;
++// What comes after the scene, which only puts it into the window. It may wait for the window as well, so that the
++// shortest of the last ones says how long it takes.
++constexpr uint64_t LongestRest = 2'000'000;
++std::array<uint64_t, 256> g_rests{};
++size_t g_restCount = 0;
 +
 +// The graphics card's progress only shows when somebody asks.
 +void look_at_pictures() noexcept {
@@ -3779,6 +3947,22 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +  }
 +}
 +
++// What the graphics card took for a picture whose scene came first, without what it waited for the window. 0 if that
++// can't be told.
++uint64_t look_at_two_parts(const SubmittedPicture& picture, uint64_t startNanos, uint64_t doneNanos) noexcept {
++  const auto& submission = picture.submission;
++  const uint64_t scene = std::min(picture.sceneDoneNanos.load(std::memory_order_acquire), doneNanos);
++  if (scene == 0) {
++    return 0;
++  }
++  g_rests[g_restCount++ % g_rests.size()] = doneNanos - std::min(std::max(scene, submission.restNanos), doneNanos);
++  const auto end = g_rests.begin() + static_cast<ptrdiff_t>(std::min(g_restCount, g_rests.size()));
++  if (submission.awaitedImage && !picture.sceneExact.load(std::memory_order_relaxed)) {
++    return 0;
++  }
++  return scene - std::min(startNanos, scene) + std::min(*std::min_element(g_rests.begin(), end), LongestRest);
++}
++
 +// Looks at the pictures that are done, in order.
 +void collect_finished_pictures() noexcept {
 +  while (g_finishedCount != g_submittedCount) {
@@ -3788,17 +3972,96 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +      return;
 +    }
 +    const auto& submission = picture.submission;
-+    if (submission.first && !submission.awaitedImage) {
-+      g_pictureWork.note(done - std::min(std::max(submission.submitNanos, g_lastDoneNanos), done));
++    const uint64_t start = std::min(std::max(submission.submitNanos, g_lastDoneNanos), done);
++    const uint64_t work = submission.restNanos != 0 ? look_at_two_parts(picture, start, done) : done - start;
++    if (submission.first && work != 0) {
++      g_pictureWork.note(work);
 +    }
 +    const PictureOutcome outcome{.doneNanos = done,
 +                                 .unfinishedNanos = picture.waitingNanos,
 +                                 .overdueNanos = submission.overdueNanos,
-+                                 .cardBusy = submission.cardBusy,
-+                                 .threadBusy = submission.threadBusy};
++                                 .lostNanos = submission.lostNanos,
++                                 .threadBusy = submission.threadBusy,
++                                 .cardBusy = submission.cardBusy};
 +    note_picture(outcome.shows_too_much_work());
++    static std::FILE* const lclPictures = [] { // LCL_
++      const char* path = std::getenv("LCL_PICTURES");
++      std::FILE* file = path != nullptr ? std::fopen(path, "w") : nullptr;
++      if (file != nullptr) {
++        std::fprintf(file, "submit_ms,scene_ms,rest_ms,done_ms,overdue_ms,lost_ms,work_ms,first,thread_busy,awaited,exact,too_much,stride\n");
++      }
++      return file;
++    }();
++    if (lclPictures != nullptr) {
++      const auto ms = [](uint64_t nanos) { return static_cast<double>(nanos) / 1e6; };
++      static int lines = 0;
++      std::fprintf(lclPictures, "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d,%d,%u\n", ms(submission.submitNanos),
++                   ms(picture.sceneDoneNanos.load()), ms(submission.restNanos), ms(done), ms(submission.overdueNanos),
++                   ms(submission.lostNanos), ms(work), submission.first ? 1 : 0, submission.threadBusy ? 1 : 0,
++                   submission.awaitedImage ? 1 : 0, picture.sceneExact.load() ? 1 : 0,
++                   outcome.shows_too_much_work() ? 1 : 0, g_pictureBudget.stride());
++      if (++lines % 60 == 0) {
++        std::fflush(lclPictures);
++      }
++    }
 +    g_lastDoneNanos = done;
 +    ++g_finishedCount;
++  }
++}
++
++// The last images of the window, where the system says when each was seen. Render worker, except for when that was.
++struct WindowImage {
++  static constexpr uint64_t NotYet = UINT64_MAX;
++  std::atomic_uint32_t number = 0;
++  uint64_t showNanos = 0;
++  std::atomic_uint64_t seenNanos = NotYet;
++};
++constexpr uint32_t WindowImages = 16;
++std::array<WindowImage, WindowImages> g_images{};
++uint32_t g_nextImage = 1;
++uint32_t g_newestImage = 0;
++WindowWatch g_windowWatch;
++// How much later all pictures should be, for the frame producer.
++std::atomic_uint64_t g_moveNanos = 0;
++
++// Looks at the images that were seen, in order.
++void collect_seen_images() noexcept {
++  for (; g_nextImage != g_newestImage + 1; ++g_nextImage) {
++    const auto& image = g_images[g_nextImage % WindowImages];
++    if (image.number.load(std::memory_order_relaxed) != g_nextImage) {
++      // Not one of these pictures.
++      continue;
++    }
++    const uint64_t seen = image.seenNanos.load(std::memory_order_acquire);
++    if (seen == WindowImage::NotYet) {
++      if (g_newestImage - g_nextImage < WindowImages / 2) {
++        return;
++      }
++      // Never heard of again.
++      continue;
++    }
++    const uint64_t now = now_nanos();
++    if (seen == 0 && g_windowWatch.gave_up(now)) {
++      // Whatever is done, the display doesn't show them: then they are too many.
++      note_picture(true);
++    }
++    const uint64_t period = window::refresh_period_nanos();
++    const auto advice =
++        period != 0 ? g_windowWatch.note(image.showNanos, seen, period, now) : WindowWatch::Advice::None;
++    if (advice != WindowWatch::Advice::None) { // LCL_
++      static const bool lclNoWatch = std::getenv("LCL_NO_WATCH") != nullptr;
++      Log.info("Frame interpolation: (test) {}{}, a picture was seen {:.1f} ms after its moment", lclNoWatch ? "not done: " : "",
++               advice == WindowWatch::Advice::LeaveOneOut ? "leave one out" : "move on",
++               seen != 0 ? (static_cast<double>(seen) - static_cast<double>(image.showNanos)) / 1e6 : -1.0);
++      if (lclNoWatch) {
++        continue;
++      }
++    }
++    if (advice == WindowWatch::Advice::LeaveOneOut) {
++      g_windowFull = true;
++    } else if (advice == WindowWatch::Advice::MoveOn) {
++      g_moveNanos.store(period / 4, std::memory_order_relaxed);
++    }
 +  }
 +}
 +
@@ -3930,6 +4193,12 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +  }
 +  const float ahead = g_picturesAhead.load(std::memory_order_relaxed);
 +  const auto times = picture_times(wanted_spacing(schedule.intervalNanos));
++  // With all of a window's images on their way, one can keep a picture waiting for longer than a time of the display,
++  // but not for two.
++  const uint64_t longestWait = 2 * std::max(times.grid.spacingNanos, times.grid.periodNanos);
++  if (const uint64_t by = g_moveNanos.exchange(0, std::memory_order_relaxed); by != 0) {
++    g_pictureClock.move(by);
++  }
 +  const uint64_t ready = completeNanos + g_preparation.nanos() + g_pictureWork.nanos() + times.latestLead;
 +  for (const auto& planned : g_pictureClock.advance(completeNanos, ready, schedule.intervalNanos, times.grid, waited)) {
 +    pictures.push_back({
@@ -3937,6 +4206,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +        .presentNanos = planned.showNanos - times.earliestLead,
 +        .latestNanos = planned.showNanos - times.latestLead + times.tolerance,
 +        .overdueNanos = planned.showNanos - times.latestLead + times.tolerance + times.patience,
++        .lostNanos = planned.showNanos - times.latestLead + times.tolerance + longestWait,
 +        .weight = planned.weight + ahead,
 +    });
 +  }
@@ -3968,13 +4238,20 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +  return g_finishedCount != g_submittedCount;
 +}
 +
-+uint32_t note_scene_submitted() noexcept { return ++g_scenesSubmitted; }
++uint32_t note_scene_submitted() noexcept {
++  g_submitted[g_submittedCount % SubmittedPictures].sceneDoneNanos.store(0, std::memory_order_release);
++  return g_submittedCount;
++}
 +
-+void note_scene_done(uint32_t number) noexcept { g_lastSceneDone.store(number, std::memory_order_release); }
++void note_scene_done(uint32_t number) noexcept {
++  auto& picture = g_submitted[number % SubmittedPictures];
++  picture.sceneExact.store(!render_worker::is_worker_thread(), std::memory_order_relaxed);
++  picture.sceneDoneNanos.store(now_nanos(), std::memory_order_release);
++}
 +
 +bool is_scene_done(uint32_t number) noexcept {
 +  look_at_pictures();
-+  return g_lastSceneDone.load(std::memory_order_acquire) == number;
++  return g_submitted[number % SubmittedPictures].sceneDoneNanos.load(std::memory_order_acquire) != 0;
 +}
 +
 +uint32_t note_picture_submitted(const PictureSubmission& submission) noexcept {
@@ -3992,6 +4269,22 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
 +
 +void note_picture_done(uint32_t number) noexcept {
 +  g_submitted[number % SubmittedPictures].doneNanos.store(now_nanos(), std::memory_order_release);
++}
++
++void note_image(uint32_t number, uint64_t showNanos) noexcept {
++  collect_seen_images();
++  auto& image = g_images[number % WindowImages];
++  image.showNanos = showNanos;
++  image.seenNanos.store(WindowImage::NotYet, std::memory_order_relaxed);
++  image.number.store(number, std::memory_order_release);
++  g_newestImage = number;
++}
++
++void note_image_seen(uint32_t number, uint64_t seenNanos) noexcept {
++  auto& image = g_images[number % WindowImages];
++  if (image.number.load(std::memory_order_acquire) == number) {
++    image.seenNanos.store(seenNanos, std::memory_order_release);
++  }
 +}
 +
 +bool is_picture_done(uint32_t number) noexcept {
@@ -4019,7 +4312,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  uint64_t now_nanos() noexcept {
    return static_cast<uint64_t>(
        std::chrono::duration_cast<std::chrono::nanoseconds>(PresentClock::now().time_since_epoch()).count());
-@@ -565,7 +928,42 @@ void aurora_set_guest_write_hooks(AuroraGuestWriteGenerationCallback generation,
+@@ -565,7 +1066,42 @@ void aurora_set_guest_write_hooks(AuroraGuestWriteGenerationCallback generation,
    aurora::gfx::presentation::g_guestWriteNotify.store(notify, std::memory_order_release);
  }
  
@@ -4064,7 +4357,7 @@ index 7409a48210f55a73870d7eb413b5e717f71753f2..d79f882fd3a0f050fe6cc61350d25cff
  uint32_t aurora_get_frame_interpolation_fps() { return aurora::gx::frame_interpolation_fps(); }
  
 diff --git a/aurora-main/lib/gfx/presentation.hpp b/aurora-main/lib/gfx/presentation.hpp
-index c61880c2429b3e94241abb62a4b7c766dbc3e17c..caf6102517b6c415ebd761edff0759f25e3c69d5 100644
+index c61880c2429b3e94241abb62a4b7c766dbc3e17c..f28149ba6fffeaa9d506fa5b7ac6a6470a581367 100644
 --- a/aurora-main/lib/gfx/presentation.hpp
 +++ b/aurora-main/lib/gfx/presentation.hpp
 @@ -5,6 +5,11 @@
@@ -4079,7 +4372,7 @@ index c61880c2429b3e94241abb62a4b7c766dbc3e17c..caf6102517b6c415ebd761edff0759f2
  
  namespace aurora::gfx::presentation {
  // Records a successful surface present. `duplicated` marks a present that repeated the previous
-@@ -64,6 +69,60 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
+@@ -64,6 +69,66 @@ void note_vblank_present(const VBlankGrid& grid, uint64_t presentCallNanos) noex
  // Whether the display refreshes fast enough to show frames between native frames `intervalNanos` apart.
  bool display_shows_interpolation(uint64_t intervalNanos) noexcept;
  
@@ -4103,29 +4396,34 @@ index c61880c2429b3e94241abb62a4b7c766dbc3e17c..caf6102517b6c415ebd761edff0759f2
 +void reset_picture_budget() noexcept;
 +// Follows the graphics card. Before it is given a picture: whether it is still busy with the one before.
 +bool is_graphics_card_busy() noexcept;
-+// A picture's scene can be submitted before the rest, which needs an image of the window. note_scene_done() may be
-+// called on any thread.
++// A picture's scene can be submitted before the rest, which needs an image of the window.
++// Returns the picture's number for note_scene_done, which may be called on any thread.
 +uint32_t note_scene_submitted() noexcept;
 +void note_scene_done(uint32_t number) noexcept;
 +bool is_scene_done(uint32_t number) noexcept;
 +struct PictureSubmission {
-+  // When it was given the picture, or the first part of it.
++  // When the graphics card was given the picture, or its scene. When it was given the rest, 0 if that was all at once.
 +  uint64_t submitNanos = 0;
-+  // Not done by then, the picture is late.
++  uint64_t restNanos = 0;
++  // As in BlendedPicture.
 +  uint64_t overdueNanos = 0;
++  uint64_t lostNanos = 0;
 +  // The first one of its frame.
 +  bool first = false;
-+  // What is_graphics_card_busy() said.
-+  bool cardBusy = false;
-+  // This thread had nothing to wait for since the picture before.
++  // This thread had nothing to wait for since the picture before, and what is_graphics_card_busy() said.
 +  bool threadBusy = false;
-+  // The scene was done before the window had an image for the picture. What it took says nothing about the work then.
++  bool cardBusy = false;
++  // It waited for the window's image, and the scene was done when that came.
 +  bool awaitedImage = false;
 +};
 +// All of a picture's commands have been submitted. Returns a number for note_picture_done, which may be called on any
 +// thread.
 +uint32_t note_picture_submitted(const PictureSubmission& submission) noexcept;
 +void note_picture_done(uint32_t number) noexcept;
++// Follows the window, where the system says when an image was seen: this picture goes into image `number`
++// (webgpu::last_window_image), and should be seen at `showNanos`. When it was, or 0 for never: on any thread.
++void note_image(uint32_t number, uint64_t showNanos) noexcept;
++void note_image_seen(uint32_t number, uint64_t seenNanos) noexcept;
 +bool is_picture_done(uint32_t number) noexcept;
 +// Waits like wait_until, and looks after the graphics card meanwhile.
 +void wait_for_picture(uint32_t number, uint64_t deadlineNanos) noexcept;
@@ -4134,7 +4432,8 @@ index c61880c2429b3e94241abb62a4b7c766dbc3e17c..caf6102517b6c415ebd761edff0759f2
 +void look_after_pictures() noexcept;
 +// A picture was handed over, and the display had it wait this long. Render worker.
 +void report_picture_wait(uint64_t waitNanos, uint64_t latestNanos) noexcept;
-+// Whether the last picture came too late because the display's queue is full. One left out makes room. Once.
++// Whether the display's queue is full, so that the last picture came too late or each has to wait. One left out makes
++// room. Once.
 +bool take_display_full() noexcept;
 +
  // steady_clock time in nanoseconds, the clock present schedules are expressed in.
@@ -6211,7 +6510,7 @@ index 0000000000000000000000000000000000000000..5a7c7f0e7efb526b674650ef196b5efd
 +}
 +} // namespace aurora::gfx::temporal
 diff --git a/aurora-main/lib/gfx/types.hpp b/aurora-main/lib/gfx/types.hpp
-index 2dc045dbdde0ef41083c164adf57be650158cf9b..947df7a98417f0f9826456cb6f05bb29e7e5a9cb 100644
+index 2dc045dbdde0ef41083c164adf57be650158cf9b..af813878cbf72cf24cfe3633ab18b87d28ca04a9 100644
 --- a/aurora-main/lib/gfx/types.hpp
 +++ b/aurora-main/lib/gfx/types.hpp
 @@ -14,6 +14,7 @@
@@ -6222,7 +6521,7 @@ index 2dc045dbdde0ef41083c164adf57be650158cf9b..947df7a98417f0f9826456cb6f05bb29
  #include <vector>
  
  namespace aurora::gfx {
-@@ -37,10 +38,28 @@ using webgpu::Viewport;
+@@ -37,10 +38,30 @@ using webgpu::Viewport;
  struct TextureRef;
  using TextureHandle = std::shared_ptr<TextureRef>;
  using AfterSubmitCallback = std::function<void()>;
@@ -6236,8 +6535,10 @@ index 2dc045dbdde0ef41083c164adf57be650158cf9b..947df7a98417f0f9826456cb6f05bb29
 +  uint64_t showNanos = 0;
 +  uint64_t presentNanos = 0;
 +  uint64_t latestNanos = 0;
-+  // Not done by then, it is late enough to ask whether the graphics card has too much to do.
++  // Not done by the first of these, it is late enough to ask whether there is too much work. By the second it is so
++  // late that nothing else can be the reason.
 +  uint64_t overdueNanos = 0;
++  uint64_t lostNanos = 0;
 +  float weight = 1.f;
 +};
 +// What is shown of a frame, and the frame itself.
@@ -6254,6 +6555,159 @@ index 2dc045dbdde0ef41083c164adf57be650158cf9b..947df7a98417f0f9826456cb6f05bb29
  };
  using EndFrameCallback =
      std::function<void(wgpu::CommandEncoder&, std::vector<AfterSubmitCallback>, const InterpolationReplay&)>;
+diff --git a/aurora-main/lib/gfx/window_watch.hpp b/aurora-main/lib/gfx/window_watch.hpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f7dd91fd0991de58a7d77f731f7119108e33bc9
+--- /dev/null
++++ b/aurora-main/lib/gfx/window_watch.hpp
+@@ -0,0 +1,147 @@
++#pragma once
++
++// What becomes of a window's pictures, where the system says when each of them was seen.
++
++#include <algorithm>
++#include <cstdint>
++#include <utility>
++
++namespace aurora::gfx {
++// Two things can go wrong with pictures that are handed over in time, and both go on for good.
++//
++// A window has few images. After a hiccup all of them can be on their way: each picture then waits until the display is
++// done with an older one, and is seen one or two times of the display later than it could be. Once a picture is left
++// out there is a free image again.
++//
++// And pictures can be ready so close to the moment at which the system takes one for the display that two of them come
++// between two of these moments, and none between the next two. Everything a little later, and that is over.
++class WindowWatch {
++public:
++  enum class Advice : uint8_t { None, LeaveOneOut, MoveOn };
++
++  // A picture that should be seen at `showNanos` was seen at `seenNanos`, or never (0). `periodNanos` is the display's.
++  Advice note(uint64_t showNanos, uint64_t seenNanos, uint64_t periodNanos, uint64_t nowNanos) noexcept {
++    if (nowNanos < m_from) {
++      return Advice::None;
++    }
++    if (nowNanos > m_from + 2 * Window) {
++      // After a pause what was before it counts no more.
++      m_count = 0;
++      m_uneven = 0;
++    }
++    if (m_count == 0) {
++      m_from = nowNanos;
++      m_missed = 0;
++      m_least = Unknown;
++      m_later = 0;
++    }
++    const auto half = static_cast<int64_t>(periodNanos / 2);
++    ++m_count;
++    if (seenNanos == 0) {
++      ++m_missed;
++    } else if (const auto after = static_cast<int64_t>(seenNanos - showNanos); m_least == Unknown) {
++      m_least = after;
++    } else if (after < m_least - half) {
++      // All before this one were seen a time of the display later.
++      m_later = m_count - m_missed - 1;
++      m_least = after;
++    } else {
++      m_later += after > m_least + half ? 1 : 0;
++      m_least = std::min(m_least, after);
++    }
++    if (nowNanos < m_from + Window) {
++      return Advice::None;
++    }
++    const auto advice = judge(half, nowNanos);
++    m_count = 0;
++    if (advice != Advice::None) {
++      m_from = nowNanos + Settling;
++    }
++    return advice;
++  }
++
++  // Nothing has helped, and nothing more is tried for a while.
++  [[nodiscard]] bool gave_up(uint64_t nowNanos) const noexcept { return nowNanos < m_notBefore; }
++
++private:
++  static constexpr uint64_t Second = 1'000'000'000;
++  static constexpr uint64_t Window = Second / 2;
++  // Until pictures are seen that were made after an advice was followed.
++  static constexpr uint64_t Settling = Second / 5;
++  static constexpr int64_t Unknown = INT64_MAX;
++  // More pictures than this that are never seen, or at another distance than the rest, are not single ones.
++  static constexpr uint32_t MostOddPercent = 5;
++  // A hiccup is not worth it. After as many tries as this there is another reason: three moves, by a quarter of the
++  // display's time each, are all there is to try.
++  static constexpr uint32_t UnevenWindows = 3;
++  static constexpr uint32_t MostTries = 6;
++  static constexpr uint64_t Pause = 20 * Second;
++  // If all images are on their way again and again, with less than this in between, a move is worth a try as well.
++  static constexpr uint32_t OftenFull = 3;
++  static constexpr uint64_t Soon = 10 * Second;
++
++  Advice judge(int64_t half, uint64_t nowNanos) noexcept {
++    const uint32_t seen = m_count - m_missed;
++    if (seen == 0) {
++      // Behind another window, or nobody says when they are seen.
++      m_leftOut = false;
++      m_uneven = 0;
++      return Advice::None;
++    }
++    const uint32_t odd = m_missed + std::min(m_later, seen - m_later);
++    if (odd * 100 > m_count * MostOddPercent) {
++      m_leftOut = false;
++      if (++m_uneven < UnevenWindows || nowNanos < m_notBefore) {
++        return Advice::None;
++      }
++      if (m_tries == MostTries) {
++        m_tries = 0;
++        m_uneven = 0;
++        m_notBefore = nowNanos + Pause;
++        return Advice::None;
++      }
++      // While all images are on their way, to move changes nothing.
++      return ++m_tries % 2 != 0 ? Advice::LeaveOneOut : Advice::MoveOn;
++    }
++    m_uneven = 0;
++    m_tries = 0;
++    m_notBefore = 0;
++    const bool leftOut = std::exchange(m_leftOut, false);
++    // At first nobody knows whether they could be seen earlier. After that it shows: all at once they are seen later.
++    // And if it helped to leave one out, perhaps another one does as well.
++    const bool full = m_after == Unknown || m_least > m_after + half || (leftOut && m_least < m_after - half);
++    m_after = m_least;
++    if (!full) {
++      return Advice::None;
++    }
++    if (!leftOut) {
++      m_timesFull = nowNanos < m_lastFull + Soon ? m_timesFull + 1 : 1;
++    }
++    m_lastFull = nowNanos;
++    if (m_timesFull == OftenFull) {
++      m_timesFull = 0;
++      m_after = Unknown;
++      return Advice::MoveOn;
++    }
++    m_leftOut = true;
++    return Advice::LeaveOneOut;
++  }
++
++  // The current half second: since when, its pictures, those that were never seen, how soon after its moment one was
++  // seen at best, and how many were seen a time of the display later than that.
++  uint64_t m_from = 0;
++  uint32_t m_count = 0;
++  uint32_t m_missed = 0;
++  int64_t m_least = Unknown;
++  uint32_t m_later = 0;
++  // How soon they were seen in the last even half second, and whether one was left out after it.
++  int64_t m_after = Unknown;
++  bool m_leftOut = false;
++  // How often all images were on their way lately, and when last.
++  uint32_t m_timesFull = 0;
++  uint64_t m_lastFull = 0;
++  uint32_t m_uneven = 0;
++  uint32_t m_tries = 0;
++  uint64_t m_notBefore = 0;
++};
++} // namespace aurora::gfx
 diff --git a/aurora-main/lib/gx/blended_fields.cpp b/aurora-main/lib/gx/blended_fields.cpp
 new file mode 100644
 index 0000000000000000000000000000000000000000..ae463cadefaf0fa1d75aa2179c537ad386c2f7b5
