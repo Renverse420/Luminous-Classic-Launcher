@@ -34,10 +34,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 diff --git a/aurora-main/lib/dawn/MetalBinding.mm b/aurora-main/lib/dawn/MetalBinding.mm
-index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..55b4239bdbff4c4a2d01a2e5ebd7d873f3ed9009 100644
+index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..1c4f094b5ad581b2a3b5c2b33c9a1fbd9b22d85a 100644
 --- a/aurora-main/lib/dawn/MetalBinding.mm
 +++ b/aurora-main/lib/dawn/MetalBinding.mm
-@@ -1,11 +1,124 @@
+@@ -1,11 +1,63 @@
  #include "BackendBinding.hpp"
  
  #import <Foundation/Foundation.h>
@@ -49,69 +49,8 @@ index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..55b4239bdbff4c4a2d01a2e5ebd7d873
 +#include <cstdlib>
 +#include <mutex>
 +#include <time.h>
-+#import <Metal/Metal.h>
-+#import <QuartzCore/CAMetalLayer.h>
  #include <SDL3/SDL_metal.h>
  #include <SDL3/SDL_properties.h>
-+#import <objc/runtime.h>
-+
-+#include <atomic>
-+#include <chrono>
-+#include <time.h>
-+
-+namespace aurora::webgpu {
-+namespace {
-+std::atomic<WindowImageCallback> g_imageCallback = nullptr;
-+std::atomic_uint32_t g_lastImage = 0;
-+
-+using NextDrawable = id<CAMetalDrawable> (*)(id, SEL);
-+NextDrawable g_nextDrawable = nullptr;
-+
-+id<CAMetalDrawable> next_drawable(id self, SEL command) {
-+  id<CAMetalDrawable> drawable = g_nextDrawable(self, command);
-+  const auto callback = g_imageCallback.load(std::memory_order_acquire);
-+  if (drawable == nil || callback == nullptr) {
-+    return drawable;
-+  }
-+  const uint32_t number = g_lastImage.fetch_add(1, std::memory_order_relaxed) + 1;
-+  [drawable addPresentedHandler:^(id<MTLDrawable> seen) {
-+    // In seconds, on the clock that stands still while the Mac sleeps. 0 if the display never showed it.
-+    const double at = seen.presentedTime;
-+    if (at <= 0.0) {
-+      callback(number, 0);
-+      return;
-+    }
-+    const auto now = std::chrono::steady_clock::now().time_since_epoch();
-+    const auto ago = static_cast<int64_t>(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) - static_cast<int64_t>(at * 1e9);
-+    callback(number, static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count() - ago));
-+  }];
-+  return drawable;
-+}
-+
-+// Gives the window's layer a class of its own, which only adds that.
-+void watch_images(CAMetalLayer* layer) {
-+  static const Class watched = [] {
-+    const Class plain = NSClassFromString(@"CAMetalLayer");
-+    const Class made = objc_allocateClassPair(plain, "AuroraMetalLayer", 0);
-+    if (made != Nil) {
-+      g_nextDrawable = reinterpret_cast<NextDrawable>(class_getMethodImplementation(plain, @selector(nextDrawable)));
-+      class_addMethod(made, @selector(nextDrawable), reinterpret_cast<IMP>(next_drawable), "@@:");
-+      objc_registerClassPair(made);
-+    }
-+    return made;
-+  }();
-+  if (watched != Nil && object_getClass(layer) == class_getSuperclass(watched)) {
-+    object_setClass(layer, watched);
-+  }
-+}
-+} // namespace
-+
-+uint32_t last_window_image() noexcept { return g_lastImage.load(std::memory_order_relaxed); }
-+
-+void set_window_image_callback(WindowImageCallback callback) noexcept {
-+  g_imageCallback.store(callback, std::memory_order_release);
-+}
-+} // namespace aurora::webgpu
  
  namespace aurora::webgpu::utils {
  namespace {
@@ -162,7 +101,7 @@ index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..55b4239bdbff4c4a2d01a2e5ebd7d873
  constexpr const char* MetalViewProperty = "aurora.metal_view";
  
  void SDLCALL destroy_metal_view(void*, void* value) {
-@@ -29,10 +142,12 @@ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptorCocoa(SDL
+@@ -29,6 +81,7 @@ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptorCocoa(SDL
      }
    }
    std::shared_ptr<wgpu::SurfaceSourceMetalLayer> desc = std::make_shared<wgpu::SurfaceSourceMetalLayer>();
@@ -170,11 +109,6 @@ index df01ed3c25dd46c2fd9fae108d87f7be6c61f11f..55b4239bdbff4c4a2d01a2e5ebd7d873
    desc->layer = SDL_Metal_GetLayer(view);
    if (desc->layer == nullptr) {
      return nullptr;
-   }
-+  watch_images((__bridge CAMetalLayer*)desc->layer);
-   return std::move(desc);
- }
- } // namespace aurora::webgpu::utils
 diff --git a/runtime/include/aurora_events.h b/runtime/include/aurora_events.h
 index a6261b0f52112dc140f8e5f3692ecdeab9a11eb2..21244bad539fb9ec489cca0b76759ed7f181d556 100644
 --- a/runtime/include/aurora_events.h
