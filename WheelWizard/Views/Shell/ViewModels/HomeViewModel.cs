@@ -232,8 +232,9 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             return;
         if (_status is WheelWizardStatus.OutOfDate or WheelWizardStatus.NewTracks)
         {
-            // What the button offers can come in without this page: a start with "Launch on startup" brings it before the game
-            if (GetInstalledName(ActivePack) != _installedName)
+            // What the button offers can come in without this page: a start with "Launch on startup" brings it before the game.
+            // No name at all: the drive with the pack isn't there right now
+            if (GetInstalledName(ActivePack) is { } name && name != _installedName)
                 await RefreshAsync();
             return;
         }
@@ -284,9 +285,9 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
         {
             var distribution = _distributions.Get(pack);
             var installed = distribution.InstalledVersion;
+            // What is out, without the track update that is installed: with it the line is wider than its column
             if (status == WheelWizardStatus.OutOfDate && await distribution.GetNewestReleaseAsync() is { } newest)
-                return $"{distribution.InstalledName ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
-            // Without the track update that is installed: with it the line is wider than its column
+                return $"{installed?.Name ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
             if (newTracks is not null)
                 return $"{installed?.Name ?? "?"} · {newTracks.Name} is out";
             if (installed is not null)
