@@ -241,6 +241,12 @@ public class HomeViewModelTests
 
         await fixture.Model.CheckForNewsAsync();
         Assert.Equal(WheelWizardStatus.NewTracks, fixture.Model.Status);
+
+        // the drive with the pack isn't there for a moment: no reason to offer an installation
+        fixture.Files.File.Exists("pack.xml").Returns(false);
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.NewTracks, fixture.Model.Status);
+        fixture.Files.File.Exists("pack.xml").Returns(true);
         await fixture.Launcher.Received(1).FindNewTracks();
 
         // "Launch on startup" has brought them and started the game
@@ -388,6 +394,7 @@ public class HomeViewModelTests
         public IDolphinLaunchService Dolphin { get; } = Substitute.For<IDolphinLaunchService>();
         public IHomePresentation Presentation { get; } = Substitute.For<IHomePresentation>();
         public ITrackUpdateService TrackUpdates { get; } = Substitute.For<ITrackUpdateService>();
+        public IFileSystem Files { get; } = Substitute.For<IFileSystem>();
         public HomeViewModel Model { get; }
 
         public Fixture(TimeProvider? time = null)
@@ -399,15 +406,14 @@ public class HomeViewModelTests
             paths.ActivePack.Returns(Packs.Luminous);
             paths.GetXmlFilePath(Packs.Luminous).Returns("pack.xml");
             paths.ReadVersion(Packs.Luminous).Returns(new PackVersion(167, "Beta 167"));
-            var files = Substitute.For<IFileSystem>();
-            files.File.Exists("pack.xml").Returns(true);
+            Files.File.Exists("pack.xml").Returns(true);
             var distributions = Substitute.For<ICustomDistributionSingletonService>();
             distributions
                 .Get(Packs.Luminous)
                 .Returns(
                     new PackDistribution(
                         Packs.Luminous,
-                        files,
+                        Files,
                         Substitute.For<ILogger<PackDistribution>>(),
                         Settings,
                         Substitute.For<IDownloadService>(),
