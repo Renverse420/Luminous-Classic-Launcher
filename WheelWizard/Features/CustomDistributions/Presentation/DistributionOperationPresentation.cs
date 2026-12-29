@@ -6,8 +6,13 @@ namespace WheelWizard.CustomDistributions.Presentation;
 
 public sealed class DistributionOperationPresentation : IDistributionOperationPresentation
 {
-    public Task<bool> AskAsync(string question, string text, string yes, string no) =>
-        new YesNoWindow().SetMainText(question).SetExtraText(text).SetButtonText(yes, no).AwaitAnswer();
+    public async Task<bool?> AskAsync(string question, string text, string yes, string no)
+    {
+        var window = new YesNoWindow().SetMainText(question).SetExtraText(text).SetButtonText(yes, no);
+        return await window.AwaitAnswer() ? true
+            : window.NoButtonClicked ? false
+            : null;
+    }
 
     public void Warn(string text) => ViewUtils.ShowSnackbar(text, ViewUtils.SnackbarType.Warning);
 

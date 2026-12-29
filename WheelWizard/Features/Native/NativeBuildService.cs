@@ -53,8 +53,17 @@ public sealed record NativeBuildInfo(
     public bool HasDlss => HasFrameRates || Dlss.Length > 0;
 }
 
-/// <param name="CanWait">Outdated, but only because this launcher version builds it in a newer way: the game that is there still goes with the pack.</param>
-public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null, bool CanWait = false);
+/// <param name="CanWait">
+/// Outdated, but the game that is there still goes with the pack: only this launcher version's way to build it is newer, or Retro WFC's login code.
+/// </param>
+/// <param name="HasOldLogin">The game that is there may not get into Retro WFC any more.</param>
+public sealed record NativeBuildStatus(
+    NativeBuildState State,
+    string Text,
+    NativeBuildInfo? Info = null,
+    bool CanWait = false,
+    bool HasOldLogin = false
+);
 
 /// <summary>The frame rates that aren't just a number, as the game's Config.toml has them.</summary>
 public static class NativeFrameRate
@@ -83,11 +92,14 @@ public interface INativeBuildService
 
     /// <summary>
     /// Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack. When that fails or is cancelled, the game
-    /// that was there stays, and <see cref="Postpone"/> applies.
+    /// that was there stays, and <see cref="Postpone"/> applies; just until the launcher is closed when it may work at the next start.
     /// </summary>
     Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation);
 
-    /// <summary>A build that <see cref="NativeBuildStatus.CanWait"/> counts as ready until the launcher is closed.</summary>
+    /// <summary>
+    /// A build that <see cref="NativeBuildStatus.CanWait"/> counts as ready from now on: until it is built again, or until something else is newer, too
+    /// (another way to build it in another launcher version, another login code of Retro WFC).
+    /// </summary>
     void Postpone(PackDefinition pack);
 
     /// <summary>
@@ -174,8 +186,11 @@ public sealed partial class NativeBuildService(
     private readonly ConcurrentDictionary<string, string> _loginNow = new();
     private readonly ConcurrentDictionary<string, DateTime> _loginChecked = new();
 
-    // The packs that stay as they were built until the launcher is closed, if only its own way to build them is newer: see Postpone
-    private readonly ConcurrentDictionary<PackId, bool> _staysAsBuilt = new();
+    // The packs that stay as they were built: see Postpone. PostponedPath has it too, for the launcher's next start
+    private readonly ConcurrentDictionary<PackId, PutOff> _staysAsBuilt = new();
+
+    /// <summary>What a build would have had that was put off.</summary>
+    private sealed record PutOff(string Way, string Login);
 
     private const string FrameRateKey = "frame_interpolation_fps";
 
@@ -220,6 +235,11 @@ public sealed partial class NativeBuildService(
 
     private string ConfigPath(PackDefinition pack) => Path.Combine(ProductDir(pack), "UserData", "Config.toml");
 
+    /// <summary>What was put off, a line for each part of <see cref="PutOff"/>. It is beside the build, so the next one takes its place.</summary>
+    private string PostponedPath(PackDefinition pack) => Path.Combine(ProductDir(pack), "postponed.txt");
+
+    private static string ThisWay => $"{NativeToolkitRelease.Tag}, {Recipe}";
+
     // ---------------------------------------------------------------- status
 
     public NativeBuildStatus GetStatus(PackDefinition pack)
@@ -245,41 +265,88 @@ public sealed partial class NativeBuildService(
             || disc.DolSha256 != info.DolSha256
         )
             reasons.Add("the game file changed");
-        if (_loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256)
+        // When only these are missing, the game that is there still goes with the pack
+        var goesWithThePack = reasons.Count == 0;
+        var hasOldLogin = _loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256;
+        if (hasOldLogin)
             reasons.Add(info.LoginSha256.Length == 0 ? "Retro WFC can be reached now" : "Retro WFC has a new login code");
-        // When only this is missing, the game that is there still goes with the pack
-        var isOlder = info.Tag != NativeToolkitRelease.Tag || info.Recipe != Recipe;
-        var canWait = isOlder && reasons.Count == 0;
-        var waits = canWait && _staysAsBuilt.ContainsKey(pack.Id);
-        if (isOlder && !waits)
+        var isOlder = IsOlder(info);
+        if (isOlder)
             reasons.Add(
                 info.Tag != NativeToolkitRelease.Tag
                     ? $"WiiCompiled {NativeToolkitRelease.Tag} is used now"
                     : "this launcher version builds it in a newer way"
             );
+        var canWait = goesWithThePack && reasons.Count > 0;
+        var waits = canWait && IsPostponed(pack, info);
         var parts = info.GameId + (info.RetroWfc ? "" : ", without Retro WFC");
         if (!info.HasFrameRates)
             parts += ", without Enhanced Frame Interpolation";
         if (UsesDlss)
             parts += info.HasDlss ? ", with DLSS" : ", without DLSS";
-        return reasons.Count == 0
-            ? new(
-                NativeBuildState.Ready,
-                $"Built for {info.PackName} ({parts}).{(waits ? " Rebuild builds it in this launcher version's newer way." : "")}",
-                info
-            )
+        var hint = "";
+        if (waits && isOlder)
+            hint += " Rebuild builds it in this launcher version's newer way.";
+        if (waits && hasOldLogin)
+            hint += " Retro WFC may not let it in until you press Rebuild.";
+        return reasons.Count == 0 || waits
+            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).{hint}", info, HasOldLogin: hasOldLogin)
             : new(
                 NativeBuildState.Outdated,
-                $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
+                canWait && DownloadMegabytes > 0
+                    ? $"Built for {info.PackName}. Play asks before it builds the pack again: {string.Join(", ", reasons)}."
+                    : $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
                 info,
-                canWait
+                canWait,
+                hasOldLogin
             );
     }
 
+    /// <summary>This launcher version builds it in a newer way.</summary>
+    private static bool IsOlder(NativeBuildInfo info) => info.Tag != NativeToolkitRelease.Tag || info.Recipe != Recipe;
+
+    private bool IsPostponed(PackDefinition pack, NativeBuildInfo info)
+    {
+        var put = _staysAsBuilt.GetValueOrDefault(pack.Id) ?? Read();
+        return put?.Way == ThisWay
+            && (!_loginNow.TryGetValue(info.GameId, out var login) || login == info.LoginSha256 || login == put.Login);
+
+        PutOff? Read()
+        {
+            try
+            {
+                return File.Exists(PostponedPath(pack)) && File.ReadAllLines(PostponedPath(pack)) is [var way, var code]
+                    ? new(way, code)
+                    : null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+    }
+
+    public void Postpone(PackDefinition pack)
+    {
+        if (PostponeUntilClosed(pack) is not { } put)
+            return;
+        try
+        {
+            File.WriteAllLines(PostponedPath(pack), [put.Way, put.Login]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // then it is only asked again at the next start
+    }
+
+    /// <summary>Null when there is no build that could stay.</summary>
+    private PutOff? PostponeUntilClosed(PackDefinition pack) =>
+        ReadBuildInfo(pack) is { } info
+            ? _staysAsBuilt[pack.Id] = new(ThisWay, _loginNow.GetValueOrDefault(info.GameId) ?? info.LoginSha256)
+            : null;
+
     public async Task CheckLoginCodeAsync(PackDefinition pack)
     {
-        if (!IsSupported || ReadBuildInfo(pack) is not { } info || info.Recipe != Recipe || info.Tag != NativeToolkitRelease.Tag)
-            return; // it is built again anyway, with the code of that moment
+        if (!IsSupported || ReadBuildInfo(pack) is not { } info)
+            return;
         if (_loginChecked.TryGetValue(info.GameId, out var last) && DateTime.UtcNow - last < LoginCheckEvery)
             return;
         _loginChecked[info.GameId] = DateTime.UtcNow;
@@ -291,6 +358,9 @@ public sealed partial class NativeBuildService(
     {
         try
         {
+            // The launcher was closed while a new build took this one's place. Not while that goes on
+            if (!File.Exists(BuildInfoPath(pack)) && Gate.CurrentCount > 0)
+                FolderSwap.Recover(ProductDir(pack), Path.GetFileName(BuildInfoPath(pack)));
             return File.Exists(BuildInfoPath(pack))
                 ? JsonSerializer.Deserialize<NativeBuildInfo>(File.ReadAllText(BuildInfoPath(pack)), JsonOptions)
                 : null;
@@ -482,8 +552,10 @@ public sealed partial class NativeBuildService(
             var result = await BuildNowAsync(pack, operation);
             if (result.IsSuccess)
                 _staysAsBuilt.TryRemove(pack.Id, out _);
+            else if (HasToolkit && ReadBuildInfo(pack) is { } info && IsOlder(info))
+                Postpone(pack); // this computer can't build it in the newer way, and would fail at every start
             else
-                Postpone(pack);
+                PostponeUntilClosed(pack); // what was in the way may be gone at the next start: no connection, a full disk
             return result;
         }
         finally
@@ -491,8 +563,6 @@ public sealed partial class NativeBuildService(
             Gate.Release();
         }
     }
-
-    public void Postpone(PackDefinition pack) => _staysAsBuilt[pack.Id] = true;
 
     private async Task<OperationResult> BuildNowAsync(PackDefinition pack, DistributionOperation operation)
     {
@@ -567,13 +637,17 @@ public sealed partial class NativeBuildService(
         if (HasToolkit)
             return Ok();
 
-        // Other versions' folders and builds go: a build dir configured with another toolkit can't be reused.
+        // Other versions' folders and builds go: a build dir configured with another toolkit can't be reused. These are gigabytes in many files.
         var versions = Path.Combine(FolderPath, "WiiCompiled");
         if (Directory.Exists(versions))
-            foreach (var old in Directory.GetDirectories(versions))
-                DeleteDirectory(old);
-        if (Directory.Exists(Path.Combine(FolderPath, "Build")))
+            operation.Report(new(Message: "Deleting the old WiiCompiled", Percent: 0));
+        await Task.Run(() =>
+        {
+            if (Directory.Exists(versions))
+                foreach (var old in Directory.GetDirectories(versions))
+                    DeleteDirectory(old);
             DeleteDirectory(Path.Combine(FolderPath, "Build"));
+        });
 
         var package = Toolchain.Package;
         var setup = Environment.GetEnvironmentVariable(NativeToolkitRelease.LocalSetupEnvironmentVariable);
@@ -618,18 +692,23 @@ public sealed partial class NativeBuildService(
         }
 
         var staging = ToolkitRoot + ".unpacking";
-        if (Directory.Exists(staging))
-            DeleteDirectory(staging);
-        await Task.Run(
-            () =>
+        await Task.Run(() =>
+        {
+            try
+            {
                 Toolchain.Unpack(
                     setup!,
                     staging,
                     percent => operation.Report(new(Message: "Unpacking WiiCompiled", Percent: percent)),
                     operation.CancellationToken
-                ),
-            operation.CancellationToken
-        );
+                );
+            }
+            catch
+            {
+                FolderSwap.TryDelete(staging); // gigabytes that nobody needs
+                throw;
+            }
+        });
         Directory.Move(staging, ToolkitRoot);
         File.WriteAllText(ToolkitMarker, $"{NativeToolkitRelease.Tag}\n{package.Sha256}\n");
         if (downloaded)
@@ -686,6 +765,7 @@ public sealed partial class NativeBuildService(
     // Somebody may keep the game from changing their settings with a read-only file. It stays one, but the folders have to be right
     private static void WriteConfigFile(string config, string text)
     {
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
         var file = new FileInfo(config);
         var isReadOnly = file is { Exists: true, IsReadOnly: true };
         if (isReadOnly)
@@ -1002,8 +1082,7 @@ public sealed partial class NativeBuildService(
         var fresh = target + ".new";
         try
         {
-            if (Directory.Exists(fresh))
-                DeleteDirectory(fresh);
+            DeleteDirectory(fresh);
             Directory.CreateDirectory(fresh);
             var placed = await Toolchain.PutInPlaceAsync(
                 pack,
@@ -1017,7 +1096,9 @@ public sealed partial class NativeBuildService(
                 return placed;
             File.WriteAllText(Path.Combine(fresh, "portable.txt"), "portable\n");
             File.WriteAllText(Path.Combine(fresh, Path.GetFileName(BuildInfoPath(pack))), JsonSerializer.Serialize(info, JsonOptions));
-            await FolderSwap.ReplaceAsync(target, fresh, keep: "UserData");
+            if (!Path.Exists(Path.Combine(fresh, info.Exe)))
+                return Fail(FolderSwap.IsGone(info.Exe));
+            await FolderSwap.ReplaceAsync(target, fresh, keep: "UserData", marker: Path.GetFileName(BuildInfoPath(pack)));
         }
         finally
         {
@@ -1173,7 +1254,7 @@ public sealed partial class NativeBuildService(
     }
 
     /// <summary>Deletes a folder; links inside it are removed as links, never followed.</summary>
-    private static void DeleteDirectory(string path)
+    internal static void DeleteDirectory(string path)
     {
         var info = new DirectoryInfo(path);
         if (!info.Exists)

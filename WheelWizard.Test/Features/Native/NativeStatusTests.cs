@@ -24,7 +24,8 @@ public sealed class NativeStatusTests : IDisposable
     private readonly INvidiaDlss _nvidia = Substitute.For<INvidiaDlss>();
     private readonly IProcessLauncher _processes = Substitute.For<IProcessLauncher>();
     private readonly IRetroWfcLogin _login = Substitute.For<IRetroWfcLogin>();
-    private readonly NativeBuildService _native;
+    private readonly Func<NativeBuildService> _start;
+    private NativeBuildService _native;
 
     private string DlssFolder => Path.Combine(_root, "Native", "DLSS");
     private string BuildJson => Path.Combine(_root, "Native", "Luminous", "build.json");
@@ -58,7 +59,9 @@ public sealed class NativeStatusTests : IDisposable
         );
         _nvidia.Find(default!).ReturnsForAnyArgs((string?)null);
         _processes.GetProcessIds(default!).ReturnsForAnyArgs([]);
-        _native = new(location, paths, distributions, settings, downloads, Substitute.For<IDolphinPaths>(), _login, _nvidia, _processes);
+        _start = () =>
+            new(location, paths, distributions, settings, downloads, Substitute.For<IDolphinPaths>(), _login, _nvidia, _processes);
+        _native = _start();
 
         Put("Packs/Luminous/Riivolution/LuminousReduxBETA.xml", "<wiidisc/>");
         Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "160\nBeta 160");
@@ -123,6 +126,8 @@ public sealed class NativeStatusTests : IDisposable
     /// <summary>By this launcher, with its own WiiCompiled.</summary>
     private void WasBuiltNow() => InBuildJson($"\"Tag\": \"{OriginalTag}\"", $"\"Tag\": \"{NativeToolkitRelease.Tag}\"");
 
+    private void TheLauncherIsStartedAgain() => _native = _start();
+
     private void InBuildJson(string text, string other)
     {
         var json = File.ReadAllText(BuildJson);
@@ -160,11 +165,16 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Equal(
             (
                 NativeBuildState.Outdated,
-                $"Built for Beta 160; it is rebuilt before playing: WiiCompiled {NativeToolkitRelease.Tag} is used now."
+                $"Built for Beta 160. Play asks before it builds the pack again: WiiCompiled {NativeToolkitRelease.Tag} is used now."
             ),
             Status()
         );
         Assert.Equal(hasFrameRates ? NativeFrameRate.OfTheGame : null, _native.GetFrameRate(Packs.Luminous));
+        PutWorkspace(); // the other pack was built already: nothing to download, nothing to ask
+        Assert.Equal(
+            $"Built for Beta 160; it is rebuilt before playing: WiiCompiled {NativeToolkitRelease.Tag} is used now.",
+            Status().Item2
+        );
     }
 
     /// <summary>
@@ -201,21 +211,135 @@ public sealed class NativeStatusTests : IDisposable
 
     private const string RebuildHint = " Rebuild builds it in this launcher version's newer way.";
 
-    /// <summary>Whoever doesn't want to wait for the download, or cancels it, plays the game that is there. Not with a new pack version.</summary>
+    private bool CanWait => _native.GetStatus(Packs.Luminous).CanWait;
+
+    /// <summary>
+    /// Whoever says "Play as it is" isn't asked at every start. Not with a new pack version, and a launcher version with yet another way to build it
+    /// asks once more.
+    /// </summary>
+    [WindowsFact]
+    public void ABuildThatWasPutOff_IsReadyFromThenOn()
+    {
+        Assert.True(CanWait);
+        _native.Postpone(Packs.Luminous);
+        for (var start = 0; start < 2; start++)
+        {
+            Assert.Equal(NativeBuildState.Ready, Status().Item1);
+            Assert.EndsWith(RebuildHint, Status().Item2);
+            TheLauncherIsStartedAgain();
+        }
+
+        var thisWay = File.ReadAllText(Postponed);
+        File.WriteAllText(Postponed, thisWay.Replace(NativeToolkitRelease.Tag, "v0.9.99-lc9"));
+        Assert.Equal((NativeBuildState.Outdated, true), (Status().Item1, CanWait));
+        File.WriteAllText(Postponed, "half a fi");
+        Assert.Equal((NativeBuildState.Outdated, true), (Status().Item1, CanWait));
+        File.WriteAllText(Postponed, thisWay);
+        Assert.Equal(NativeBuildState.Ready, Status().Item1);
+        Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "161\nBeta 161");
+        Assert.Equal((NativeBuildState.Outdated, false), (Status().Item1, CanWait));
+    }
+
+    private string Postponed => Path.Combine(_root, "Native", "Luminous", "postponed.txt");
+
+    /// <summary>
+    /// A download that didn't come, or was cancelled, says nothing about the next one: it is asked about again at the launcher's next start. When
+    /// WiiCompiled is there and this computer can't build with it, trying that at every start would help nobody.
+    /// </summary>
+    [WindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABuildThatFailed_IsPutOffForGood_OnlyWhenTheDownloadIsThere(bool isThere)
+    {
+        if (isThere)
+            PutWorkspace();
+        Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: new(canceled: !isThere)))).IsFailure);
+        Assert.Equal(NativeBuildState.Ready, Status().Item1);
+        TheLauncherIsStartedAgain();
+        Assert.Equal(isThere ? NativeBuildState.Ready : NativeBuildState.Outdated, Status().Item1);
+    }
+
+    /// <summary>
+    /// A new login code of Retro WFC: the game is built again, as before. Who doesn't want that, or can't, still plays, and is told. A build that only
+    /// failed for that is tried again at the next start: this computer has made one like it before.
+    /// </summary>
     [WindowsTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task ABuildThatCanWait_IsReadyUntilTheLauncherIsClosed(bool isCancelled)
+    public async Task ANewLoginCode_IsAReasonToBuildAgain_ButNotToStopPlaying(bool isOlder)
     {
-        Assert.True(_native.GetStatus(Packs.Luminous).CanWait);
-        if (isCancelled)
-            Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: new(canceled: true)))).IsFailure);
+        if (!isOlder)
+            WasBuiltNow();
+        PutWorkspace();
+        InBuildJson("\"LoginSha256\": \"\"", "\"LoginSha256\": \"aa\"");
+        _native.Postpone(Packs.Luminous); // the launcher's newer way, before there was a new code
+        async Task PlayWithTheCode(string sha)
+        {
+            _login.FetchAsync(default!, default!, default).ReturnsForAnyArgs(new RetroWfcLoginCode("payload.bin", sha));
+            await _native.CheckLoginCodeAsync(Packs.Luminous);
+        }
+        await PlayWithTheCode("aa");
+        Assert.Equal((NativeBuildState.Ready, false), (Status().Item1, _native.GetStatus(Packs.Luminous).HasOldLogin));
+
+        TheLauncherIsStartedAgain();
+        await PlayWithTheCode("bb");
+        Assert.Equal((NativeBuildState.Outdated, true, true), (Status().Item1, CanWait, _native.GetStatus(Packs.Luminous).HasOldLogin));
+        Assert.Contains("Retro WFC has a new login code", Status().Item2);
+
+        Assert.True((await _native.BuildAsync(Packs.Luminous, new())).IsFailure); // no translator here
+        void StaysWithANote()
+        {
+            Assert.Equal((NativeBuildState.Ready, true), (Status().Item1, _native.GetStatus(Packs.Luminous).HasOldLogin));
+            Assert.EndsWith((isOlder ? RebuildHint : "") + " Retro WFC may not let it in until you press Rebuild.", Status().Item2);
+        }
+        StaysWithANote();
+
+        TheLauncherIsStartedAgain();
+        Assert.Equal(NativeBuildState.Ready, Status().Item1); // before Play has asked the server
+        await PlayWithTheCode("bb");
+        if (isOlder)
+            StaysWithANote();
         else
-            _native.Postpone(Packs.Luminous);
-        Assert.Equal(NativeBuildState.Ready, Status().Item1);
-        Assert.EndsWith(RebuildHint, Status().Item2);
-        Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "161\nBeta 161");
-        Assert.Equal((NativeBuildState.Outdated, false), (Status().Item1, _native.GetStatus(Packs.Luminous).CanWait));
+            Assert.Equal((NativeBuildState.Outdated, true), (Status().Item1, CanWait));
+
+        _native.Postpone(Packs.Luminous); // "Play as it is"
+        TheLauncherIsStartedAgain();
+        await PlayWithTheCode("bb");
+        StaysWithANote();
+        TheLauncherIsStartedAgain();
+        await PlayWithTheCode("cc");
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+    }
+
+    /// <summary>A player deleted the game's settings, or the launcher was closed right after the first build: Play makes them again.</summary>
+    [WindowsFact]
+    public void WithoutUserData_TheGameStarts()
+    {
+        WasBuiltNow();
+        Directory.Delete(Path.Combine(_root, "Native", "Luminous", "UserData"), recursive: true);
+        Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
+        Assert.Contains("dvd_root", File.ReadAllText(Config));
+    }
+
+    /// <summary>The launcher was closed, or the computer went off, while a new build took this one's place.</summary>
+    [WindowsFact]
+    public void AnInterruptedSwap_IsUndone()
+    {
+        WasBuiltNow();
+        var before = Status();
+        var (native, waiting) = (
+            Path.Combine(_root, "Native", "Luminous"),
+            Path.Combine(_root, "Native", "Luminous.old-20261229120000000")
+        );
+        Directory.CreateDirectory(waiting);
+        foreach (var name in new[] { "build.json", "LuminousRedux.exe" })
+            File.Move(Path.Combine(native, name), Path.Combine(waiting, name));
+        Put("Native/Luminous/LuminousRedux.exe", "half of the new one");
+        TheLauncherIsStartedAgain();
+        Assert.Equal((NativeBuildState.Ready, before.Item2), Status());
+        Assert.Equal("the program", File.ReadAllText(Path.Combine(native, "LuminousRedux.exe")));
+        Assert.False(Directory.Exists(waiting));
+        Assert.True(File.Exists(Config));
     }
 
     /// <summary>A release's file that was replaced under the same tag is another WiiCompiled.</summary>
@@ -233,6 +357,7 @@ public sealed class NativeStatusTests : IDisposable
     public void AnotherWayToBuildIt_WithTheSameWiiCompiled_IsReplaced()
     {
         WasBuiltNow();
+        PutWorkspace();
         InBuildJson("\"Recipe\": 3", "\"Recipe\": 2");
         Assert.Equal(NativeBuildState.Outdated, Status().Item1);
         Assert.EndsWith("rebuilt before playing: this launcher version builds it in a newer way.", Status().Item2);

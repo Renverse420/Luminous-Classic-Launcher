@@ -30,14 +30,14 @@ public static class NativeToolkitRelease
 
     public static readonly NativeToolkitPackage Windows = new(
         "WiiCompiled-Setup.exe",
-        295076531,
-        "9485d74de0aeadd148a39d29e599d90b099b8d56ae2b74b082687874b14e0dc0"
+        294991899,
+        "0d519a1f9a45b78a6fcb1e05dcefdb84df67e4bbf778b4c0663654a9d07921fe"
     );
 
     public static readonly NativeToolkitPackage Mac = new(
         "WiiCompiled-Setup-macos.run",
-        177922776,
-        "e301d5597a4cfc5f106917e5f4f22066bc1cf18e5f026da6fc0b360cf350a888"
+        178342637,
+        "8e67bd593408dc107bee2ee18d2c579609971cd3b3d45fda774b7bea9bbd3449"
     );
 
     /// <summary>Tests: a local copy of the setup instead of the download (still checked against the SHA-256).</summary>

@@ -173,6 +173,29 @@ public class NativeToolchainTests
         Assert.Equal(1, windows.TranslatedCompileJobs(4, 2));
     }
 
+    // The original has none of what the launcher counts on (the Korean disc, the build options for a pack's name and icon)
+    [Fact]
+    public void Setups_AreTheForksOwn()
+    {
+        Assert.Contains(NativeToolkitRelease.OwnMark, NativeToolkitRelease.Tag);
+        Assert.All(
+            new[] { NativeToolkitRelease.Windows, NativeToolkitRelease.Mac },
+            setup =>
+            {
+                Assert.StartsWith($"{NativeToolkitRelease.ProjectUrl}/releases/download/{NativeToolkitRelease.Tag}/", setup.Url);
+                Assert.Matches("^[0-9a-f]{64}$", setup.Sha256);
+                Assert.DoesNotContain(
+                    setup.Sha256,
+                    new[]
+                    {
+                        "9db3592c34f2b3546aa9ccf61152b860a88e7f620b98a9c8411f01844abbb53d",
+                        "e301d5597a4cfc5f106917e5f4f22066bc1cf18e5f026da6fc0b360cf350a888",
+                    }
+                );
+            }
+        );
+    }
+
     [Fact]
     public void Dlss_IsForWindowsOnly()
     {

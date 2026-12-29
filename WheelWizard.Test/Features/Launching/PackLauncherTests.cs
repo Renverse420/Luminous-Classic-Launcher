@@ -49,6 +49,16 @@ public class PackLauncherTests
         Assert.Empty(_presentation.ReceivedCalls());
     }
 
+    /// <summary>A game that stays as it was built though Retro WFC has a new login code: whoever goes online with it knows why that fails.</summary>
+    [Fact]
+    public async Task AGameWithAnOldLoginCode_StartsWithANote()
+    {
+        _native.GetStatus(default!).ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Ready, "", HasOldLogin: true));
+        Assert.True((await _launcher.Launch()).IsSuccess);
+        _presentation.Received(1).Warn("Retro WFC may not let this build of Luminous Redux in. Settings > Packs, Rebuild makes a new one.");
+        _native.Received(1).Launch(Packs.Luminous);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -116,6 +126,42 @@ public class PackLauncherTests
         _native.Received(1).Launch(Packs.Luminous);
     }
 
+    /// <summary>The question was closed, with Esc for example: that is no answer. Nothing starts, nothing is built, and the next Play asks again.</summary>
+    [Fact]
+    public async Task AQuestionThatIsClosed_IsNoAnswer()
+    {
+        _native.GetStatus(default!).ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Outdated, "", CanWait: true));
+        _native.DownloadMegabytes.Returns(295);
+        _presentation.AskAsync(default!, default!, default!, default!).ReturnsForAnyArgs((bool?)null);
+
+        Assert.True((await _launcher.Launch()).IsSuccess);
+
+        await _native.DidNotReceiveWithAnyArgs().BuildAsync(default!, default!);
+        _native.DidNotReceiveWithAnyArgs().Postpone(default!);
+        _native.DidNotReceiveWithAnyArgs().Launch(default!);
+    }
+
+    /// <summary>Who plays online has to know what "Play as it is" means then.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheQuestion_SaysWhenRetroWfcHasANewLoginCode(bool hasOldLogin)
+    {
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Outdated, "", CanWait: true, HasOldLogin: hasOldLogin));
+        _native.DownloadMegabytes.Returns(295);
+        await _launcher.Launch();
+        await _presentation
+            .Received(1)
+            .AskAsync(
+                Arg.Any<string>(),
+                Arg.Is<string>(text => text.Contains("Retro WFC has a new login code") == hasOldLogin),
+                Arg.Any<string>(),
+                Arg.Any<string>()
+            );
+    }
+
     /// <summary>Cancel starts nothing. When the game that is there can still be played, a note says that the next Play does that.</summary>
     [Theory]
     [InlineData(NativeBuildState.Ready, 1)]
@@ -143,19 +189,28 @@ public class PackLauncherTests
 
     /// <summary>A build that failed is no reason not to play, as long as the game that is there still goes with the pack.</summary>
     [Theory]
-    [InlineData(NativeBuildState.Ready, 1)]
-    [InlineData(NativeBuildState.Outdated, 0)]
-    [InlineData(NativeBuildState.NotBuilt, 0)]
-    public async Task WhenTheBuildFails_TheGameThatIsThereStarts_IfItCan(NativeBuildState afterwards, int starts)
+    [InlineData(NativeBuildState.Ready, 1, false)]
+    [InlineData(NativeBuildState.Ready, 1, true)]
+    [InlineData(NativeBuildState.Outdated, 0, false)]
+    [InlineData(NativeBuildState.NotBuilt, 0, false)]
+    public async Task WhenTheBuildFails_TheGameThatIsThereStarts_IfItCan(NativeBuildState afterwards, int starts, bool hasOldLogin)
     {
         _native
             .GetStatus(default!)
-            .ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Outdated, ""), new NativeBuildStatus(afterwards, ""));
+            .ReturnsForAnyArgs(
+                new NativeBuildStatus(NativeBuildState.Outdated, ""),
+                new NativeBuildStatus(afterwards, "", HasOldLogin: hasOldLogin)
+            );
         _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Fail("The disk is full.\n\nMore of it"));
 
         Assert.Equal(starts == 1, (await _launcher.Launch()).IsSuccess);
 
         _native.Received(starts).Launch(Packs.Luminous);
-        _presentation.Received(starts).Warn("Luminous Redux starts as it was built before: building it again failed. The disk is full.");
+        _presentation
+            .Received(starts)
+            .Warn(
+                "Luminous Redux starts as it was built before: building it again failed. The disk is full."
+                    + (hasOldLogin ? " Retro WFC may not let it in." : "")
+            );
     }
 }
