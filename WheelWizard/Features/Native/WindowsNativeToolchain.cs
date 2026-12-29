@@ -45,8 +45,6 @@ public sealed partial class WindowsNativeToolchain : NativeToolchain
 
     public override string Compiler(string toolkit) => Llvm(toolkit, "clang++");
 
-    public override bool HasReadyMadeRenderer => true;
-
     public override bool TakesDlss => true;
 
     public override void Unpack(string package, string folder, Action<int> progress, CancellationToken token)
@@ -110,12 +108,11 @@ public sealed partial class WindowsNativeToolchain : NativeToolchain
         environment.Remove("DOTNET_ROOT");
     }
 
-    public override void SetIcon(PackDefinition pack, string workspace)
+    public override IEnumerable<string> IconArguments(PackDefinition pack, string build)
     {
-        var resources = Path.Combine(workspace, "runtime", "resources");
-        // The build only looks at the .rc file's time
-        if (WriteIcon(pack, ".ico", Path.Combine(resources, Product + ".ico")))
-            File.SetLastWriteTimeUtc(Path.Combine(resources, Product + ".rc"), DateTime.UtcNow);
+        var icon = Path.Combine(build, "pack.ico");
+        WriteIcon(pack, ".ico", icon);
+        return [$"-DMKW_MOD_ICON={Forward(icon)}"];
     }
 
     public override Task<OperationResult> PutInPlaceAsync(

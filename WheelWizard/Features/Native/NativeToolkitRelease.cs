@@ -10,21 +10,28 @@ public sealed record NativeToolkitPackage(string AssetName, long Size, string Sh
 }
 
 /// <summary>
-/// The WiiCompiled release the native builds use: its official setups, whose glued-on payload holds the translator, CMake, Ninja, nodtool, the
-/// build workspace and, on Windows, the compilers (no game code, no Retro Rewind). Pinned with their SHA-256: a newer WiiCompiled can change
-/// what the build relies on, so a new pin comes with a new launcher version.
+/// The WiiCompiled release the native builds use: this launcher's own fork of patchzyy's WiiCompiled, with what the packs need and what is new in
+/// the native version (Enhanced Frame Interpolation, NVIDIA DLSS, the Korean disc; its README has the whole list). Its setups have a payload glued
+/// to them: the translator, CMake, Ninja, nodtool, the build workspace and, on Windows, the compilers (no game code, no Retro Rewind). Pinned with
+/// their SHA-256: another WiiCompiled can change what the build relies on, so a new pin comes with a new launcher version.
 /// </summary>
 public static class NativeToolkitRelease
 {
-    public const string Owner = "patchzyy";
+    public const string Owner = "Renverse420";
     public const string Repository = "Wiicompiled";
-    public const string Tag = "v0.9.14";
+
+    /// <summary>WiiCompiled's version, and the fork's count behind <see cref="OwnMark"/>.</summary>
+    public const string Tag = "v0.9.14-lc1";
+
+    /// <summary>In the tags of the fork's releases, and in none of the original's.</summary>
+    public const string OwnMark = "-lc";
+
     public static string ProjectUrl => $"https://github.com/{Owner}/{Repository}";
 
     public static readonly NativeToolkitPackage Windows = new(
         "WiiCompiled-Setup.exe",
-        294350243,
-        "9db3592c34f2b3546aa9ccf61152b860a88e7f620b98a9c8411f01844abbb53d"
+        295076531,
+        "9485d74de0aeadd148a39d29e599d90b099b8d56ae2b74b082687874b14e0dc0"
     );
 
     public static readonly NativeToolkitPackage Mac = new(

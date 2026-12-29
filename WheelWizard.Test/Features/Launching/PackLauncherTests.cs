@@ -67,28 +67,78 @@ public class PackLauncherTests
         _presentation.Received(isOnline ? 0 : 1).Warn("The game starts without DLSS. Download interrupted.");
     }
 
-    /// <summary>Play builds what is out of date. It doesn't lose time with what hasn't worked before, and a player hears what is missing then.</summary>
+    /// <summary>Play builds what is out of date, and asks nothing: the first download was agreed to when the native version was chosen.</summary>
     [Theory]
-    [InlineData("", 0)]
-    [InlineData("the changes", 1)]
-    public async Task BuildWithoutTheNewRenderer_StartsToo_AndSaysSo(string failed, int notes)
+    [InlineData(false, 295)]
+    [InlineData(true, 0)]
+    public async Task WhatIsOutOfDate_IsBuiltFirst(bool canWait, int megabytes)
     {
-        var info = new NativeBuildInfo("", 1, "", "", "", "", 1, "", default, RendererFailed: failed);
         _native
             .GetStatus(default!)
             .ReturnsForAnyArgs(
-                new NativeBuildStatus(NativeBuildState.Outdated, ""),
-                new NativeBuildStatus(NativeBuildState.Ready, "", info)
+                new NativeBuildStatus(NativeBuildState.Outdated, "", CanWait: canWait),
+                new NativeBuildStatus(NativeBuildState.Ready, "")
             );
+        _native.DownloadMegabytes.Returns(megabytes);
         _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Ok());
 
         Assert.True((await _launcher.Launch()).IsSuccess);
 
-        await _native.Received(1).BuildAsync(Packs.Luminous, Arg.Any<DistributionOperation>(), tryAgain: false);
+        await _native.Received(1).BuildAsync(Packs.Luminous, Arg.Any<DistributionOperation>());
         _native.Received(1).Launch(Packs.Luminous);
+        _presentation.DidNotReceiveWithAnyArgs().Warn(default!);
+        await _presentation.DidNotReceiveWithAnyArgs().AskAsync(default!, default!, default!, default!);
+    }
+
+    /// <summary>Only the launcher's WiiCompiled is newer: the player says whether to download it now, and can play without it.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADownloadThatIsNotNeededToPlay_IsAskedFor(bool isWanted)
+    {
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(
+                new NativeBuildStatus(NativeBuildState.Outdated, "", CanWait: true),
+                new NativeBuildStatus(NativeBuildState.Ready, "")
+            );
+        _native.DownloadMegabytes.Returns(295);
+        _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Ok());
+        _presentation.AskAsync(default!, default!, default!, default!).ReturnsForAnyArgs(isWanted);
+
+        Assert.True((await _launcher.Launch()).IsSuccess);
+
+        await _presentation
+            .Received(1)
+            .AskAsync(Arg.Any<string>(), Arg.Is<string>(text => text.Contains("295 MB")), Arg.Any<string>(), Arg.Any<string>());
+        await _native.Received(isWanted ? 1 : 0).BuildAsync(Packs.Luminous, Arg.Any<DistributionOperation>());
+        _native.Received(isWanted ? 0 : 1).Postpone(Packs.Luminous);
+        _native.Received(1).Launch(Packs.Luminous);
+    }
+
+    /// <summary>Cancel starts nothing. When the game that is there can still be played, a note says that the next Play does that.</summary>
+    [Theory]
+    [InlineData(NativeBuildState.Ready, 1)]
+    [InlineData(NativeBuildState.Outdated, 0)]
+    public async Task ACancelledBuild_StartsNothing(NativeBuildState afterwards, int notes)
+    {
+        _native
+            .GetStatus(default!)
+            .ReturnsForAnyArgs(new NativeBuildStatus(NativeBuildState.Outdated, ""), new NativeBuildStatus(afterwards, ""));
+        _native.BuildAsync(default!, default!).ReturnsForAnyArgs(Fail("The native build was cancelled."));
+        // As the progress window does it: a cancelled job ends without an error
         _presentation
-            .Received(notes)
-            .Warn(Arg.Is<string>(note => note.Contains("without Enhanced Frame Interpolation") && note.Contains("Rebuild")));
+            .RunAsync(Arg.Any<string>(), Arg.Any<Func<DistributionOperation, Task<OperationResult>>>())
+            .Returns(async call =>
+            {
+                await call.Arg<Func<DistributionOperation, Task<OperationResult>>>()(new(CancellationToken: new(canceled: true)));
+                return Ok();
+            });
+
+        Assert.True((await _launcher.Launch()).IsSuccess);
+
+        _native.DidNotReceiveWithAnyArgs().Launch(default!);
+        _presentation.Received(notes).Warn("Nothing new was built. Play starts Luminous Redux as it was built before.");
     }
 
     /// <summary>A build that failed is no reason not to play, as long as the game that is there still goes with the pack.</summary>

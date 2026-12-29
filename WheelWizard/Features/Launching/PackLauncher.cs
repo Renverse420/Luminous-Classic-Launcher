@@ -41,29 +41,51 @@ public sealed class PackLauncher(
     {
         await BringDlssUpToDateAsync();
         await native.CheckLoginCodeAsync(pack);
-        if (native.GetStatus(pack).State != NativeBuildState.Ready)
+        var status = native.GetStatus(pack);
+        if (status.State == NativeBuildState.Ready)
+            return native.Launch(pack);
+
+        // A download that isn't needed to play: the player says when
+        if (
+            status.CanWait
+            && native.DownloadMegabytes is > 0 and var megabytes
+            && !await presentation.AskAsync(
+                $"Build {pack.Title} again with a newer WiiCompiled?",
+                $"This launcher version has a newer one. It is a download of {megabytes} MB, and the build takes a few minutes. The game you have still "
+                    + "plays, and you can build the new one later: Settings > Packs, Rebuild.",
+                "Download and build",
+                "Play as it is"
+            )
+        )
         {
-            var built = await presentation.RunAsync(
-                $"Building {pack.Title} for this {NativePlay.Computer}",
-                operation => native.BuildAsync(pack, operation)
-            );
-            var status = native.GetStatus(pack);
-            if (built.IsFailure)
-            {
-                // Only something new in the launcher was to be built in: the game that is there plays as it did before
-                if (status.State != NativeBuildState.Ready)
-                    return built;
-                presentation.Warn(
-                    $"{pack.Title} starts as it was built before: building it again failed. {built.Error.Message.Split('\n')[0]}"
-                );
-                return native.Launch(pack);
-            }
-            // A cancelled build ends without an error; nothing to start then.
-            if (status.State != NativeBuildState.Ready)
-                return Ok();
-            if (NativePlay.NoteAfterBuild(pack, status) is { } note)
-                presentation.Warn(note);
+            native.Postpone(pack);
+            return native.Launch(pack);
         }
+
+        var cancelled = false;
+        var built = await presentation.RunAsync(
+            $"Building {pack.Title} for this {NativePlay.Computer}",
+            async operation =>
+            {
+                var result = await native.BuildAsync(pack, operation);
+                cancelled = result.IsFailure && operation.CancellationToken.IsCancellationRequested;
+                return result;
+            }
+        );
+        if (built.IsSuccess && !cancelled)
+            return native.Launch(pack);
+
+        // Only something new in the launcher was to be built in: the game that is there plays as it did before
+        var stillPlays = native.GetStatus(pack).State == NativeBuildState.Ready;
+        if (cancelled)
+        {
+            if (stillPlays)
+                presentation.Warn($"Nothing new was built. Play starts {pack.Title} as it was built before.");
+            return Ok();
+        }
+        if (!stillPlays)
+            return built;
+        presentation.Warn($"{pack.Title} starts as it was built before: building it again failed. {built.Error!.Message.Split('\n')[0]}");
         return native.Launch(pack);
     }
 

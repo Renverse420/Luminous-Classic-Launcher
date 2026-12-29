@@ -160,7 +160,6 @@ public sealed class MacNativeToolchain(Architecture architecture) : NativeToolch
             // WiiCompiled's own SDL3, and nothing of Homebrew's or MacPorts': the program must run without them
             "-DAURORA_SDL3_PROVIDER=vendor",
             "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local",
-            $"-DMKW_SETUP_VERSION={NativeToolkitRelease.Tag.TrimStart('v')}",
         ];
 
     // WiiCompiled's rule for Macs: 2 GB for each
@@ -194,12 +193,9 @@ public sealed class MacNativeToolchain(Architecture architecture) : NativeToolch
             environment.Remove(name);
     }
 
-    public override void SetIcon(PackDefinition pack, string workspace) =>
-        WriteIcon(pack, ".icns", Path.Combine(workspace, "runtime", "resources", Product + ".icns"));
-
     // ---------------------------------------------------------------- the app
 
-    /// <summary>WiiCompiled's own script makes the app with the libraries it needs; then the app gets the pack's name.</summary>
+    /// <summary>WiiCompiled's own script makes the app with the libraries it needs; then the app gets the pack's name and icon.</summary>
     public override async Task<OperationResult> PutInPlaceAsync(
         PackDefinition pack,
         string toolkit,
@@ -234,7 +230,8 @@ public sealed class MacNativeToolchain(Architecture architecture) : NativeToolch
         var contents = Path.Combine(app, "Contents");
         var program = ProgramBaseName(pack);
         File.Move(Path.Combine(contents, "MacOS", Product), Path.Combine(contents, "MacOS", program));
-        File.Move(Path.Combine(contents, "Resources", Product + ".icns"), Path.Combine(contents, "Resources", program + ".icns"));
+        File.Delete(Path.Combine(contents, "Resources", Product + ".icns"));
+        WriteIcon(pack, ".icns", Path.Combine(contents, "Resources", program + ".icns"));
         File.WriteAllText(Path.Combine(contents, "Info.plist"), InfoPlist(pack.Title, program));
         // Changed after it was signed, so signed again: for this Mac only, as every program compiled here
         return await run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", app], $"sign-{pack.Key}");

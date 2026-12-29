@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
@@ -25,11 +26,8 @@ public enum NativeBuildState
 /// <summary>What one native build was made from; when any of it changes the build is out of date.</summary>
 /// <param name="LoginSha256">Retro WFC's login code at the time of the build; empty when the server couldn't be reached.</param>
 /// <param name="RetroWfc">Whether that code is built in; false too when the translator couldn't take it.</param>
-/// <param name="Renderer">The launcher's changes to the renderer that are in it (<see cref="RendererPatch.Fingerprint"/>); empty when it is WiiCompiled's own.</param>
-/// <param name="RendererFailed">Those that couldn't be built in on this computer, so that it has WiiCompiled's own; empty when that wasn't so.</param>
-/// <param name="RendererFailures">How many builds in a row had to do without them.</param>
-/// <param name="RendererError">What went wrong the last time.</param>
-/// <param name="Dlss">Written by launcher 1.9 only, for a build with NVIDIA DLSS; now <paramref name="Renderer"/> says so.</param>
+/// <param name="Renderer">Launchers 1.9 to 1.11 changed WiiCompiled's renderer themselves: what they changed, or empty for a build without that.</param>
+/// <param name="Dlss">The same from launcher 1.9 alone, whose changes were only for NVIDIA DLSS.</param>
 public sealed record NativeBuildInfo(
     string Tag,
     int PackNumber,
@@ -44,13 +42,19 @@ public sealed record NativeBuildInfo(
     string LoginSha256 = "",
     bool RetroWfc = false,
     string Renderer = "",
-    string RendererFailed = "",
-    int RendererFailures = 0,
-    string RendererError = "",
     string Dlss = ""
-);
+)
+{
+    /// <summary>Enhanced Frame Interpolation is in it: with the launcher's own WiiCompiled, and with what launchers 1.9 to 1.11 made of the original.</summary>
+    [JsonIgnore]
+    public bool HasFrameRates => Tag.Contains(NativeToolkitRelease.OwnMark, StringComparison.Ordinal) || Renderer.Length > 0;
 
-public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null);
+    [JsonIgnore]
+    public bool HasDlss => HasFrameRates || Dlss.Length > 0;
+}
+
+/// <param name="CanWait">Outdated, but only because this launcher version builds it in a newer way: the game that is there still goes with the pack.</param>
+public sealed record NativeBuildStatus(NativeBuildState State, string Text, NativeBuildInfo? Info = null, bool CanWait = false);
 
 /// <summary>The frame rates that aren't just a number, as the game's Config.toml has them.</summary>
 public static class NativeFrameRate
@@ -67,7 +71,7 @@ public interface INativeBuildService
     /// <summary>Windows (x64) and macOS: the systems with a <see cref="NativeToolchain"/>.</summary>
     bool IsSupported { get; }
 
-    /// <summary>The first build's download, in MB; 0 when WiiCompiled is there already.</summary>
+    /// <summary>What a build downloads first, in MB; 0 when this launcher version's WiiCompiled is there already.</summary>
     int DownloadMegabytes { get; }
 
     string FolderPath { get; }
@@ -78,11 +82,13 @@ public interface INativeBuildService
     NativeBuildStatus GetStatus(PackDefinition pack);
 
     /// <summary>
-    /// Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack. When that doesn't work with the
-    /// launcher's own changes to the renderer (<see cref="RendererPatch"/>), the game is built without them; its status says so, and why.
+    /// Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack. When that fails or is cancelled, the game
+    /// that was there stays, and <see cref="Postpone"/> applies.
     /// </summary>
-    /// <param name="tryAgain">Whether to try those changes again where they have failed in several builds.</param>
-    Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain = false);
+    Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation);
+
+    /// <summary>A build that <see cref="NativeBuildStatus.CanWait"/> counts as ready until the launcher is closed.</summary>
+    void Postpone(PackDefinition pack);
 
     /// <summary>
     /// Asks Retro WFC, before Play, whether its login code is still the one built in; if not, <see cref="GetStatus"/> says so from then on.
@@ -98,7 +104,7 @@ public interface INativeBuildService
 
     /// <summary>
     /// How many pictures a second the pack's native version shows (<see cref="NativeFrameRate"/>, or a number picked in the game); null when it
-    /// isn't built, or has WiiCompiled's own renderer.
+    /// isn't built, or by a launcher that was too old for that.
     /// </summary>
     uint? GetFrameRate(PackDefinition pack);
 
@@ -148,23 +154,10 @@ public sealed partial class NativeBuildService(
 ) : INativeBuildService
 {
     /// <summary>
-    /// Raised when a launcher version builds the same pack differently, so that older builds are made again.
-    /// 1: every function behind a pointer is translated (<see cref="KamekCode"/>; before, the main menu ended the program), the Retro WFC
-    /// login's hook is left out (the game shows its own connection error; before, going online ended the program), and so are the pack's
-    /// writes into the game's instructions (before, the Deflicker setting ended the program at the next race).
-    /// 2: Retro WFC's login code is built in (<see cref="RetroWfcLogin"/>), and the pack's instructions stay exactly as they are: the runtime
-    /// allows those writes instead (<see cref="PackWrites"/>).
-    /// 3: the game never waits for Discord (<see cref="DiscordThread"/>; before, it stood still for a second at every loading screen when Discord
-    /// didn't answer).
-    /// What is changed in the renderer doesn't count here: <see cref="RendererPatch.Fingerprint"/> stands for that.
+    /// Raised when a launcher version builds the same pack differently with the same WiiCompiled, so that older builds are made again. (Up to 3 in
+    /// launcher 1.11, for what is in the launcher's own WiiCompiled now: <see cref="NativeToolkitRelease"/>.)
     /// </summary>
     private const int Recipe = 3;
-
-    /// <summary>
-    /// In so many builds in a row the changes to the renderer have to fail before they aren't tried any more. Once can be a full disk, a virus
-    /// scanner that has a file open, or a lost connection.
-    /// </summary>
-    private const int EnoughFailures = 3;
 
     private static readonly TimeSpan LoginCheckTime = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
@@ -181,7 +174,7 @@ public sealed partial class NativeBuildService(
     private readonly ConcurrentDictionary<string, string> _loginNow = new();
     private readonly ConcurrentDictionary<string, DateTime> _loginChecked = new();
 
-    // The packs whose build only lacks what is new in the launcher, and that couldn't be built again since it was started
+    // The packs that stay as they were built until the launcher is closed, if only its own way to build them is newer: see Postpone
     private readonly ConcurrentDictionary<PackId, bool> _staysAsBuilt = new();
 
     private const string FrameRateKey = "frame_interpolation_fps";
@@ -196,11 +189,19 @@ public sealed partial class NativeBuildService(
 
     public bool IsSupported => _toolchain != null;
 
-    public int DownloadMegabytes => _toolchain is null || Directory.Exists(ToolkitRoot) ? 0 : _toolchain.Package.Megabytes;
+    public int DownloadMegabytes => _toolchain is null || HasToolkit ? 0 : _toolchain.Package.Megabytes;
 
     public string FolderPath => Path.Combine(applicationData.DirectoryPath, "Native");
 
     private string ToolkitRoot => Path.Combine(FolderPath, "WiiCompiled", NativeToolkitRelease.Tag);
+
+    /// <summary>Written when everything is unpacked, with the SHA-256 of the download.</summary>
+    private string ToolkitMarker => Path.Combine(ToolkitRoot, "complete.txt");
+
+    private bool HasToolkit =>
+        File.Exists(ToolkitMarker)
+        && File.ReadAllText(ToolkitMarker).Contains(Toolchain.Package.Sha256, StringComparison.OrdinalIgnoreCase);
+
     private string ToolkitDir => Path.Combine(ToolkitRoot, Toolchain.ToolkitFolder);
     private string WorkspaceDir => Path.Combine(ToolkitRoot, Toolchain.WorkspaceFolder);
     private string DiscDir => Path.Combine(FolderPath, "Disc");
@@ -238,10 +239,6 @@ public sealed partial class NativeBuildService(
             reasons.Add("the pack's code changed");
         if (paths.GetSaveChoice(pack) != info.Choice)
             reasons.Add("another save folder is chosen");
-        if (info.Tag != NativeToolkitRelease.Tag)
-            reasons.Add($"WiiCompiled {NativeToolkitRelease.Tag} is used now");
-        else if (info.Recipe != Recipe)
-            reasons.Add("this launcher version builds it with fixes");
         if (
             ReadDiscInfo() is not { } disc
             || !disc.Matches(settings.Get<string>(settings.GAME_LOCATION))
@@ -250,33 +247,38 @@ public sealed partial class NativeBuildService(
             reasons.Add("the game file changed");
         if (_loginNow.TryGetValue(info.GameId, out var login) && login != info.LoginSha256)
             reasons.Add(info.LoginSha256.Length == 0 ? "Retro WFC can be reached now" : "Retro WFC has a new login code");
-        // When only this is missing and the computer can't build at the moment, the game that is there still goes with the pack
-        if (
-            info.Renderer != RendererPatch.Fingerprint
-            && info.RendererFailed != RendererPatch.Fingerprint
-            && (reasons.Count > 0 || !_staysAsBuilt.ContainsKey(pack.Id))
-        )
+        // When only this is missing, the game that is there still goes with the pack
+        var isOlder = info.Tag != NativeToolkitRelease.Tag || info.Recipe != Recipe;
+        var canWait = isOlder && reasons.Count == 0;
+        var waits = canWait && _staysAsBuilt.ContainsKey(pack.Id);
+        if (isOlder && !waits)
             reasons.Add(
-                info.Renderer.Length == 0 ? "Enhanced Frame Interpolation is new" : "this launcher version draws it in a newer way"
+                info.Tag != NativeToolkitRelease.Tag
+                    ? $"WiiCompiled {NativeToolkitRelease.Tag} is used now"
+                    : "this launcher version builds it in a newer way"
             );
         var parts = info.GameId + (info.RetroWfc ? "" : ", without Retro WFC");
-        if (info.Renderer.Length == 0)
-            parts += UsesDlss ? ", without Enhanced Frame Interpolation and DLSS" : ", without Enhanced Frame Interpolation";
-        else if (UsesDlss)
-            parts += ", with DLSS";
-        var failure = info.RendererError.Length == 0 ? "" : $" Building with them failed: {info.RendererError}";
+        if (!info.HasFrameRates)
+            parts += ", without Enhanced Frame Interpolation";
+        if (UsesDlss)
+            parts += info.HasDlss ? ", with DLSS" : ", without DLSS";
         return reasons.Count == 0
-            ? new(NativeBuildState.Ready, $"Built for {info.PackName} ({parts}).{failure}", info)
+            ? new(
+                NativeBuildState.Ready,
+                $"Built for {info.PackName} ({parts}).{(waits ? " Rebuild builds it in this launcher version's newer way." : "")}",
+                info
+            )
             : new(
                 NativeBuildState.Outdated,
                 $"Built for {info.PackName}; it is rebuilt before playing: {string.Join(", ", reasons)}.",
-                info
+                info,
+                canWait
             );
     }
 
     public async Task CheckLoginCodeAsync(PackDefinition pack)
     {
-        if (!IsSupported || ReadBuildInfo(pack) is not { } info || info.Recipe != Recipe)
+        if (!IsSupported || ReadBuildInfo(pack) is not { } info || info.Recipe != Recipe || info.Tag != NativeToolkitRelease.Tag)
             return; // it is built again anyway, with the code of that moment
         if (_loginChecked.TryGetValue(info.GameId, out var last) && DateTime.UtcNow - last < LoginCheckEvery)
             return;
@@ -384,7 +386,7 @@ public sealed partial class NativeBuildService(
 
     public uint? GetFrameRate(PackDefinition pack)
     {
-        if (!IsSupported || ReadBuildInfo(pack) is not { Renderer.Length: > 0 } || !File.Exists(ConfigPath(pack)))
+        if (!IsSupported || ReadBuildInfo(pack) is not { HasFrameRates: true } || !File.Exists(ConfigPath(pack)))
             return null;
         try
         {
@@ -467,7 +469,7 @@ public sealed partial class NativeBuildService(
 
     // ---------------------------------------------------------------- build
 
-    public async Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain = false)
+    public async Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation)
     {
         if (!IsSupported)
             return Fail(Unsupported);
@@ -477,11 +479,11 @@ public sealed partial class NativeBuildService(
         {
             if (IsRunning(pack))
                 return Fail($"The native version of {pack.Title} is running. Close it, then build again.");
-            var result = await BuildNowAsync(pack, operation, tryAgain);
+            var result = await BuildNowAsync(pack, operation);
             if (result.IsSuccess)
                 _staysAsBuilt.TryRemove(pack.Id, out _);
-            else if (!operation.CancellationToken.IsCancellationRequested)
-                _staysAsBuilt[pack.Id] = true;
+            else
+                Postpone(pack);
             return result;
         }
         finally
@@ -490,7 +492,9 @@ public sealed partial class NativeBuildService(
         }
     }
 
-    private async Task<OperationResult> BuildNowAsync(PackDefinition pack, DistributionOperation operation, bool tryAgain)
+    public void Postpone(PackDefinition pack) => _staysAsBuilt[pack.Id] = true;
+
+    private async Task<OperationResult> BuildNowAsync(PackDefinition pack, DistributionOperation operation)
     {
         try
         {
@@ -512,7 +516,7 @@ public sealed partial class NativeBuildService(
             var disc = await EnsureDiscAsync(game, operation);
             if (disc.IsFailure)
                 return disc.Error;
-            return await Task.Run(() => MakeAsync(pack, installed, disc.Value, operation, tryAgain), operation.CancellationToken);
+            return await Task.Run(() => MakeAsync(pack, installed, disc.Value, operation), operation.CancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -527,43 +531,27 @@ public sealed partial class NativeBuildService(
     private static OperationError Failed(Exception ex) => new() { Message = $"The native build failed: {ex.Message}", Exception = ex };
 
     /// <summary>
-    /// The game with the launcher's changes to the renderer. When they can't be built in on this computer it is made as WiiCompiled made it: what
-    /// they are for must not cost anybody the game. The next builds try them again, but not for ever: on a computer that never can they would only
-    /// cost time (<see cref="EnoughFailures"/>).
+    /// Makes the game. A build that fails is tried once more right away: what is compiled already stays, so that takes little time, and what was in
+    /// the way (a virus scanner that had a file open, say) may be gone.
     /// </summary>
     private async Task<OperationResult> MakeAsync(
         PackDefinition pack,
         PackVersion installed,
         DiscInfo disc,
-        DistributionOperation operation,
-        bool tryAgain
+        DistributionOperation operation
     )
     {
-        var before = ReadBuildInfo(pack);
-        var (failures, error) =
-            before?.RendererFailed == RendererPatch.Fingerprint ? (before.RendererFailures, before.RendererError) : (0, "");
-        if (tryAgain || failures < EnoughFailures)
-        {
-            // Once more right away: what is compiled already stays, so that takes little time, and what was in the way may be gone
-            var changed = await WithChangesAsync();
-            if (changed.IsFailure)
-                changed = await WithChangesAsync();
-            if (changed.IsSuccess)
-                return await PutInPlaceAsync(pack, disc, changed.Value, operation);
-            // The program's last lines come behind an empty one; they are in its log, too
-            (failures, error) = (failures + 1, changed.Error.Message.Split('\n')[0].Trim());
-        }
-        var original = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: false);
-        return original.IsSuccess
-            ? await PutInPlaceAsync(pack, disc, original.Value with { RendererFailures = failures, RendererError = error }, operation)
-            : original.Error;
+        var made = await TryAsync();
+        if (made.IsFailure)
+            made = await TryAsync();
+        return made.IsSuccess ? await PutInPlaceAsync(pack, disc, made.Value, operation) : made.Error;
 
-        async Task<OperationResult<NativeBuildInfo>> WithChangesAsync()
+        async Task<OperationResult<NativeBuildInfo>> TryAsync()
         {
             OperationResult<NativeBuildInfo> result;
             try
             {
-                result = await TranslateAndCompileAsync(pack, installed, disc, operation, isChanged: true);
+                result = await TranslateAndCompileAsync(pack, installed, disc, operation);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -576,8 +564,7 @@ public sealed partial class NativeBuildService(
 
     private async Task<OperationResult> EnsureToolkitAsync(DistributionOperation operation)
     {
-        var marker = Path.Combine(ToolkitRoot, "complete.txt");
-        if (File.Exists(marker))
+        if (HasToolkit)
             return Ok();
 
         // Other versions' folders and builds go: a build dir configured with another toolkit can't be reused.
@@ -604,7 +591,9 @@ public sealed partial class NativeBuildService(
         }
         if (string.IsNullOrWhiteSpace(setup) || !File.Exists(setup))
         {
-            operation.Report(new(Message: $"Downloading WiiCompiled {NativeToolkitRelease.Tag} (by patchzyy, GPL-3.0)", Percent: 0));
+            operation.Report(
+                new(Message: $"Downloading WiiCompiled {NativeToolkitRelease.Tag} (by patchzyy, changed for the packs)", Percent: 0)
+            );
             var downloadFolder = Path.Combine(FolderPath, "Downloads");
             Directory.CreateDirectory(downloadFolder);
             var result = await downloads.DownloadDistributionAsync(
@@ -642,7 +631,7 @@ public sealed partial class NativeBuildService(
             operation.CancellationToken
         );
         Directory.Move(staging, ToolkitRoot);
-        File.WriteAllText(marker, $"{NativeToolkitRelease.Tag}\n{package.Sha256}\n");
+        File.WriteAllText(ToolkitMarker, $"{NativeToolkitRelease.Tag}\n{package.Sha256}\n");
         if (downloaded)
             File.Delete(setup!);
         return Ok();
@@ -688,8 +677,7 @@ public sealed partial class NativeBuildService(
     {
         var config = ConfigPath(pack);
         var existing = File.Exists(config) ? File.ReadAllText(config) : null;
-        var hasDlss = info.Renderer.Length > 0 || info.Dlss.Length > 0;
-        var dlss = UsesDlss && hasDlss ? nvidiaDlss.Find(DlssDir) : null;
+        var dlss = UsesDlss && info.HasDlss ? nvidiaDlss.Find(DlssDir) : null;
         var text = NativeConfig.ForStart(existing, disc.DataPath, NandFolderPath, paths.GetPackFolderPath(pack), dlss);
         if (text != existing)
             WriteConfigFile(config, text);
@@ -736,17 +724,13 @@ public sealed partial class NativeBuildService(
     }
 
     /// <summary>Makes the program, in the pack's build folder, and says what it is made from.</summary>
-    /// <param name="isChanged">With the launcher's changes to the renderer, or without.</param>
     private async Task<OperationResult<NativeBuildInfo>> TranslateAndCompileAsync(
         PackDefinition pack,
         PackVersion installed,
         DiscInfo disc,
-        DistributionOperation operation,
-        bool isChanged
+        DistributionOperation operation
     )
     {
-        // The output of a build without the changes doesn't take the place of what went wrong with them
-        string LogOf(string step) => isChanged ? step : step + "-original";
         var token = operation.CancellationToken;
         var ws = Toolchain.SafePath(WorkspaceDir, "workspace");
         var tk = Toolchain.SafePath(ToolkitDir, "toolkit");
@@ -758,7 +742,6 @@ public sealed partial class NativeBuildService(
         Directory.CreateDirectory(Path.Combine(ws, "Assets"));
         CopyIfDifferent(Path.Combine(disc.DataPath, "sys", "main.dol"), Path.Combine(ws, "Assets", "main.dol"));
         CopyIfDifferent(Path.Combine(disc.DataPath, "files", "rel", "StaticR.rel"), Path.Combine(ws, "Assets", "StaticR.rel"));
-        KoreanDisc.AddProject(ws);
         var projects = Directory
             .GetDirectories(Path.Combine(ws, "projects"))
             .Select(dir => (Name: Path.GetFileName(dir), Yaml: ReadOriginalProject(dir)))
@@ -773,19 +756,8 @@ public sealed partial class NativeBuildService(
             );
         var original = projects.First(project => project.Name == projectName).Yaml;
         var projectFile = Path.Combine(ws, "projects", projectName, "recomp.yml");
-        KoreanDisc.SetRuntime(ws, KoreanDisc.IsKorean(original));
-        DiscordThread.Use(ws);
-        // For DLSS, too, whether it is switched on or not: the game takes it when NVIDIA's files are there
-        RendererPatch.Set(ws, isChanged, Toolchain.HasReadyMadeRenderer);
         var region = NativeProject.Region(original) ?? throw new InvalidDataException("The project file names no region.");
         var entry = NativeProject.EntryPoint(original) ?? throw new InvalidDataException("The project file names no entry point.");
-        var loginHook = NativeProject.LoginHook(original) ?? throw new InvalidDataException("The project file names no login hook.");
-        var gameInstructions = GameInstructions.Of(
-            File.ReadAllBytes(Path.Combine(ws, "Assets", "main.dol")),
-            File.ReadAllBytes(Path.Combine(ws, "Assets", "StaticR.rel")),
-            NativeProject.StaticRAddress(original) ?? throw new InvalidDataException("The project file names no address for StaticR.rel.")
-        );
-
         var gameId = NativeProject.GameId(original) ?? throw new InvalidDataException("The project file names no game.");
         var codeSha = Sha256OfFile(CodePath(pack))!;
 
@@ -799,25 +771,16 @@ public sealed partial class NativeBuildService(
         void WriteProject(bool withLogin)
         {
             var profiles = new List<NativeProfile>();
-            var writes = new SortedSet<uint>();
             foreach (var other in Packs.All)
             {
                 if (distributions.Get(other).InstalledVersion is null || !File.Exists(CodePath(other)))
                     continue;
                 var packDir = Path.Combine(ws, "PulsarPacks", other.Key);
                 Directory.CreateDirectory(Path.Combine(packDir, other.PackFolder));
-                var regionIndex = "PEJK".IndexOf(region[0]);
-                var code = File.ReadAllBytes(CodePath(other));
-                writes.UnionWith(KamekCode.WritesTo(code, regionIndex, gameInstructions));
-                // With the login code the translator takes the pack's own hook out by itself
-                if (!withLogin)
-                    code = KamekCode.WithoutPatch(code, regionIndex, loginHook);
-                WriteIfDifferent(Path.Combine(packDir, "CodeR.pul"), KamekCode.WithFunctionStarts(code));
+                CopyIfDifferent(CodePath(other), Path.Combine(packDir, "CodeR.pul"));
                 profiles.Add(NativeProject.ProfileOf(other, paths.ReadXml(other), paths.GetSaveChoice(other)));
             }
-            File.WriteAllText(projectFile, KoreanDisc.ForTranslator(NativeProject.WithPackProfiles(original, profiles, withLogin)));
-            PackWrites.Allow(ws, writes);
-            LoginCodePort.Set(ws, gameId, withLogin);
+            File.WriteAllText(projectFile, NativeProject.WithPackProfiles(original, profiles, withLogin));
         }
 
         // 2. Translation (seconds each)
@@ -922,11 +885,9 @@ public sealed partial class NativeBuildService(
             foreach (var step in Steps(loginCode))
             {
                 operation.Report(new(Message: step.Message, Percent: step.Percent));
-                var run = await RunAsync(translator, step.Arguments, ws, LogOf(step.Log), token, tk);
+                var run = await RunAsync(translator, step.Arguments, ws, step.Log, token, tk);
                 if (run.IsFailure)
                     return run;
-                if (step.Log == "base-manifest" && KoreanDisc.IsKorean(original))
-                    KoreanDisc.NameManifest(Path.Combine(ws, "build", "base", "mkwii_base_manifest.json"));
             }
             return Ok();
         }
@@ -942,16 +903,7 @@ public sealed partial class NativeBuildService(
         if (translated.IsFailure)
             return translated.Error;
 
-        // 3. The program's icon and the window's title: the product source names the mod product; it is compiled here, never the shipped runtime.
-        var product = Path.Combine(ws, "runtime", "src", "product", "retro_rewind_product.cpp");
-        if (!File.Exists(product + ".original"))
-            File.Copy(product, product + ".original");
-        var titled = File.ReadAllText(product + ".original").Replace("\"Retro Rewind\",", JsonSerializer.Serialize(pack.Title) + ",");
-        if (File.ReadAllText(product) != titled)
-            File.WriteAllText(product, titled);
-        Toolchain.SetIcon(pack, ws);
-
-        // 4. Configure and compile
+        // 3. Configure and compile
         var build = BuildDir(pack);
         Directory.CreateDirectory(build);
         string Fwd(string path) => path.Replace('\\', '/');
@@ -981,10 +933,15 @@ public sealed partial class NativeBuildService(
             $"-DMKW_TRANSLATED_COMPILE_JOBS={jobs}",
             $"-DMKW_X86_CPU_PROFILE={(System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "v3" : "v2")}",
             "-DMKW_BUILD_PLATFORM_TESTS=OFF",
+            // For the program's log
+            $"-DMKW_SETUP_VERSION={NativeToolkitRelease.Tag.TrimStart('v')}",
+            // The mod product is Retro Rewind unless it is told otherwise
+            $"-DMKW_MOD_NAME={pack.Title}",
+            .. Toolchain.IconArguments(pack, buildPath),
         ];
         var cmake = Toolchain.CMake(tk);
         operation.Report(new(Message: "Preparing the compile", Percent: 36));
-        var configured = await RunAsync(cmake, configure, ws, LogOf($"configure-{pack.Key}"), token, tk);
+        var configured = await RunAsync(cmake, configure, ws, $"configure-{pack.Key}", token, tk);
         if (configured.IsFailure)
             return configured.Error;
         operation.Report(new(Message: $"Compiling {pack.Title} for this {NativePlay.Computer} (a minute or more)", Percent: 40));
@@ -992,7 +949,7 @@ public sealed partial class NativeBuildService(
             cmake,
             ["--build", buildPath, "--target", "RetroRewind", "--parallel", processors.ToString()],
             ws,
-            LogOf($"compile-{pack.Key}"),
+            $"compile-{pack.Key}",
             token,
             tk,
             line =>
@@ -1023,13 +980,14 @@ public sealed partial class NativeBuildService(
             DateTime.UtcNow,
             Recipe,
             login?.Sha256 ?? "",
-            hasLogin,
-            Renderer: isChanged ? RendererPatch.Fingerprint : "",
-            RendererFailed: isChanged ? "" : RendererPatch.Fingerprint
+            hasLogin
         );
     }
 
-    /// <summary>5. The program's folder: everything but its UserData (settings, shader cache, logs) is replaced.</summary>
+    /// <summary>
+    /// 4. The program's folder: everything but its UserData (settings, shader cache, logs) is replaced, when the new files are all there. If something
+    /// goes wrong before that, a full disk for example, the game that was there stays.
+    /// </summary>
     private async Task<OperationResult> PutInPlaceAsync(
         PackDefinition pack,
         DiscInfo disc,
@@ -1041,26 +999,33 @@ public sealed partial class NativeBuildService(
         var tk = Toolchain.SafePath(ToolkitDir, "toolkit");
         operation.Report(new(Message: "Putting the program in place", Percent: 96));
         var target = ProductDir(pack);
-        Directory.CreateDirectory(target);
-        foreach (var file in Directory.GetFiles(target))
-            File.Delete(file);
-        foreach (var dir in Directory.GetDirectories(target).Where(dir => Path.GetFileName(dir) != "UserData"))
-            DeleteDirectory(dir);
-        var placed = await Toolchain.PutInPlaceAsync(
-            pack,
-            tk,
-            ws,
-            BuildPath(pack),
-            target,
-            (program, arguments, log) => RunAsync(program, arguments, ws, log, operation.CancellationToken, tk)
-        );
-        if (placed.IsFailure)
-            return placed;
-        File.WriteAllText(Path.Combine(target, "portable.txt"), "portable\n");
+        var fresh = target + ".new";
+        try
+        {
+            if (Directory.Exists(fresh))
+                DeleteDirectory(fresh);
+            Directory.CreateDirectory(fresh);
+            var placed = await Toolchain.PutInPlaceAsync(
+                pack,
+                tk,
+                ws,
+                BuildPath(pack),
+                fresh,
+                (program, arguments, log) => RunAsync(program, arguments, ws, log, operation.CancellationToken, tk)
+            );
+            if (placed.IsFailure)
+                return placed;
+            File.WriteAllText(Path.Combine(fresh, "portable.txt"), "portable\n");
+            File.WriteAllText(Path.Combine(fresh, Path.GetFileName(BuildInfoPath(pack))), JsonSerializer.Serialize(info, JsonOptions));
+            await FolderSwap.ReplaceAsync(target, fresh, keep: "UserData");
+        }
+        finally
+        {
+            FolderSwap.TryDelete(fresh);
+        }
         Directory.CreateDirectory(Path.Combine(target, "UserData"));
         Directory.CreateDirectory(NandFolderPath);
         WriteConfig(pack, disc, info);
-        File.WriteAllText(BuildInfoPath(pack), JsonSerializer.Serialize(info, JsonOptions));
         operation.Report(new(Message: "Done", Percent: 100));
         return Ok();
     }
@@ -1205,12 +1170,6 @@ public sealed partial class NativeBuildService(
         return File.Exists(cache)
             ? File.ReadLines(cache).FirstOrDefault(text => text.StartsWith(line, StringComparison.Ordinal))?[line.Length..].Trim()
             : null;
-    }
-
-    private static void WriteIfDifferent(string target, byte[] content)
-    {
-        if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(content))
-            File.WriteAllBytes(target, content);
     }
 
     /// <summary>Deletes a folder; links inside it are removed as links, never followed.</summary>

@@ -23,6 +23,7 @@ public sealed class NativeStatusTests : IDisposable
     private readonly WhWzSetting<bool> _dlss = new("NativeDlss", false);
     private readonly INvidiaDlss _nvidia = Substitute.For<INvidiaDlss>();
     private readonly IProcessLauncher _processes = Substitute.For<IProcessLauncher>();
+    private readonly IRetroWfcLogin _login = Substitute.For<IRetroWfcLogin>();
     private readonly NativeBuildService _native;
 
     private string DlssFolder => Path.Combine(_root, "Native", "DLSS");
@@ -57,17 +58,7 @@ public sealed class NativeStatusTests : IDisposable
         );
         _nvidia.Find(default!).ReturnsForAnyArgs((string?)null);
         _processes.GetProcessIds(default!).ReturnsForAnyArgs([]);
-        _native = new(
-            location,
-            paths,
-            distributions,
-            settings,
-            downloads,
-            Substitute.For<IDolphinPaths>(),
-            Substitute.For<IRetroWfcLogin>(),
-            _nvidia,
-            _processes
-        );
+        _native = new(location, paths, distributions, settings, downloads, Substitute.For<IDolphinPaths>(), _login, _nvidia, _processes);
 
         Put("Packs/Luminous/Riivolution/LuminousReduxBETA.xml", "<wiidisc/>");
         Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "160\nBeta 160");
@@ -86,12 +77,12 @@ public sealed class NativeStatusTests : IDisposable
             DolSha256 = NativeProject.DolSha256(NativeTests.JapaneseProject),
         };
         Put("Native/Disc/disc.json", JsonSerializer.Serialize(disc));
-        // Written by 1.8.0, which changed nothing in the renderer
+        // Written by 1.8.0, which changed nothing in the renderer of the original WiiCompiled
         Put(
             "Native/Luminous/build.json",
             $$"""
             {
-              "Tag": "{{NativeToolkitRelease.Tag}}",
+              "Tag": "{{OriginalTag}}",
               "PackNumber": 160,
               "PackName": "Beta 160",
               "CodeSha256": "5694d08a2e53ffcae0c3103e5ad6f6076abd960eb1f8a56577040bc1028f702b",
@@ -126,12 +117,18 @@ public sealed class NativeStatusTests : IDisposable
         return file;
     }
 
-    private void WasBuiltWith(string renderer, string failed = "") =>
-        File.WriteAllText(
-            BuildJson,
-            File.ReadAllText(BuildJson)
-                .Replace("\"RetroWfc\": true", $"\"RetroWfc\": true, \"Renderer\": \"{renderer}\", \"RendererFailed\": \"{failed}\"")
-        );
+    /// <summary>patchzyy's WiiCompiled, which launchers up to 1.11 used.</summary>
+    private const string OriginalTag = "v0.9.14";
+
+    /// <summary>By this launcher, with its own WiiCompiled.</summary>
+    private void WasBuiltNow() => InBuildJson($"\"Tag\": \"{OriginalTag}\"", $"\"Tag\": \"{NativeToolkitRelease.Tag}\"");
+
+    private void InBuildJson(string text, string other)
+    {
+        var json = File.ReadAllText(BuildJson);
+        Assert.Contains(text, json);
+        File.WriteAllText(BuildJson, json.Replace(text, other));
+    }
 
     private (NativeBuildState, string) Status() => (_native.GetStatus(Packs.Luminous).State, _native.GetStatus(Packs.Luminous).Text);
 
@@ -150,21 +147,24 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Equal((has, has, has), (_native.CanUseDlss, _native.UsesDlss, _native.NeedsDlssFiles));
     }
 
-    [WindowsFact]
-    public void EarlierLaunchersBuild_IsMadeAgain_ForTheFrameRate()
+    /// <summary>What a launcher wrote down that changed the original's renderer: 1.10 and 1.11, 1.9 (DLSS only), and those before.</summary>
+    [WindowsTheory]
+    [InlineData("\"Renderer\": \"b0aa50\", \"RendererFailed\": \"\"", true)]
+    [InlineData("\"Renderer\": \"\", \"RendererFailed\": \"b0aa50\", \"RendererError\": \"The disk is full.\"", false)]
+    [InlineData("\"Dlss\": \"b0aa50\"", false)]
+    [InlineData("", false)]
+    public void EarlierLaunchersBuild_IsMadeAgain_WithThisLaunchersWiiCompiled(string changes, bool hasFrameRates)
     {
+        if (changes.Length > 0)
+            InBuildJson("\"RetroWfc\": true", $"\"RetroWfc\": true, {changes}");
         Assert.Equal(
-            (NativeBuildState.Outdated, "Built for Beta 160; it is rebuilt before playing: Enhanced Frame Interpolation is new."),
+            (
+                NativeBuildState.Outdated,
+                $"Built for Beta 160; it is rebuilt before playing: WiiCompiled {NativeToolkitRelease.Tag} is used now."
+            ),
             Status()
         );
-        Assert.Null(_native.GetFrameRate(Packs.Luminous));
-
-        // 1.9 wrote down what it changed for DLSS under another name
-        File.WriteAllText(
-            BuildJson,
-            File.ReadAllText(BuildJson).Replace("\"RetroWfc\": true", $"\"RetroWfc\": true, \"Dlss\": \"{new string('0', 64)}\"")
-        );
-        Assert.EndsWith("Enhanced Frame Interpolation is new.", Status().Item2);
+        Assert.Equal(hasFrameRates ? NativeFrameRate.OfTheGame : null, _native.GetFrameRate(Packs.Luminous));
     }
 
     /// <summary>
@@ -175,41 +175,84 @@ public sealed class NativeStatusTests : IDisposable
     public async Task WhenOnlyTheLauncherHasSomethingNew_AFailedBuildLeavesTheGamePlayable()
     {
         PutWorkspace();
-        var cancelled = new CancellationToken(canceled: true);
-        Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: cancelled))).IsFailure);
-        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
-
         _processes.GetProcessIds("LuminousRedux").Returns([1234]);
         Assert.Contains("is running", (await _native.BuildAsync(Packs.Luminous, new())).Error!.Message);
         Assert.Equal(NativeBuildState.Outdated, Status().Item1);
         _processes.GetProcessIds("LuminousRedux").Returns([]);
 
         Assert.True((await _native.BuildAsync(Packs.Luminous, new())).IsFailure);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation)."), Status());
+        Assert.Equal(
+            (NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation)." + RebuildHint),
+            Status()
+        );
         Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
+        InBuildJson("\"RetroWfc\": true", "\"RetroWfc\": true, \"Renderer\": \"b0aa50\""); // 1.11's
+        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)." + RebuildHint), Status());
 
         Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "161\nBeta 161");
         Assert.Equal(
             (
                 NativeBuildState.Outdated,
-                "Built for Beta 160; it is rebuilt before playing: Beta 161 is installed, Enhanced Frame Interpolation is new."
+                $"Built for Beta 160; it is rebuilt before playing: Beta 161 is installed, WiiCompiled {NativeToolkitRelease.Tag} is used now."
             ),
             Status()
         );
     }
 
-    [WindowsFact]
-    public void AnotherLaunchersChanges_AreReplaced()
+    private const string RebuildHint = " Rebuild builds it in this launcher version's newer way.";
+
+    /// <summary>Whoever doesn't want to wait for the download, or cancels it, plays the game that is there. Not with a new pack version.</summary>
+    [WindowsTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABuildThatCanWait_IsReadyUntilTheLauncherIsClosed(bool isCancelled)
     {
-        WasBuiltWith(new string('0', 64));
+        Assert.True(_native.GetStatus(Packs.Luminous).CanWait);
+        if (isCancelled)
+            Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: new(canceled: true)))).IsFailure);
+        else
+            _native.Postpone(Packs.Luminous);
+        Assert.Equal(NativeBuildState.Ready, Status().Item1);
+        Assert.EndsWith(RebuildHint, Status().Item2);
+        Put("Packs/Luminous/LumReduxBETA/Binaries/Version.txt", "161\nBeta 161");
+        Assert.Equal((NativeBuildState.Outdated, false), (Status().Item1, _native.GetStatus(Packs.Luminous).CanWait));
+    }
+
+    /// <summary>A release's file that was replaced under the same tag is another WiiCompiled.</summary>
+    [WindowsFact]
+    public void WiiCompiled_IsThere_WhenItCameFromThePinnedDownload()
+    {
+        Assert.Equal(NativeToolkitRelease.Windows.Megabytes, _native.DownloadMegabytes);
+        Put(Marker, $"{NativeToolkitRelease.Tag}\n{new string('0', 64)}\n");
+        Assert.Equal(NativeToolkitRelease.Windows.Megabytes, _native.DownloadMegabytes);
+        PutWorkspace();
+        Assert.Equal(0, _native.DownloadMegabytes);
+    }
+
+    [WindowsFact]
+    public void AnotherWayToBuildIt_WithTheSameWiiCompiled_IsReplaced()
+    {
+        WasBuiltNow();
+        InBuildJson("\"Recipe\": 3", "\"Recipe\": 2");
         Assert.Equal(NativeBuildState.Outdated, Status().Item1);
-        Assert.EndsWith("this launcher version draws it in a newer way.", Status().Item2);
+        Assert.EndsWith("rebuilt before playing: this launcher version builds it in a newer way.", Status().Item2);
+    }
+
+    /// <summary>What was in the way may be gone the second time. There is no translator here, so that doesn't help.</summary>
+    [WindowsFact]
+    public async Task ABuildThatFails_IsTriedOnceMore()
+    {
+        PutWorkspace();
+        var result = await _native.BuildAsync(Packs.Luminous, new());
+        Assert.StartsWith("The native build failed: ", result.Error!.Message);
+        await _login.ReceivedWithAnyArgs(2).FetchAsync(default!, default!, default);
+        Assert.Equal("the program", File.ReadAllText(Path.Combine(_root, "Native", "Luminous", "LuminousRedux.exe")));
     }
 
     [WindowsFact]
     public void DlssSwitch_NeedsNoNewBuild()
     {
-        WasBuiltWith(RendererPatch.Fingerprint);
+        WasBuiltNow();
         Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)."), Status());
         HasCard();
         _dlss.Set(true);
@@ -218,36 +261,21 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01)."), Status());
     }
 
-    /// <summary>The changes couldn't be built in on this computer: it plays with WiiCompiled's own renderer, until there are other changes.</summary>
+    /// <summary>Launcher 1.8's build has the original's renderer: the game wouldn't know what to do with NVIDIA's files.</summary>
     [WindowsFact]
-    public void BuildWithoutTheChanges_Stays_AndSaysSo()
+    public void BuildWithoutDlss_IsNotToldAboutIt()
     {
-        WasBuiltWith("", failed: RendererPatch.Fingerprint);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation)."), Status());
-        Assert.NotNull(NativePlay.NoteAfterBuild(Packs.Luminous, _native.GetStatus(Packs.Luminous)));
-        Assert.Null(_native.GetFrameRate(Packs.Luminous));
-        _dlss.Set(true);
-        Assert.Equal((NativeBuildState.Ready, "Built for Beta 160 (RMCJ01, without Enhanced Frame Interpolation and DLSS)."), Status());
-        File.WriteAllText(
-            BuildJson,
-            File.ReadAllText(BuildJson).Replace("\"RendererFailed\"", "\"RendererError\": \"The disk is full.\", \"RendererFailed\"")
-        );
-        Assert.EndsWith("Enhanced Frame Interpolation and DLSS). Building with them failed: The disk is full.", Status().Item2);
-
-        // The game wouldn't know what to do with that
         HasFiles();
+        _dlss.Set(true);
         Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
         Assert.DoesNotContain("dlss", File.ReadAllText(Config));
-
-        File.WriteAllText(BuildJson, File.ReadAllText(BuildJson).Replace(RendererPatch.Fingerprint, new string('0', 64)));
-        Assert.EndsWith("Enhanced Frame Interpolation is new.", Status().Item2);
     }
 
     /// <summary>The setting is the game's own, so it is read from and written into the game's file, and nothing else in there changes.</summary>
     [WindowsFact]
     public void FrameRate_IsTheGamesOwnSetting()
     {
-        WasBuiltWith(RendererPatch.Fingerprint);
+        WasBuiltNow();
         Assert.Equal(NativeFrameRate.OfTheGame, _native.GetFrameRate(Packs.Luminous));
 
         File.SetAttributes(Config, FileAttributes.ReadOnly);
@@ -294,7 +322,7 @@ public sealed class NativeStatusTests : IDisposable
     [WindowsFact]
     public void Start_TellsTheGameWhereNvidiasFilesAre()
     {
-        WasBuiltWith(RendererPatch.Fingerprint);
+        WasBuiltNow();
         Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
         Assert.DoesNotContain("dlss", File.ReadAllText(Config));
 
@@ -322,7 +350,7 @@ public sealed class NativeStatusTests : IDisposable
     [WindowsFact]
     public void BuildOfLauncher19_KeepsItsDlss()
     {
-        File.WriteAllText(BuildJson, File.ReadAllText(BuildJson).Replace("\"RetroWfc\": true", "\"RetroWfc\": true, \"Dlss\": \"b0aa50\""));
+        InBuildJson("\"RetroWfc\": true", "\"RetroWfc\": true, \"Dlss\": \"b0aa50\"");
         HasFiles();
         _dlss.Set(true);
         Assert.True(_native.Launch(Packs.Luminous).IsSuccess);
@@ -332,7 +360,7 @@ public sealed class NativeStatusTests : IDisposable
     [WindowsFact]
     public void ReadOnlySettings_DontStopTheStart_AndStayReadOnly()
     {
-        WasBuiltWith(RendererPatch.Fingerprint);
+        WasBuiltNow();
         File.SetAttributes(Config, FileAttributes.ReadOnly);
         HasFiles();
         _dlss.Set(true);
@@ -368,39 +396,12 @@ public sealed class NativeStatusTests : IDisposable
     }
 
     private const string Workspace = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/BuildWorkspace";
+    private const string Marker = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/complete.txt";
 
     /// <summary>WiiCompiled as far as a build needs it to come to the disc, which is none.</summary>
     private void PutWorkspace()
     {
-        Put($"Native/WiiCompiled/{NativeToolkitRelease.Tag}/complete.txt", "");
+        Put(Marker, $"{NativeToolkitRelease.Tag}\n{NativeToolkitRelease.Windows.Sha256}\n");
         Put($"{Workspace}/projects/mkwii-ntsc-j/recomp.yml", NativeTests.JapaneseProject);
-        Put($"{Workspace}/runtime/src/discord_presence.cpp", DiscordThreadTests.Source);
-    }
-
-    /// <summary>
-    /// The launcher's changes don't fit these files, so they can't be built in: the game is made from WiiCompiled's own files, also where the
-    /// build before this one had changed them. There is no translator here, so that doesn't work either.
-    /// </summary>
-    [WindowsFact]
-    public async Task WhenTheChangesDontWork_TheBuildIsMadeFromWiiCompiledsOwnFiles()
-    {
-        PutWorkspace();
-        var own = SourcePatchTests
-            .Files.Where(file => file.Value.Before.Length > 0)
-            .ToDictionary(file => $"{Workspace}/{file.Key}", file => file.Value.Before);
-        own.Add($"{Workspace}/{RendererPatchTests.LibraryList}", RendererPatchTests.Libraries);
-        foreach (var (path, content) in own)
-            Put(path, content);
-        RendererPatch.Set(Path.Combine(_root, Workspace), SourcePatchTests.Patch);
-        Assert.All(own, file => Assert.NotEqual(file.Value, File.ReadAllText(Path.Combine(_root, file.Key))));
-
-        var result = await _native.BuildAsync(Packs.Luminous, new());
-
-        // The reason is the build without them, not the changes: nobody has to do anything about those
-        Assert.StartsWith("The native build failed: ", result.Error!.Message);
-        Assert.DoesNotContain("isn't what it was", result.Error.Message);
-        Assert.All(own, file => Assert.Equal(file.Value, File.ReadAllText(Path.Combine(_root, file.Key))));
-        Assert.False(File.Exists(Path.Combine(_root, Workspace, "lib/new/made.cpp")));
-        Assert.False(File.Exists(Path.Combine(_root, Workspace, RendererPatch.ListName)));
     }
 }

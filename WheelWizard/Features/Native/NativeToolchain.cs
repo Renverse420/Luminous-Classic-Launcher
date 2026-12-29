@@ -57,12 +57,6 @@ public abstract class NativeToolchain
     /// <summary>What else a build folder depends on, e.g. the compiler's version; empty when the path above says it all.</summary>
     public virtual string CompilerVersion => string.Empty;
 
-    /// <summary>
-    /// Whether the download has aurora, the part of WiiCompiled that draws, ready-made. If not, it is compiled with the game in any case, and the
-    /// launcher's changes to it (<see cref="RendererPatch"/>) need nothing else.
-    /// </summary>
-    public virtual bool HasReadyMadeRenderer => false;
-
     /// <summary>Whether the native version can have NVIDIA DLSS on this system.</summary>
     public virtual bool TakesDlss => false;
 
@@ -78,8 +72,8 @@ public abstract class NativeToolchain
     /// <summary>The same folder under a name that CMake, Ninja and the compiler can pass on.</summary>
     public virtual string SafePath(string path, string kind) => Path.GetFullPath(path);
 
-    /// <summary>Gives the program the pack's icon, before it is compiled.</summary>
-    public abstract void SetIcon(PackDefinition pack, string workspace);
+    /// <summary>CMake's arguments for the pack's icon, where it is compiled into the program. Its file goes into the build folder.</summary>
+    public virtual IEnumerable<string> IconArguments(PackDefinition pack, string build) => [];
 
     /// <summary>Puts the compiled program and what it needs into its (empty) folder.</summary>
     public abstract Task<OperationResult> PutInPlaceAsync(
@@ -98,18 +92,16 @@ public abstract class NativeToolchain
 
     protected static string Forward(string path) => path.Replace('\\', '/');
 
-    /// <summary>Writes the pack's icon there (<c>Resources/Native</c>); true when the file is a different one now.</summary>
-    protected static bool WriteIcon(PackDefinition pack, string extension, string target)
+    /// <summary>Writes the pack's icon there (<c>Resources/Native</c>). The same one keeps its time, so nothing is compiled again for it.</summary>
+    protected static void WriteIcon(PackDefinition pack, string extension, string target)
     {
         var name = $"WheelWizard.Native.{pack.Key}{extension}";
         using var resource =
             typeof(NativeToolchain).Assembly.GetManifestResourceStream(name) ?? throw new InvalidOperationException($"{name} is missing.");
         using var icon = new MemoryStream();
         resource.CopyTo(icon);
-        if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(icon.ToArray()))
-            return false;
-        File.WriteAllBytes(target, icon.ToArray());
-        return true;
+        if (!File.Exists(target) || !File.ReadAllBytes(target).AsSpan().SequenceEqual(icon.ToArray()))
+            File.WriteAllBytes(target, icon.ToArray());
     }
 
     /// <summary>Where an entry of the download goes, never outside <paramref name="folder"/>.</summary>

@@ -43,13 +43,26 @@ public sealed class NativePresentation(
 {
     public async Task<bool> BuildAsync(PackDefinition pack)
     {
-        if (native.DownloadMegabytes is > 0 and var megabytes)
+        var download =
+            $"WiiCompiled by patchzyy, changed for the packs ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; {native.DownloadMegabytes} MB)";
+        if (native.DownloadMegabytes > 0 && native.GetStatus(pack).State != NativeBuildState.NotBuilt)
+        {
+            var again = await operations.AskAsync(
+                $"Build {pack.Title} again with a newer WiiCompiled?",
+                $"The launcher downloads {download}. This build takes a few minutes; later ones about a minute.",
+                "Build",
+                t("action.cancel")
+            );
+            if (!again)
+                return false;
+        }
+        else if (native.DownloadMegabytes > 0)
         {
             var go = await new YesNoWindow()
                 .SetMainText($"Build {pack.Title} for this {NativePlay.Computer}?")
                 .SetExtraText(
-                    $"The first build downloads WiiCompiled {NativeToolkitRelease.Tag} by patchzyy ({NativeToolkitRelease.ProjectUrl}, GPL-3.0; "
-                        + $"{megabytes} MB), extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; later builds about a minute. "
+                    $"The first build downloads {download}, extracts the game from your disc image and needs about 6 GB free. It takes a few minutes; "
+                        + "later builds about a minute. "
                         + (
                             OperatingSystem.IsMacOS()
                                 ? "It uses Apple's Command Line Tools; macOS offers them if they aren't on this Mac yet. "
@@ -73,14 +86,11 @@ public sealed class NativePresentation(
         }
         var result = await operations.RunAsync(
             $"Building {pack.Title} for this {NativePlay.Computer}",
-            operation => native.BuildAsync(pack, operation, tryAgain: true)
+            operation => native.BuildAsync(pack, operation)
         );
         if (result.IsFailure)
             MessageTranslationHelper.ShowMessage(result.Error);
-        var status = native.GetStatus(pack);
-        if (result.IsSuccess && NativePlay.NoteAfterBuild(pack, status) is { } note)
-            operations.Warn(note);
-        return status.State == NativeBuildState.Ready;
+        return native.GetStatus(pack).State == NativeBuildState.Ready;
     }
 
     public async Task<bool> ChooseNativeAsync(PackDefinition pack)

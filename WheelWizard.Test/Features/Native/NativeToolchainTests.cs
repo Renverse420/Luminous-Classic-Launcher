@@ -129,14 +129,6 @@ public class NativeToolchainTests
     }
 
     [Fact]
-    public void OnlyWindowsSetup_HasTheRendererReadyMade()
-    {
-        Assert.True(new WindowsNativeToolchain().HasReadyMadeRenderer);
-        Assert.False(new MacNativeToolchain(Architecture.Arm64).HasReadyMadeRenderer);
-        Assert.False(new MacNativeToolchain(Architecture.X64).HasReadyMadeRenderer);
-    }
-
-    [Fact]
     public void Dlss_IsForWindowsOnly()
     {
         Assert.True(new WindowsNativeToolchain().TakesDlss);
@@ -145,35 +137,89 @@ public class NativeToolchainTests
     }
 
     [Fact]
-    public void EveryPack_HasItsOwnProgramAndIcons()
+    public void EveryPack_HasItsOwnProgram()
     {
         var windows = new WindowsNativeToolchain();
         var mac = new MacNativeToolchain(Architecture.Arm64);
         Assert.Equal(["LuminousRedux.exe", "CTGPClassic.exe"], new[] { Packs.Luminous, Packs.Classic }.Select(windows.ProgramName));
         Assert.Equal(["LuminousRedux.app", "CTGPClassic.app"], new[] { Packs.Luminous, Packs.Classic }.Select(mac.ProgramName));
         Assert.Equal("CTGPClassic", NativeToolchain.ProcessName("/Native/Classic/CTGPClassic.app"));
+    }
+
+    [Fact]
+    public void WindowsProgram_IsCompiledWithThePacksIcon() =>
         InFolder(root =>
         {
-            var resources = Path.Combine(root, "runtime", "resources");
-            Directory.CreateDirectory(resources);
-            var rc = Path.Combine(resources, "RetroRewind.rc");
-            File.WriteAllText(rc, "icon");
+            var windows = new WindowsNativeToolchain();
+            var icon = Path.Combine(root, "pack.ico");
             var icons = new List<string>();
             foreach (var pack in Packs.All)
             {
-                File.SetLastWriteTimeUtc(rc, DateTime.UnixEpoch);
-                windows.SetIcon(pack, root);
-                mac.SetIcon(pack, root);
-                Assert.NotEqual(DateTime.UnixEpoch, File.GetLastWriteTimeUtc(rc)); // so that the build takes the new icon
-                icons.Add(Convert.ToHexString(File.ReadAllBytes(Path.Combine(resources, "RetroRewind.ico"))));
-                icons.Add(Convert.ToHexString(File.ReadAllBytes(Path.Combine(resources, "RetroRewind.icns"))));
-                File.SetLastWriteTimeUtc(rc, DateTime.UnixEpoch);
-                windows.SetIcon(pack, root);
-                Assert.Equal(DateTime.UnixEpoch, File.GetLastWriteTimeUtc(rc)); // the same icon: nothing to compile
+                Assert.Equal([$"-DMKW_MOD_ICON={icon.Replace('\\', '/')}"], windows.IconArguments(pack, root));
+                icons.Add(Convert.ToHexString(File.ReadAllBytes(icon)));
+                File.SetLastWriteTimeUtc(icon, DateTime.UnixEpoch);
+                windows.IconArguments(pack, root);
+                Assert.Equal(DateTime.UnixEpoch, File.GetLastWriteTimeUtc(icon)); // the same icon: nothing to compile
             }
-            Assert.Equal(4, icons.Distinct().Count());
-            Assert.All(icons.Where((_, i) => i % 2 == 0), icon => Assert.StartsWith("00000100", icon));
-            Assert.All(icons.Where((_, i) => i % 2 == 1), icon => Assert.StartsWith("69636E73", icon));
+            Assert.Equal(2, icons.Distinct().Count());
+            Assert.All(icons, bytes => Assert.StartsWith("00000100", bytes));
         });
+
+    /// <summary>WiiCompiled's script makes the app of its own mod product, "RetroRewind"; none of that name may be left in the pack's.</summary>
+    [Fact]
+    public async Task MacApp_GetsThePacksNameAndIcon()
+    {
+        var root = Directory.CreateTempSubdirectory("native-toolchain-").FullName;
+        try
+        {
+            var mac = new MacNativeToolchain(Architecture.Arm64);
+            var icons = new List<string>();
+            foreach (var pack in Packs.All)
+            {
+                Assert.Empty(mac.IconArguments(pack, root));
+                var target = Directory.CreateDirectory(Path.Combine(root, pack.Key)).FullName;
+                var programs = new List<string>();
+                var made = await mac.PutInPlaceAsync(
+                    pack,
+                    "tools",
+                    "workspace",
+                    root,
+                    target,
+                    (program, arguments, _) =>
+                    {
+                        programs.Add(Path.GetFileName(program));
+                        if (programs.Count > 1)
+                            return Task.FromResult(Ok());
+                        var list = arguments.ToList();
+                        var contents = Path.Combine(list[list.IndexOf("--output-dir") + 1], "RetroRewind.app", "Contents");
+                        foreach (var folder in new[] { "MacOS", "Resources" })
+                            Directory.CreateDirectory(Path.Combine(contents, folder));
+                        File.WriteAllText(Path.Combine(contents, "MacOS", "RetroRewind"), "the program");
+                        File.WriteAllText(Path.Combine(contents, "Resources", "RetroRewind.icns"), "Retro Rewind's icon");
+                        File.WriteAllText(Path.Combine(contents, "Info.plist"), "Retro Rewind's");
+                        return Task.FromResult(Ok());
+                    }
+                );
+                Assert.True(made.IsSuccess);
+                Assert.Equal(["publish-app.command", "codesign"], programs); // signed after everything is in it
+                var app = Path.Combine(target, mac.ProgramName(pack));
+                var name = NativeToolchain.ProcessName(app);
+                Assert.Equal(
+                    ["Info.plist", $"MacOS/{name}", $"Resources/{name}.icns"],
+                    Directory
+                        .GetFiles(Path.Combine(app, "Contents"), "*", SearchOption.AllDirectories)
+                        .Select(file => Path.GetRelativePath(Path.Combine(app, "Contents"), file).Replace('\\', '/'))
+                        .Order(StringComparer.Ordinal)
+                );
+                Assert.Contains($"<string>{pack.Title}</string>", File.ReadAllText(Path.Combine(app, "Contents", "Info.plist")));
+                icons.Add(Convert.ToHexString(File.ReadAllBytes(Path.Combine(app, "Contents", "Resources", name + ".icns"))));
+            }
+            Assert.Equal(2, icons.Distinct().Count());
+            Assert.All(icons, bytes => Assert.StartsWith("69636E73", bytes));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }
