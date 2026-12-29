@@ -104,6 +104,13 @@ public abstract class NativeToolchain
             File.WriteAllBytes(target, icon.ToArray());
     }
 
+    /// <summary>
+    /// The time that every unpacked file gets, as WiiCompiled's own setup does it. With the times they were packed with, files can come from the future:
+    /// a zip only knows what the clock on the wall of that computer said, and a clock can be slow here. Ninja then takes its plan for older than the files
+    /// that it was made from, makes it again and again, and gives up. Nothing is compared with this time: what was compiled goes with the old setup.
+    /// </summary>
+    public static readonly DateTime UnpackedTime = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
     /// <summary>Where an entry of the download goes, never outside <paramref name="folder"/>.</summary>
     protected static string TargetInside(string folder, string entry)
     {

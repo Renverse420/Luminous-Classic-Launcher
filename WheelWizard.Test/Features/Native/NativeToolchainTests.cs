@@ -11,6 +11,9 @@ namespace WheelWizard.Test.Features.Native;
 
 public class NativeToolchainTests
 {
+    // What a file's time is when it was packed in a time zone further east, or when this computer's clock is slow
+    private static DateTimeOffset Later => DateTimeOffset.UtcNow.AddHours(5);
+
     private const string Script =
         "#!/bin/bash\n# the marker's name in a line: __WIICOMPILED_PAYLOAD__ $/\nexec setup\n__WIICOMPILED_PAYLOAD__\n";
 
@@ -27,6 +30,7 @@ public class NativeToolchainTests
             var entry = new PaxTarEntry(text is null ? TarEntryType.Directory : TarEntryType.RegularFile, name)
             {
                 Mode = (UnixFileMode)Convert.ToInt32("755", 8),
+                ModificationTime = Later,
             };
             if (text != null)
                 entry.DataStream = new MemoryStream(Encoding.UTF8.GetBytes(text));
@@ -89,6 +93,47 @@ public class NativeToolchainTests
             if (!OperatingSystem.IsWindows())
                 Assert.True(File.GetUnixFileMode(toolchain.CMake(tools)).HasFlag(UnixFileMode.UserExecute));
             Assert.NotEmpty(progress);
+            NothingIsFromTheFuture(unpacked);
+        });
+
+    // Ninja would plan the build again and again: "manifest 'build.ninja' still dirty after 100 tries, perhaps system time is not set"
+    private static void NothingIsFromTheFuture(string folder) =>
+        Assert.All(
+            Directory.GetFiles(folder, "*", SearchOption.AllDirectories),
+            file => Assert.Equal(NativeToolchain.UnpackedTime, File.GetLastWriteTimeUtc(file))
+        );
+
+    // WiiCompiled-Setup.exe: a program with a zip behind it
+    [Fact]
+    public void WindowsSetup_GivesTheToolkitAndTheWorkspace() =>
+        InFolder(root =>
+        {
+            var packed = new MemoryStream();
+            using (var zip = new ZipArchive(packed, ZipArchiveMode.Create, leaveOpen: true))
+                foreach (
+                    var (name, text) in new[]
+                    {
+                        ("Toolkit/CMake/bin/cmake.exe", "cmake"),
+                        ("BuildWorkspace/runtime/CMakeLists.txt", "project"),
+                        ("Setup/readme.txt", "not wanted"),
+                    }
+                )
+                {
+                    var entry = zip.CreateEntry(name);
+                    entry.LastWriteTime = Later;
+                    using var writer = new StreamWriter(entry.Open());
+                    writer.Write(text);
+                }
+            var setup = Path.Combine(root, "WiiCompiled-Setup.exe");
+            File.WriteAllBytes(setup, [.. Encoding.ASCII.GetBytes("MZ a program"), .. packed.ToArray()]);
+            var toolchain = new WindowsNativeToolchain();
+            var unpacked = Path.Combine(root, "unpacked");
+            toolchain.Unpack(setup, unpacked, _ => { }, CancellationToken.None);
+
+            Assert.Equal(["BuildWorkspace", "Toolkit"], Directory.GetFileSystemEntries(unpacked).Select(Path.GetFileName).Order());
+            Assert.Equal("cmake", File.ReadAllText(toolchain.CMake(Path.Combine(unpacked, toolchain.ToolkitFolder))));
+            Assert.Equal("project", File.ReadAllText(Path.Combine(unpacked, toolchain.WorkspaceFolder, "runtime", "CMakeLists.txt")));
+            NothingIsFromTheFuture(unpacked);
         });
 
     [Theory]

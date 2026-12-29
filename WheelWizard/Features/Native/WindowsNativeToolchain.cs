@@ -65,6 +65,7 @@ public sealed partial class WindowsNativeToolchain : NativeToolchain
             }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, target, overwrite: true);
+            File.SetLastWriteTimeUtc(target, UnpackedTime);
             if (i % 200 == 0)
                 progress(i * 100 / wanted.Count);
         }

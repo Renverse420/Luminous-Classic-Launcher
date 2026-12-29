@@ -135,6 +135,7 @@ public sealed class MacNativeToolchain(Architecture architecture) : NativeToolch
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, overwrite: true); // with its "may be run" marks
+                File.SetLastWriteTimeUtc(target, UnpackedTime);
             }
             else
                 throw new InvalidDataException($"The payload holds something other than files and folders: {entry.Name}");
