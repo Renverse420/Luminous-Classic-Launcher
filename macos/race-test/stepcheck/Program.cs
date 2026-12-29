@@ -29,7 +29,10 @@ foreach (var step in args.Skip(2))
             var result = await native.BuildAsync(pack, new DistributionOperation(null));
             Check(result.IsSuccess, $"built in {(DateTime.Now - started).TotalSeconds:0} s{(result.IsFailure ? ": " + result.Error.Message : "")}");
             Check(native.GetStatus(pack).State == NativeBuildState.Ready, $"{native.GetStatus(pack).State} - {native.GetStatus(pack).Text}");
-            if (NativePlay.NoteAfterBuild(pack, native.GetStatus(pack)) is { } note) Console.WriteLine($"     what the player is told: {note}");
+            break;
+        case "postpone": // "Play as it is"
+            native.Postpone(pack);
+            Check(native.GetStatus(pack).State == NativeBuildState.Ready, $"{native.GetStatus(pack).State} - {native.GetStatus(pack).Text}");
             break;
         case "rate":
             if (parts.Length > 2) Check(native.SetFrameRate(pack, uint.Parse(parts[2])).IsSuccess, $"written: {parts[2]}");

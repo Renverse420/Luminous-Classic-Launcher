@@ -358,6 +358,8 @@ internal sealed class Rest : TimeProvider, IDistributionOperationPresentation, I
 
     public Task<OperationResult> RunAsync(IDistribution distribution, DistributionAction action) => throw new NotSupportedException();
 
+    public Task<bool?> AskAsync(string question, string text, string yes, string no) => throw new NotSupportedException(question); // only for the native version
+
     public async Task<OperationResult> RunAsync(string title, Func<DistributionOperation, Task<OperationResult>> action)
     {
         Titles.Add(title);

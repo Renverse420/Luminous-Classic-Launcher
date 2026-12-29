@@ -1,0 +1,554 @@
+TEST ONLY (branch dev): hooks for tests without a window, see race.sh. Never in a release.
+
+--- a/runtime/src/hle/input/pad.cpp
++++ b/runtime/src/hle/input/pad.cpp
+@@ -1,3 +1,6 @@
++#include <chrono> // LCL_
++#include <cstdio>
++#include <cstdlib>
+ #include "hle_stubs.h"
+ #include "memory.h"
+ #include "hle/controller_status_contract.h"
+@@ -120,6 +123,39 @@ extern "C" uint32_t PAD__Read_HLE(uint32_t statusPtr)
+     FillTriggersHeldByButtons(statuses);
+     InputBindings::Apply(statuses);
+     MotionTrick::Apply(statuses);
++    static const auto lclButton = [](char key) -> uint16_t {
++        return key == 'A' ? 0x100 : key == 'B' ? 0x200 : key == 'X' ? 0x400 : key == 'Y' ? 0x800 : key == 'S' ? 0x1000 : key == 'U' ? 8 : key == 'D' ? 4 : key == 'L' ? 1 : key == 'R' ? 2 : 0;
++    };
++    static const auto lclStart = std::chrono::steady_clock::now();
++    const double lclNow = std::chrono::duration<double>(std::chrono::steady_clock::now() - lclStart).count();
++    if (static const char* lclKeys = std::getenv("LCL_KEYS"); lclKeys) {
++        statuses[0].err = 0;
++        for (const char* p = lclKeys; *p;) {
++            char* end = nullptr;
++            const double at = std::strtod(p, &end);
++            if (end == p || *end != ':') break;
++            if (lclNow >= at && lclNow < at + 0.13) statuses[0].button |= lclButton(end[1]);
++            p = end + 2;
++            while (*p == ' ') ++p;
++        }
++    }
++    if (static const char* lclKeyFile = std::getenv("LCL_KEYFILE"); lclKeyFile) {
++        static uint16_t lclHeld = 0;
++        static double lclUntil = 0;
++        if (std::FILE* f = std::fopen(lclKeyFile, "r"); f) {
++            char keys[16] = {};
++            double seconds = 0.13;
++            if (std::fscanf(f, "%15s %lf", keys, &seconds) >= 1) {
++                lclHeld = 0;
++                for (const char* k = keys; *k; ++k) lclHeld |= lclButton(*k);
++                lclUntil = lclNow + seconds;
++            }
++            std::fclose(f);
++            std::remove(lclKeyFile);
++        }
++        statuses[0].err = 0;
++        if (lclNow < lclUntil) statuses[0].button |= lclHeld;
++    }
+ 
+     try {
+         for (uint32_t i = 0; i < PAD_CHANMAX; ++i) {
+--- a/runtime/src/hle/vi.cpp
++++ b/runtime/src/hle/vi.cpp
+@@ -1,3 +1,5 @@
++#include <cstdio> /*DEV*/
++#include <cstdlib> /*DEV*/
+ #include "hle_stubs.h"
+ #include "os/os_host_call.h"
+ #include "memory.h"
+@@ -615,6 +617,16 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
+         ~SequenceGuard() { s_presentSequenceActive.store(false, std::memory_order_release); }
+     } sequenceGuard;
+     OsHostCall::OnPresent();
++    if (paceToRetrace) { /*DEV*/
++        static const char* devSlow = std::getenv("FPS_DEV_SLOW"); /*DEV*/
++        static int devFrom = 0, devCount = 0, devStep = 0; static double devMs = 0; /*DEV*/
++        static const bool devRead = devSlow != nullptr && std::sscanf(devSlow, "%d,%d,%lf", &devFrom, &devCount, &devMs) == 3; /*DEV*/
++        ++devStep; /*DEV*/
++        if (devRead && devStep >= devFrom && devStep < devFrom + devCount) { /*DEV*/
++            const auto until = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double, std::milli>(devMs)); /*DEV*/
++            while (Clock::now() < until) {} /*DEV*/
++        } /*DEV*/
++    } /*DEV*/
+     const auto sequenceStart = Clock::now();
+     Clock::time_point paceDeadline{};
+     bool paceThisFrame = false;
+--- a/runtime/src/main.cpp
++++ b/runtime/src/main.cpp
+@@ -1613,7 +1613,7 @@ int RuntimeMain(int argc, char** argv) {
+                                             "'; the game runtime only accepts --race[=<course id>], --race-cpu and --headless, use Config.toml through the installed host.");
+             }
+         }
+-        if (g_headless && !BootRace::Requested()) {
++        if (g_headless && !BootRace::Requested() && !std::getenv("LCL_TEST")) { // LCL_
+             throw std::invalid_argument("--headless needs --race[=<course id>] or --race-cpu");
+         }
+         if (g_headless) {
+--- a/aurora-main/lib/aurora.cpp
++++ b/aurora-main/lib/aurora.cpp
+@@ -1,3 +1,8 @@
++#include <cstdio>
++#include <cstdlib>
++#include <fstream> // LCL_
++#include <string>
++#include <vector>
+ #include <aurora/aurora.h>
+ #include <aurora/time.hpp>
+ #include "audio.hpp"
+@@ -14,6 +19,8 @@
+ #include "gfx/recording.hpp"
+ #include "gfx/render_worker.hpp"
+ #include "gfx/temporal.hpp"
++#include "gfx/frame_packet.hpp" /*DEV*/
++#include "gfx/dev_dump.hpp" /*DEV*/
+ #include "gx/command_processor.hpp"
+ #include "gx/fifo.hpp"
+ #include "gx/frame_interpolation.hpp"
+@@ -598,6 +605,8 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+                              bool finalPresent, bool show, uint64_t presentAt, bool reportNativeReady,
+                              uint64_t contentNanos) {
+       lastPresentCallNanos = 0;
++      static const bool lclPretend = std::getenv("LCL_PRETEND") != nullptr;
++      const bool lclShown = lclPretend && headless && show;
+       show = show && !headless;
+       gfx::presentation::PictureSubmission submission;
+       const bool sceneFirst = show && (blockingPresent || (planned != nullptr && imageMayBeAwaited));
+@@ -755,12 +764,47 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+       if (finalPresent) {
+         webgpu::gpu_prof::frame_end(encoder);
+       }
++      std::string lclPath;
++      wgpu::Buffer lclBuffer;
++      const uint32_t lclW = presentSource.texture ? presentSource.texture.GetWidth() : 0, lclH = lclW ? presentSource.texture.GetHeight() : 0, lclStride = (lclW * 4 + 255) & ~255u;
++      if (static const char* lclShot = std::getenv("LCL_SHOT"); lclShot && finalPresent && lclW) {
++        const std::string want = std::string(lclShot) + ".want";
++        if (std::ifstream in(want); in) { std::getline(in, lclPath); in.close(); std::remove(want.c_str()); }
++        if (!lclPath.empty()) {
++          const wgpu::BufferDescriptor d{.label = "LCL shot", .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst, .size = uint64_t(lclStride) * lclH};
++          lclBuffer = g_device.CreateBuffer(&d);
++          const wgpu::TexelCopyTextureInfo from{.texture = presentSource.texture};
++          const wgpu::TexelCopyBufferInfo to{.layout = {.bytesPerRow = lclStride, .rowsPerImage = lclH}, .buffer = lclBuffer};
++          const wgpu::Extent3D all{lclW, lclH, 1};
++          encoder.CopyTextureToBuffer(&from, &to, &all);
++        }
++      }
+       const wgpu::CommandBufferDescriptor cmdBufDescriptor{.label = "Redraw command buffer"};
+       const auto buffer = encoder.Finish(&cmdBufDescriptor);
+       {
+         ZoneScopedN("Queue Submit");
+         g_queue.Submit(1, &buffer);
+       }
++      if (lclBuffer) {
++        const auto format = presentSource.texture.GetFormat();
++        const bool bgra = format == wgpu::TextureFormat::BGRA8Unorm || format == wgpu::TextureFormat::BGRA8UnormSrgb;
++        lclBuffer.MapAsync(wgpu::MapMode::Read, 0, uint64_t(lclStride) * lclH, wgpu::CallbackMode::AllowSpontaneous,
++          [=](wgpu::MapAsyncStatus status, wgpu::StringView) {
++            if (status != wgpu::MapAsyncStatus::Success) return;
++            const auto* data = static_cast<const uint8_t*>(lclBuffer.GetConstMappedRange(0, uint64_t(lclStride) * lclH));
++            std::vector<uint8_t> out(54 + size_t(lclW) * lclH * 4);
++            const auto put = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) out[at + i] = uint8_t(v >> (8 * i)); };
++            out[0] = 'B'; out[1] = 'M'; put(2, uint32_t(out.size())); put(10, 54); put(14, 40); put(18, lclW); put(22, lclH); out[26] = 1; out[28] = 32;
++            for (uint32_t y = 0; y < lclH; ++y) for (uint32_t x = 0; x < lclW; ++x) {
++              const uint8_t* p = data + size_t(lclH - 1 - y) * lclStride + x * 4; uint8_t* q = &out[54 + (size_t(y) * lclW + x) * 4];
++              q[0] = p[bgra ? 0 : 2]; q[1] = p[1]; q[2] = p[bgra ? 2 : 0]; q[3] = 255;
++            }
++            lclBuffer.Unmap();
++            const std::string part = lclPath + ".part";
++            { std::ofstream f(part, std::ios::binary); f.write(reinterpret_cast<const char*>(out.data()), std::streamsize(out.size())); }
++            std::rename(part.c_str(), lclPath.c_str());
++          });
++      }
+       uint32_t pictureNumber = 0;
+       if (planned != nullptr) {
+         (sceneFirst ? submission.restNanos : submission.submitNanos) = gfx::presentation::now_nanos();
+@@ -782,10 +826,11 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+           metalfx_failed(g_metalfxPendingOutput->error());
+         g_metalfxPendingOutput = nullptr;
+       }
++      if (finalPresent) gfx::dev_dump::after_submit(); /*DEV*/
+       if (finalPresent) {
+         webgpu::gpu_prof::after_submit();
+       }
+-      if (canPresent && g_surface) {
++      if ((canPresent && g_surface) || lclShown) {
+         ZoneScopedN("Present");
+         const uint64_t readyNanos = gfx::presentation::now_nanos();
+         if (reportNativeReady) {
+@@ -822,7 +867,10 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+           window::SurfaceLock surfaceLock;
+ 
+           // Another thread may have released the surface since it was checked above.
+-          if (window::is_presentable() && g_surface) {
++          if (lclShown) {
++            presentCallNanos = gfx::presentation::now_nanos();
++            status = wgpu::Status::Success;
++          } else if (window::is_presentable() && g_surface) {
+             if (planned != nullptr && windowImage != 0) {
+               gfx::presentation::note_image(windowImage, planned->showNanos);
+             }
+@@ -891,6 +939,11 @@ void end_frame_gx(imgui::DrawData imguiDrawData) noexcept {
+       const auto show = [&](wgpu::CommandEncoder& pictureEncoder, const gfx::BlendedPicture& picture, bool last,
+                             bool shown) {
+         planned = shown ? &picture : nullptr;
++        if (const uint32_t devFrame = replay.frame->frameIndex; gfx::dev_dump::wants(devFrame)) { /*DEV*/
++          const auto devNumber = &picture - replay.pictures.data();
++          gfx::dev_dump::texture(pictureEncoder, presentSource.texture, devFrame, fmt::format("p{}", devNumber).c_str());
++          gfx::dev_dump::note(devFrame, fmt::format("p{} weight {} show {} shown {}", devNumber, picture.weight, picture.showNanos, shown));
++        }
+         present(pictureEncoder, presentSource, last, shown, picture.presentNanos, false, picture.showNanos);
+         planned = nullptr;
+         s_lastPictureNanos = lastPresentCallNanos != 0 ? lastPresentCallNanos : s_lastPictureNanos;
+--- a/aurora-main/lib/dawn/MetalBinding.mm
++++ b/aurora-main/lib/dawn/MetalBinding.mm
+@@ -1,6 +1,14 @@
+ #include "BackendBinding.hpp"
+ 
+ #import <Foundation/Foundation.h>
++#import <Metal/Metal.h> // LCL_
++#import <QuartzCore/CAMetalLayer.h>
++#import <objc/runtime.h>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <mutex>
++#include <time.h>
+ #import <Metal/Metal.h>
+ #import <QuartzCore/CAMetalLayer.h>
+ #include <SDL3/SDL_metal.h>
+@@ -67,6 +75,50 @@ void set_window_image_callback(WindowImageCallback callback) noexcept {
+ 
+ namespace aurora::webgpu::utils {
+ namespace {
++// LCL_SHOWN=<file>: one line for each image, in milliseconds of steady_clock; shown_ms is 0 if the display never showed it.
++using LclNext = id<CAMetalDrawable> (*)(id, SEL);
++LclNext g_lclNext = nullptr;
++std::FILE* g_lclFile = nullptr;
++std::mutex g_lclMutex;
++unsigned g_lclNumber = 0;
++
++double lcl_now() {
++  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
++}
++
++id<CAMetalDrawable> lcl_next_drawable(id self, SEL command) {
++  const double asked = lcl_now();
++  id<CAMetalDrawable> drawable = g_lclNext(self, command);
++  const double came = lcl_now();
++  // presentedTime counts on the clock that stands still while the Mac sleeps.
++  const double offset = lcl_now() - static_cast<double>(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6;
++  const unsigned number = g_lclNumber++;
++  [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
++    const double at = shown.presentedTime * 1000.0;
++    std::lock_guard<std::mutex> lock(g_lclMutex);
++    std::fprintf(g_lclFile, "%u,%.4f,%.4f,%.4f\n", number, asked, came, at > 0.0 ? at + offset : 0.0);
++    if (number % 30 == 0) {
++      std::fflush(g_lclFile);
++    }
++  }];
++  return drawable;
++}
++
++void lcl_watch() {
++  const char* path = std::getenv("LCL_SHOWN");
++  if (path == nullptr || g_lclFile != nullptr) {
++    return;
++  }
++  g_lclFile = std::fopen(path, "w");
++  Method method = class_getInstanceMethod(NSClassFromString(@"CAMetalLayer"), @selector(nextDrawable));
++  if (g_lclFile == nullptr || method == nullptr) {
++    return;
++  }
++  std::fprintf(g_lclFile, "number,asked_ms,came_ms,shown_ms\n");
++  g_lclNext = reinterpret_cast<LclNext>(method_getImplementation(method));
++  method_setImplementation(method, reinterpret_cast<IMP>(lcl_next_drawable));
++}
++
+ constexpr const char* MetalViewProperty = "aurora.metal_view";
+ 
+ void SDLCALL destroy_metal_view(void*, void* value) {
+@@ -90,6 +142,7 @@ std::shared_ptr<wgpu::ChainedStruct> SetupWindowAndGetSurfaceDescriptorCocoa(SDL
+     }
+   }
+   std::shared_ptr<wgpu::SurfaceSourceMetalLayer> desc = std::make_shared<wgpu::SurfaceSourceMetalLayer>();
++  lcl_watch();
+   desc->layer = SDL_Metal_GetLayer(view);
+   if (desc->layer == nullptr) {
+     return nullptr;
+--- /dev/null
++++ b/aurora-main/lib/gfx/dev_dump.cpp
+@@ -0,0 +1,38 @@
++#include "dev_dump.hpp"
++#include "../webgpu/gpu.hpp"
++#include <cstdio>
++#include <filesystem>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <string>
++#include <vector>
++#include <fmt/format.h>
++namespace aurora::gfx::dev_dump {
++uint32_t g_tick = 0;
++bool by_tick() noexcept { static const bool v = std::getenv("DLSS_DUMP_TICKS") != nullptr; return v; }
++static const char* folder() { static const char* f = [] { const char* v = std::getenv("DLSS_DUMP"); if (v) std::filesystem::create_directories(v); return v; }(); return f; }
++static uint32_t number(const char* n, uint32_t d) { const char* v = std::getenv(n); return v ? uint32_t(std::atoi(v)) : d; }
++bool wants(uint32_t frame) noexcept { static const uint32_t from = number("DLSS_DUMP_FROM", 0), count = number("DLSS_DUMP_COUNT", 8), every = number("DLSS_DUMP_EVERY", 0); static const uint32_t to = number("DLSS_DUMP_TO", UINT32_MAX); if (!folder() || frame < from || frame > to) return false; return every ? (frame - from) % every < count : frame - from < count; }
++struct Pending { wgpu::Buffer buffer; std::string file; uint32_t w, h, stride, bpp; };
++static std::vector<Pending> pending;
++void texture(const wgpu::CommandEncoder& cmd, const wgpu::Texture& t, uint32_t frame, const char* name, uint32_t w, uint32_t h) {
++  static const char* only = std::getenv("DLSS_DUMP_ONLY"); if (only && !std::strstr(only, name)) return;
++  if (!t) return; if (!w) { w = t.GetWidth(); h = t.GetHeight(); }
++  const char* kind = "rgba"; uint32_t bpp = 4; switch (t.GetFormat()) { case wgpu::TextureFormat::BGRA8Unorm: kind = "bgra"; break; case wgpu::TextureFormat::RGBA8Unorm: break; case wgpu::TextureFormat::RG16Float: kind = "rg16f"; break; case wgpu::TextureFormat::Depth32Float: case wgpu::TextureFormat::R32Float: kind = "r32f"; break; case wgpu::TextureFormat::R8Unorm: kind = "r8"; bpp = 1; break; default: return; }
++  const uint32_t stride = (w * bpp + 255) & ~255u; const wgpu::BufferDescriptor d{.label = "dev dump", .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst, .size = uint64_t(stride) * h}; auto b = webgpu::g_device.CreateBuffer(&d);
++  // depth can only be copied whole
++  const bool depth = t.GetFormat() == wgpu::TextureFormat::Depth32Float; if (depth) { w = t.GetWidth(); h = t.GetHeight(); }
++  const uint32_t st = (w * bpp + 255) & ~255u; if (depth) { const wgpu::BufferDescriptor d2{.label = "dev dump", .usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst, .size = uint64_t(st) * h}; b = webgpu::g_device.CreateBuffer(&d2); }
++  const wgpu::TexelCopyTextureInfo from{.texture = t}; const wgpu::TexelCopyBufferInfo to{.layout = {.bytesPerRow = st, .rowsPerImage = h}, .buffer = b}; const wgpu::Extent3D all{w, h, 1}; cmd.CopyTextureToBuffer(&from, &to, &all);
++  pending.push_back({b, fmt::format("{}/{:06}_{}_{}x{}_{}.raw", folder(), frame, name, w, h, kind), w, h, st, bpp});
++}
++void after_submit() {
++  for (auto& p : pending) p.buffer.MapAsync(wgpu::MapMode::Read, 0, uint64_t(p.stride) * p.h, wgpu::CallbackMode::AllowSpontaneous, [p](wgpu::MapAsyncStatus s, wgpu::StringView) {
++    if (s != wgpu::MapAsyncStatus::Success) return; const auto* data = static_cast<const uint8_t*>(p.buffer.GetConstMappedRange(0, uint64_t(p.stride) * p.h)); std::FILE* f = std::fopen(p.file.c_str(), "wb"); if (f && data) for (uint32_t y = 0; y < p.h; ++y) std::fwrite(data + size_t(y) * p.stride, 1, size_t(p.w) * p.bpp, f); if (f) std::fclose(f); p.buffer.Unmap(); });
++  pending.clear();
++}
++void note(uint32_t frame, const std::string& text) { static std::mutex m; std::lock_guard lock(m); static std::FILE* f = folder() ? std::fopen(fmt::format("{}/notes.txt", folder()).c_str(), "w") : nullptr; if (f) { std::fprintf(f, "%u %s\n", frame, text.c_str()); std::fflush(f); } }
++}
++extern "C" void aurora_dev_set_tick(unsigned tick) { aurora::gfx::dev_dump::g_tick = tick; }
++extern "C" int aurora_dev_wants(unsigned tick) { return aurora::gfx::dev_dump::wants(tick); }
+--- /dev/null
++++ b/aurora-main/lib/gfx/dev_dump.hpp
+@@ -0,0 +1,11 @@
++#pragma once
++// DEVELOPMENT ONLY, never committed: writes textures of single frames to DLSS_DUMP (a folder).
++#include "types.hpp"
++namespace aurora::gfx::dev_dump {
++extern uint32_t g_tick; // the game's race timer of the frame being finished (runtime: aurora_dev_set_tick)
++bool by_tick() noexcept; // DLSS_DUMP_TICKS=1: frames are told by that timer instead of their number
++bool wants(uint32_t frame) noexcept; // DLSS_DUMP_FROM, DLSS_DUMP_COUNT, DLSS_DUMP_EVERY
++void texture(const wgpu::CommandEncoder& cmd, const wgpu::Texture& texture, uint32_t frame, const char* name, uint32_t w = 0, uint32_t h = 0);
++void after_submit(); // maps what the last submit filled
++void note(uint32_t frame, const std::string& text);
++}
+--- a/aurora-main/lib/gfx/frame.cpp
++++ b/aurora-main/lib/gfx/frame.cpp
+@@ -26,6 +26,7 @@
+ #include "../webgpu/gpu_prof.hpp"
+ 
+ #include <array>
++#include <cstdlib>
+ #include <atomic>
+ #include <chrono>
+ #include <cstdint>
+@@ -827,6 +828,13 @@ void end_frame(EndFrameCallback callback) {
+   ++g_frameIndex;
+   frame.completeNanos = presentation::now_nanos();
+   frame.planned = callback && presentation::plan_pictures(frame.completeNanos, frame.pictures);
++  static const bool devDouble = std::getenv("FPS_DEV_DOUBLE") != nullptr; /*DEV*/
++  gx::g_devFrame = frame.frameIndex;
++  gx::g_devLeaveOut = devDouble && frame.planned && (frame.frameIndex & 1) != 0;
++  if (devDouble && frame.planned && !frame.pictures.empty()) {
++    if (gx::g_devLeaveOut) { frame.pictures = {frame.pictures.back()}; } else { frame.pictures = {frame.pictures.front(), frame.pictures.back()}; frame.pictures.front().weight = std::getenv("FPS_DEV_AHEAD") ? 1.5f : 0.5f; }
++    frame.pictures.back().weight = 1.f;
++  }
+   std::vector<float> weights;
+   weights.reserve(frame.pictures.size());
+   for (const auto& picture : frame.pictures) {
+--- a/aurora-main/lib/gfx/presentation.cpp
++++ b/aurora-main/lib/gfx/presentation.cpp
+@@ -1,3 +1,4 @@
++#include <cstdio> // LCL_
+ #include "presentation.hpp"
+ 
+ #include "picture_budget.hpp"
+@@ -597,6 +598,26 @@ void collect_finished_pictures() noexcept {
+                                  .threadBusy = submission.threadBusy,
+                                  .cardBusy = submission.cardBusy};
+     note_picture(outcome.shows_too_much_work());
++    static std::FILE* const lclPictures = [] { // LCL_
++      const char* path = std::getenv("LCL_PICTURES");
++      std::FILE* file = path != nullptr ? std::fopen(path, "w") : nullptr;
++      if (file != nullptr) {
++        std::fprintf(file, "submit_ms,scene_ms,rest_ms,done_ms,overdue_ms,lost_ms,work_ms,first,thread_busy,awaited,exact,too_much,stride\n");
++      }
++      return file;
++    }();
++    if (lclPictures != nullptr) {
++      const auto ms = [](uint64_t nanos) { return static_cast<double>(nanos) / 1e6; };
++      static int lines = 0;
++      std::fprintf(lclPictures, "%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,%d,%d,%u\n", ms(submission.submitNanos),
++                   ms(picture.sceneDoneNanos.load()), ms(submission.restNanos), ms(done), ms(submission.overdueNanos),
++                   ms(submission.lostNanos), ms(work), submission.first ? 1 : 0, submission.threadBusy ? 1 : 0,
++                   submission.awaitedImage ? 1 : 0, picture.sceneExact.load() ? 1 : 0,
++                   outcome.shows_too_much_work() ? 1 : 0, g_pictureBudget.stride());
++      if (++lines % 60 == 0) {
++        std::fflush(lclPictures);
++      }
++    }
+     g_lastDoneNanos = done;
+     ++g_finishedCount;
+   }
+@@ -641,6 +662,15 @@ void collect_seen_images() noexcept {
+     const uint64_t period = window::refresh_period_nanos();
+     const auto advice =
+         period != 0 ? g_windowWatch.note(image.showNanos, seen, period, now) : WindowWatch::Advice::None;
++    if (advice != WindowWatch::Advice::None) { // LCL_
++      static const bool lclNoWatch = std::getenv("LCL_NO_WATCH") != nullptr;
++      Log.info("Frame interpolation: (test) {}{}, a picture was seen {:.1f} ms after its moment", lclNoWatch ? "not done: " : "",
++               advice == WindowWatch::Advice::LeaveOneOut ? "leave one out" : "move on",
++               seen != 0 ? (static_cast<double>(seen) - static_cast<double>(image.showNanos)) / 1e6 : -1.0);
++      if (lclNoWatch) {
++        continue;
++      }
++    }
+     if (advice == WindowWatch::Advice::LeaveOneOut) {
+       g_windowFull = true;
+     } else if (advice == WindowWatch::Advice::MoveOn) {
+@@ -704,7 +734,14 @@ PictureTimes picture_times(uint64_t spacingNanos) noexcept {
+   g_longestStride.store(longest, std::memory_order_relaxed);
+   spacing *= std::clamp(g_pictureBudget.stride(), 1u, std::max(longest, 1u));
+   if (!immediate) {
+-    if (const auto vblanks = g_producerVblanks.update()) {
++    // FPS_DEV_GRID=1: the pretended display also says when it takes its pictures, as the main one does /*DEV*/
++    const auto devVblanks = []() -> std::optional<VBlankGrid> { /*DEV*/
++      const uint64_t period = window::refresh_period_nanos(); /*DEV*/
++      return VBlankGrid{.vblankNanos = now_nanos() / period * period, .periodNanos = period}; /*DEV*/
++    }; /*DEV*/
++    if (const auto vblanks = std::getenv("FPS_DEV_REFRESH") == nullptr ? g_producerVblanks.update() /*DEV*/
++                             : std::getenv("FPS_DEV_GRID") != nullptr  ? devVblanks() /*DEV*/
++                                                                       : std::nullopt) { /*DEV*/
+       const uint64_t period = vblanks->periodNanos;
+       const uint64_t latch = vblank_latch_lead(period);
+       return {
+--- a/aurora-main/lib/gfx/temporal.cpp
++++ b/aurora-main/lib/gfx/temporal.cpp
+@@ -1,4 +1,6 @@
+ #include "temporal.hpp"
++#include "dev_dump.hpp" /*DEV*/
++#include <fmt/format.h> /*DEV*/
+ 
+ #include "encoding.hpp"
+ #include "frame.hpp"
+@@ -756,6 +758,9 @@ void encode_join(wgpu::CommandEncoder& cmd, gfx::detail::FramePacket& packet, fl
+   if (frame.scene) {
+     encode_guides(cmd);
+   }
++  if (upscale && dev_dump::wants(packet.frameIndex)) { /*DEV*/
++    dev_dump::texture(cmd, webgpu::g_sceneBuffers.motion.texture, packet.frameIndex, replayWeight >= 0.f ? fmt::format("m{:.0f}", replayWeight * 100).c_str() : "mown", s.scene.visible.x, s.scene.visible.y); /*DEV*/
++  } /*DEV*/
+   const Vec2<float> toPicture{1.f / static_cast<float>(s.scene.target.x), 1.f / static_cast<float>(s.scene.target.y)};
+   if (upscale) {
+     encode_picture(cmd, "DLSS scene color", s_resources.sceneColor,
+--- a/aurora-main/lib/gx/frame_interpolation.cpp
++++ b/aurora-main/lib/gx/frame_interpolation.cpp
+@@ -6,6 +6,7 @@
+ #include "../gfx/recording.hpp"
+ #include "../gfx/temporal.hpp"
+ #include "scene_motion.hpp"
++#include "../gfx/dev_dump.hpp" /*DEV*/
+ #include "turning_drum.hpp"
+ 
+ // Guest matrices really do carry NaN/Inf, and the isfinite guards here keep them
+@@ -20,6 +21,7 @@
+ #include <bit>
+ #include <cmath>
+ #include <condition_variable>
++#include <cstdlib>
+ #include <cstring>
+ #include <functional>
+ #include <limits>
+@@ -38,6 +40,8 @@ std::atomic_bool g_frameInterpolationBlending{false};
+ } // namespace detail
+ 
+ thread_local std::span<const uint32_t> g_blendedBlocks;
++bool g_devLeaveOut = false; /*DEV*/
++uint32_t g_devFrame = 0; /*DEV*/
+ thread_local std::span<const uint32_t> g_blendedVertices;
+ thread_local std::span<const WGPUBindGroup> g_blendedTextures;
+ 
+@@ -321,6 +325,7 @@ RecordedBlocks s_previousBlocks;
+ // Hands the frame that just sealed to the next frame's matching and returns
+ // the retiring one's matrix blocks to the pool.
+ void retire_frame_transforms() noexcept {
++  if (g_devLeaveOut) { recycle_transform_entries(s_currentFrameTransforms); return; } /*DEV*/
+   s_previousFrameTransforms.swap(s_currentFrameTransforms);
+   recycle_transform_entries(s_currentFrameTransforms);
+   std::swap(s_previousBlocks, s_blocks);
+@@ -1400,6 +1405,18 @@ void find_turning_drums(std::vector<size_t>& partners) {
+     return DrumSides{.upper = {.open = upper.m1.y() / height, .middle = upper.m1.w()},
+                      .lower = {.open = lower.m1.y() / height, .middle = lower.m1.w()}};
+   };
++  for (const auto& one : changed) { // LCL_
++    for (const auto& other : changed) {
++      const auto& a = s_currentFrameTransforms[one.draw];
++      const auto& b = s_currentFrameTransforms[other.draw];
++      if (one.draw < other.draw && a.identity.combined == b.identity.combined && same_column(now(one), now(other)) && std::abs(now(one).m0.w()) < 1000.f) {
++        gfx::dev_dump::note(g_devFrame, "roll");
++      }
++    }
++  }
++  if (static const bool lclNoDrum = std::getenv("LCL_NO_DRUM") != nullptr; lclNoDrum) {
++    return; // as it was before the drum was known: the check has to notice
++  }
+   for (const auto& one : changed) {
+     for (const auto& other : panes) {
+       const bool isAbove = now(one).m1.w() > now(other).m1.w();
+@@ -2634,6 +2651,12 @@ bool finalize_frame_interpolation(std::span<const float> weights, ByteBuffer& un
+     }
+   }
+   matchGroups(s_currentStableTransformIndices, s_previousStableTransformIndices, true);
++  if (gfx::dev_dump::wants(g_devFrame)) { /*DEV*/
++    for (size_t i = 0; i < s_currentFrameTransforms.size(); ++i) {
++      const auto& e = s_currentFrameTransforms[i]; if (!e.flat) continue; const auto& m = e.transform.position; const size_t q = currentToPrevious[i];
++      gfx::dev_dump::note(g_devFrame, fmt::format("flat {} source {:x}+{} vertices {} at {:.1f} {:.1f} axes {:.2f} {:.2f} / {:.2f} {:.2f} partner {}", i, e.source, e.sourceDraw, e.vertices, m.m0.w(), m.m1.w(), m.m0.x(), m.m0.y(), m.m1.x(), m.m1.y(), q == SIZE_MAX ? std::string("none") : fmt::format("{:.1f} {:.1f} axes {:.2f} {:.2f} / {:.2f} {:.2f}", s_previousFrameTransforms[q].transform.position.m0.w(), s_previousFrameTransforms[q].transform.position.m1.w(), s_previousFrameTransforms[q].transform.position.m0.x(), s_previousFrameTransforms[q].transform.position.m0.y(), s_previousFrameTransforms[q].transform.position.m1.x(), s_previousFrameTransforms[q].transform.position.m1.y())));
++    }
++  }
+   if (blending) {
+     find_turning_drums(currentToPrevious);
+   }
+--- a/aurora-main/lib/gx/frame_interpolation.hpp
++++ b/aurora-main/lib/gx/frame_interpolation.hpp
+@@ -87,6 +87,8 @@ extern std::atomic_bool g_frameInterpolationRecording;
+ extern std::atomic_bool g_frameInterpolationBlending;
+ } // namespace detail
+ 
++extern bool g_devLeaveOut; /*DEV*/
++extern uint32_t g_devFrame; /*DEV*/
+ // 0 when interpolation is disabled, DisplayRate, or the wanted pictures per second.
+ inline uint32_t frame_interpolation_fps() noexcept {
+   return detail::g_frameInterpolationFps.load(std::memory_order_acquire);
+--- a/aurora-main/lib/webgpu/gpu.cpp
++++ b/aurora-main/lib/webgpu/gpu.cpp
+@@ -439,7 +439,7 @@ static TextureWithSampler create_motion_texture(Vec2<uint32_t> extent, const cha
+   const wgpu::TextureDescriptor desc{
+       .label = label,
+       .usage = wgpu::TextureUsage::RenderAttachment | wgpu::TextureUsage::TextureBinding | wgpu::TextureUsage::CopySrc |
+-               wgpu::TextureUsage::CopyDst,
++               wgpu::TextureUsage::CopyDst | wgpu::TextureUsage::CopySrc /*DEV*/,
+       .size = size,
+       .format = MotionBufferFormat,
+   };
+--- a/aurora-main/lib/window.cpp
++++ b/aurora-main/lib/window.cpp
+@@ -913,7 +913,10 @@ void set_display_mode(AuroraDisplayMode mode) {
+ 
+ AuroraDisplayMode get_display_mode() { return g_displayMode.load(std::memory_order_acquire); }
+ 
+-uint64_t refresh_period_nanos() noexcept { return g_refreshPeriodNanos.load(std::memory_order_relaxed); }
++uint64_t refresh_period_nanos() noexcept {
++  static const char* devRefresh = std::getenv("FPS_DEV_REFRESH"); /*DEV*/
++  if (devRefresh != nullptr) return 1000000000ull / std::strtoul(devRefresh, nullptr, 10); /*DEV*/
++  return g_refreshPeriodNanos.load(std::memory_order_relaxed); }
+ 
+ void set_window_size(uint32_t width, uint32_t height) {
+   TRY_WARN(SDL_RestoreWindow(g_window), "Failed to un-maximize window: {}", SDL_GetError());
+--- a/aurora-main/cmake/aurora_gx.cmake
++++ b/aurora-main/cmake/aurora_gx.cmake
+@@ -16,6 +16,7 @@ add_library(aurora_gx STATIC
+         ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/readback/gpu.cpp
+         ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/readback/readback.cpp
+         ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/recording.cpp
++        ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/dev_dump.cpp
+         ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/render_worker.cpp
+         ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/resource_cache.cpp
+         ${CMAKE_CURRENT_LIST_DIR}/../lib/gfx/dds_io.cpp
