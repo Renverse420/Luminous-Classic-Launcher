@@ -10,8 +10,8 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using WheelWizard.Shared;
 using WheelWizard.CustomDistributions;
+using WheelWizard.Shared;
 using WheelWizard.TrackUpdates;
 
 var bad = 0;
@@ -52,23 +52,40 @@ try
             File.WriteAllBytes(At(relative), data);
         }
         Dictionary<string, string> Hashes() =>
-            Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-                .ToDictionary(path => Path.GetRelativePath(folder, path).Replace('\\', '/'), path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
-        bool Same(Dictionary<string, string> a, Dictionary<string, string> b) => a.Count == b.Count && a.All(file => b.GetValueOrDefault(file.Key) == file.Value);
+            Directory
+                .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .ToDictionary(
+                    path => Path.GetRelativePath(folder, path).Replace('\\', '/'),
+                    path => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))
+                );
+        bool Same(Dictionary<string, string> a, Dictionary<string, string> b) =>
+            a.Count == b.Count && a.All(file => b.GetValueOrDefault(file.Key) == file.Value);
         static byte[] Data(int seed, int size)
         {
             var data = new byte[size];
             new Random(seed).NextBytes(data);
             return data;
         }
-        async Task<OperationResult> Install(TrackUpdate update, List<DistributionProgress>? told = null, CancellationTokenSource? stop = null, int stopAt = 50) =>
-            await tracks.InstallAsync(pack, update, new(new Tell(p =>
-            {
-                lock (server)
-                    told?.Add(p);
-                if (stop is not null && p.Percent >= stopAt)
-                    stop.Cancel();
-            }), stop?.Token ?? default));
+        async Task<OperationResult> Install(
+            TrackUpdate update,
+            List<DistributionProgress>? told = null,
+            CancellationTokenSource? stop = null,
+            int stopAt = 50
+        ) =>
+            await tracks.InstallAsync(
+                pack,
+                update,
+                new(
+                    new Tell(p =>
+                    {
+                        lock (server)
+                            told?.Add(p);
+                        if (stop is not null && p.Percent >= stopAt)
+                            stop.Cancel();
+                    }),
+                    stop?.Token ?? default
+                )
+            );
 
         // the pack as its beta's zip has it
         Put("Binaries/Version.txt", Encoding.ASCII.GetBytes("159\r\nBeta 159\r\n"));
@@ -88,11 +105,22 @@ try
         // update 1: a new track, a replaced one whose ghost goes, an arena with a space in its name and its song, two files with the same contents
         var one = new (string, byte[]?)[]
         {
-            ("/Binaries/Config.pul", Data(2, 101_000)), ("/Binaries/Arenas.pul", Data(3, 1936)), ("/Binaries/CupIcons.pul", Data(4, 4288)),
-            ("/Binaries/Tracks.txt", Encoding.ASCII.GetBytes("1 1A2B3C4D\n#159 2026-12-26\nTrack Update 1\n- New: A Track by Somebody\n- Removed: Another\n")),
-            ("/Race/Course/572.szs", Data(5, 9_500_000)), ("/Race/Course/3.szs", Data(6, 6_000_000)), ("/Experts/3_150.rkg", null), ("/Race/Course/7.szs", null),
-            ("/Race/Course/arena 2.szs", Data(7, 3_000_000)), ("/sound/strm/arena 2_n.brstm", Data(8, 4_000_000)), ("/sound/strm/arena 3_n.brstm", Data(8, 4_000_000)),
-            ("/Experts/572_150.rkg", Data(9, 6500)), ("/Race/Course/573.szs", []),
+            ("/Binaries/Config.pul", Data(2, 101_000)),
+            ("/Binaries/Arenas.pul", Data(3, 1936)),
+            ("/Binaries/CupIcons.pul", Data(4, 4288)),
+            (
+                "/Binaries/Tracks.txt",
+                Encoding.ASCII.GetBytes("1 1A2B3C4D\n#159 2026-12-26\nTrack Update 1\n- New: A Track by Somebody\n- Removed: Another\n")
+            ),
+            ("/Race/Course/572.szs", Data(5, 9_500_000)),
+            ("/Race/Course/3.szs", Data(6, 6_000_000)),
+            ("/Experts/3_150.rkg", null),
+            ("/Race/Course/7.szs", null),
+            ("/Race/Course/arena 2.szs", Data(7, 3_000_000)),
+            ("/sound/strm/arena 2_n.brstm", Data(8, 4_000_000)),
+            ("/sound/strm/arena 3_n.brstm", Data(8, 4_000_000)),
+            ("/Experts/572_150.rkg", Data(9, 6500)),
+            ("/Race/Course/573.szs", []),
         };
         server.Publish(1, one);
         var update = await tracks.FindAsync(pack);
@@ -101,7 +129,13 @@ try
         server.Asked.Clear();
         var clock = Stopwatch.StartNew();
         var result = await Install(update!, told);
-        Check("installs it", result.IsSuccess, result.IsSuccess ? $"{clock.ElapsedMilliseconds} ms, {told.Count} times progress, up to {told.Max(p => p.Percent)} %" : result.Error.Message);
+        Check(
+            "installs it",
+            result.IsSuccess,
+            result.IsSuccess
+                ? $"{clock.ElapsedMilliseconds} ms, {told.Count} times progress, up to {told.Max(p => p.Percent)} %"
+                : result.Error.Message
+        );
         var expected = new Dictionary<string, string>(before);
         void Expect((string Path, byte[]? Data)[] files)
         {
@@ -113,10 +147,21 @@ try
         }
         Expect(one);
         Check("every file is what it should be, nothing else changed", Same(Hashes(), expected), $"{Hashes().Count} files");
-        Check("the same contents were downloaded once", server.Asked.Count(path => path.Contains("/file/")) == 9, $"{server.Asked.Count(path => path.Contains("/file/"))} downloads");
+        Check(
+            "the same contents were downloaded once",
+            server.Asked.Count(path => path.Contains("/file/")) == 9,
+            $"{server.Asked.Count(path => path.Contains("/file/"))} downloads"
+        );
         Check("its downloads are gone", !Directory.Exists(Path.Combine(work, "Downloads", "Tracks")));
-        Check("the pack says so", tracks.GetInstalledNumber(pack) == 1 && tracks.GetInstalledText(pack).Entries is [{ Name: "Track Update 1", Changes.Count: 2 }]);
-        Check("what an SD card has to lose", tracks.GetGoneFiles(pack).Order().SequenceEqual(["Ghosts/Experts/3_150.rkg", "Tracks/573.szs", "Tracks/7.szs"]), string.Join(", ", tracks.GetGoneFiles(pack)));
+        Check(
+            "the pack says so",
+            tracks.GetInstalledNumber(pack) == 1 && tracks.GetInstalledText(pack).Entries is [{ Name: "Track Update 1", Changes.Count: 2 }]
+        );
+        Check(
+            "what an SD card has to lose",
+            tracks.GetGoneFiles(pack).Order().SequenceEqual(["Ghosts/Experts/3_150.rkg", "Tracks/573.szs", "Tracks/7.szs"]),
+            string.Join(", ", tracks.GetGoneFiles(pack))
+        );
         Check("finds nothing more", await tracks.FindAsync(pack) is null);
 
         // a damaged and a missing file come back
@@ -124,30 +169,55 @@ try
         File.WriteAllText(At("Tracks/arena 2.szs"), "damaged");
         server.Asked.Clear();
         result = await Install((await tracks.FindAsync(pack, evenIfInstalled: true))!);
-        Check("repairs two files and downloads only them", result.IsSuccess && Same(Hashes(), expected) && server.Asked.Count(path => path.Contains("/file/")) == 2);
+        Check(
+            "repairs two files and downloads only them",
+            result.IsSuccess && Same(Hashes(), expected) && server.Asked.Count(path => path.Contains("/file/")) == 2
+        );
 
         // update 2: things that go wrong first
         (string, byte[]?)[] two =
         [
-            .. one.Where(file => file.Item1 is not ("/Race/Course/3.szs" or "/Binaries/Tracks.txt" or "/Binaries/Config.pul" or "/Race/Course/572.szs")),
+            .. one.Where(file =>
+                file.Item1 is not ("/Race/Course/3.szs" or "/Binaries/Tracks.txt" or "/Binaries/Config.pul" or "/Race/Course/572.szs")
+            ),
             ("/Binaries/Config.pul", Data(23, 102_000)),
-            ("/Binaries/Tracks.txt", Encoding.ASCII.GetBytes("2 5E6F7A8B\n#159 2026-12-27\nTrack Update 2\n- Updated\n#159 2026-12-26\nTrack Update 1\n- New: A Track by Somebody\n- Removed: Another\n")),
-            ("/Race/Course/572.szs", Data(20, 9_000_000)), ("/Race/Course/3.szs", Data(13, 700_003)), ("/Race/Course/4.szs", Data(21, 5_000_000)),
-            ("/sound/strm/4_n.brstm", Data(22, 1_000_000)), ("/Race/Course/5.szs", null),
+            (
+                "/Binaries/Tracks.txt",
+                Encoding.ASCII.GetBytes(
+                    "2 5E6F7A8B\n#159 2026-12-27\nTrack Update 2\n- Updated\n#159 2026-12-26\nTrack Update 1\n- New: A Track by Somebody\n- Removed: Another\n"
+                )
+            ),
+            ("/Race/Course/572.szs", Data(20, 9_000_000)),
+            ("/Race/Course/3.szs", Data(13, 700_003)),
+            ("/Race/Course/4.szs", Data(21, 5_000_000)),
+            ("/sound/strm/4_n.brstm", Data(22, 1_000_000)),
+            ("/Race/Course/5.szs", null),
         ];
         server.Publish(2, two);
         update = (await tracks.FindAsync(pack))!;
         server.Mode = Mode.DamagedFile;
         result = await Install(update);
-        Check("a file that comes damaged: refused, the pack is as before", result.IsFailure && Same(Hashes(), expected), result.IsFailure ? result.Error.Message : "installed?!");
+        Check(
+            "a file that comes damaged: refused, the pack is as before",
+            result.IsFailure && Same(Hashes(), expected),
+            result.IsFailure ? result.Error.Message : "installed?!"
+        );
         server.Mode = Mode.CutOff;
         result = await Install(update);
-        Check("a connection that breaks off: the same", result.IsFailure && Same(Hashes(), expected), result.IsFailure ? result.Error.Message : "installed?!");
+        Check(
+            "a connection that breaks off: the same",
+            result.IsFailure && Same(Hashes(), expected),
+            result.IsFailure ? result.Error.Message : "installed?!"
+        );
         server.Mode = Mode.Fine;
         using (var stop = new CancellationTokenSource())
         {
             result = await Install(update, stop: stop);
-            Check("Cancel in the middle: the same", result.IsFailure && Same(Hashes(), expected), result.IsFailure ? result.Error.Message : "installed?!");
+            Check(
+                "Cancel in the middle: the same",
+                result.IsFailure && Same(Hashes(), expected),
+                result.IsFailure ? result.Error.Message : "installed?!"
+            );
         }
         Check("nothing is left of those tries", !Directory.Exists(Path.Combine(work, "Downloads", "Tracks")));
         // one of the last files can't change places: the track list and the tracks before it have already, and go back
@@ -161,7 +231,11 @@ try
             result = await Install(update);
             File.SetUnixFileMode(At("CTBRSTM"), mode);
         }
-        Check("a file in use, or a folder that can't be written to: every file is as before", result.IsFailure && Same(Hashes(), expected) && tracks.GetInstalledNumber(pack) == 1, result.IsFailure ? result.Error.Message.Replace(work, "<temp folder>") : "installed?!");
+        Check(
+            "a file in use, or a folder that can't be written to: every file is as before",
+            result.IsFailure && Same(Hashes(), expected) && tracks.GetInstalledNumber(pack) == 1,
+            result.IsFailure ? result.Error.Message.Replace(work, "<temp folder>") : "installed?!"
+        );
         Check("nothing is left next to the pack", !Directory.Exists(Path.Combine(root, "track-update")));
         Check("and it still finds it", await tracks.FindAsync(pack) is { Number: 2 });
 
@@ -169,7 +243,14 @@ try
         var half = Path.Combine(root, "track-update");
         Directory.CreateDirectory(Path.Combine(half, "old"));
         Directory.CreateDirectory(Path.Combine(half, "new"));
-        (string Path, bool WasThere, bool IsGone)[] plan = [("Binaries/Config.pul", true, false), ("Tracks/5.szs", true, true), ("Tracks/99.szs", false, false), ("CTBRSTM/99_n.brstm", false, false), ("Binaries/Tracks.txt", true, false)];
+        (string Path, bool WasThere, bool IsGone)[] plan =
+        [
+            ("Binaries/Config.pul", true, false),
+            ("Tracks/5.szs", true, true),
+            ("Tracks/99.szs", false, false),
+            ("CTBRSTM/99_n.brstm", false, false),
+            ("Binaries/Tracks.txt", true, false),
+        ];
         string InHalf(string relative)
         {
             var path = Path.Combine([half, .. relative.Split('/')]);
@@ -181,8 +262,21 @@ try
         File.Move(At("Tracks/5.szs"), InHalf("old/Tracks/5.szs"));
         Put("Tracks/99.szs", Data(31, 100));
         File.WriteAllBytes(InHalf("new/CTBRSTM/99_n.brstm"), Data(32, 100));
-        File.WriteAllText(Path.Combine(half, "plan.json"), System.Text.Json.JsonSerializer.Serialize(plan.Select(file => new { file.Path, file.WasThere, file.IsGone })));
-        Check("an installation that the power ended: the next look for tracks takes it back", await tracks.FindAsync(pack) is { Number: 2 } && Same(Hashes(), expected) && !Directory.Exists(half));
+        File.WriteAllText(
+            Path.Combine(half, "plan.json"),
+            System.Text.Json.JsonSerializer.Serialize(
+                plan.Select(file => new
+                {
+                    file.Path,
+                    file.WasThere,
+                    file.IsGone,
+                })
+            )
+        );
+        Check(
+            "an installation that the power ended: the next look for tracks takes it back",
+            await tracks.FindAsync(pack) is { Number: 2 } && Same(Hashes(), expected) && !Directory.Exists(half)
+        );
         result = await Install(update);
         Expect(two);
         Check("then update 2 goes in", result.IsSuccess && Same(Hashes(), expected) && tracks.GetInstalledNumber(pack) == 2);
@@ -191,11 +285,20 @@ try
         Check("an update signed by a stranger: not taken", await tracks.FindAsync(pack) is null);
         server.Mode = Mode.Silent;
         clock.Restart();
-        Check("a server that never answers: given up after 5 seconds", await tracks.FindAsync(pack) is null && clock.Elapsed.TotalSeconds is > 4 and < 8, $"{clock.Elapsed.TotalSeconds:0.0} s");
+        Check(
+            "a server that never answers: given up after 5 seconds",
+            await tracks.FindAsync(pack) is null && clock.Elapsed.TotalSeconds is > 4 and < 8,
+            $"{clock.Elapsed.TotalSeconds:0.0} s"
+        );
         server.Stop();
         clock.Restart();
-        Check("no server: at once", await tracks.FindAsync(pack) is null && clock.Elapsed.TotalSeconds < 4, $"{clock.Elapsed.TotalSeconds:0.0} s");
+        Check(
+            "no server: at once",
+            await tracks.FindAsync(pack) is null && clock.Elapsed.TotalSeconds < 4,
+            $"{clock.Elapsed.TotalSeconds:0.0} s"
+        );
         server.Mode = Mode.Fine;
+        await HomePage.Try(server, pack, work, Check);
     }
 }
 catch (Exception exception)
@@ -209,12 +312,21 @@ finally
 Console.WriteLine(bad == 0 ? "ALL FINE" : $"{bad} WRONG");
 return bad == 0 ? 0 : 1;
 
-internal enum Mode { Fine, Old, DamagedFile, CutOff, Silent }
+internal enum Mode
+{
+    Fine,
+    Old,
+    DamagedFile,
+    CutOff,
+    Silent,
+}
 
 /// <summary>The room server's part for track updates, as far as the launcher asks for it.</summary>
 internal sealed class PretendServer : IDisposable
 {
-    private readonly RSA _owner = RSA.Create(2048), _loginServer = RSA.Create(2048), _stranger = RSA.Create(2048);
+    private readonly RSA _owner = RSA.Create(2048),
+        _loginServer = RSA.Create(2048),
+        _stranger = RSA.Create(2048);
     private readonly Dictionary<string, byte[]> _files = [];
     private readonly int _port;
     private HttpListener? _listener;
@@ -244,8 +356,14 @@ internal sealed class PretendServer : IDisposable
             while (listener.IsListening)
             {
                 HttpListenerContext context;
-                try { context = await listener.GetContextAsync(); }
-                catch (Exception) { return; }
+                try
+                {
+                    context = await listener.GetContextAsync();
+                }
+                catch (Exception)
+                {
+                    return;
+                }
                 _ = Task.Run(() => Answer(context));
             }
         });
@@ -364,7 +482,9 @@ internal sealed class PretendServer : IDisposable
         BinaryPrimitives.WriteUInt32BigEndian(root.AsSpan(0x1C), (uint)list.Length);
         SHA256.HashData(list).CopyTo(root, 0x20);
         _files[$"/tracks/{_pack.Key}/revision/{number}"] = [.. Signed(root, manager), .. list];
-        _files[$"/tracks/{_pack.Key}"] = Encoding.UTF8.GetBytes($$"""{"pack":"{{_pack.Title}}","revision":{{number}},"name":"Track Update {{number}}","newestBeta":159}""");
+        _files[$"/tracks/{_pack.Key}"] = Encoding.UTF8.GetBytes(
+            $$"""{"pack":"{{_pack.Title}}","revision":{{number}},"name":"Track Update {{number}}","newestBeta":159}"""
+        );
     }
 }
 
@@ -377,9 +497,14 @@ internal sealed class Tell(Action<DistributionProgress> say) : IProgress<Distrib
 internal sealed class Said : ILoggerProvider, ILogger
 {
     public ILogger CreateLogger(string category) => this;
+
     public void Dispose() { }
-    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
     public bool IsEnabled(LogLevel level) => level >= LogLevel.Warning;
+
     public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception, Func<TState, Exception?, string> format)
     {
         if (IsEnabled(level))
@@ -390,20 +515,28 @@ internal sealed class Said : ILoggerProvider, ILogger
 /// <summary>No game is running.</summary>
 public class NoGame : DispatchProxy
 {
-    protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name == "get_IsGameRunning" ? false : throw new NotSupportedException(method.Name);
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        method!.Name == "get_IsGameRunning" ? false : throw new NotSupportedException(method.Name);
 }
 
 /// <summary>The launcher's folders, all below the temporary one.</summary>
 public class Paths : DispatchProxy
 {
-    public string Root = "", Folder = "", Work = "";
+    public string Root = "",
+        Folder = "",
+        Work = "",
+        Xml = "";
+    public PackDefinition? Active;
 
-    protected override object? Invoke(MethodInfo? method, object?[]? args) => method!.Name switch
-    {
-        "GetRootFolderPath" => Root,
-        "GetPackFolderPath" => Folder,
-        "GetDownloadFolderPath" => Path.Combine(Work, "Downloads"),
-        "ReadVersion" => new PackVersion(159, "Beta 159"),
-        var other => throw new NotSupportedException(other),
-    };
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        method!.Name switch
+        {
+            "GetRootFolderPath" => Root,
+            "GetPackFolderPath" => Folder,
+            "GetDownloadFolderPath" => Path.Combine(Work, "Downloads"),
+            "GetXmlFilePath" => Xml,
+            "get_ActivePack" => Active,
+            "ReadVersion" => new PackVersion(159, "Beta 159"),
+            var other => throw new NotSupportedException(other),
+        };
 }
