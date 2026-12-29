@@ -283,6 +283,16 @@ internal static class HomePage
             await Until(() => home.Status == WheelWizardStatus.NewTracks) && home.VersionText.EndsWith(" · Track Update 5 is out")
         );
 
+        // the drive with the pack is away for a moment: the page doesn't offer to install the pack
+        Directory.Move(root, root + " away");
+        await home.CheckForNewsAsync();
+        await Task.Delay(300);
+        Check(
+            "the pack's own drive is away while the button is Update: it stays",
+            home.Status == WheelWizardStatus.NewTracks && home.VersionText.EndsWith(" · Track Update 5 is out")
+        );
+        Directory.Move(root + " away", root);
+
         // somebody else brings them: "Launch on startup" does, before the game starts
         await tracks.InstallAsync(pack, (await tracks.FindAsync(pack))!, new());
         await home.CheckForNewsAsync();
