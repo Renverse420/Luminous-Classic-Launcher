@@ -1,3 +1,5 @@
+using System.IO.Abstractions;
+using Microsoft.Extensions.Logging;
 using Testably.Abstractions;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Launching;
@@ -6,6 +8,7 @@ using WheelWizard.Models.Enums;
 using WheelWizard.Settings;
 using WheelWizard.Shared;
 using WheelWizard.Shared.Calendar;
+using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.MessageTranslations;
 using WheelWizard.TrackUpdates;
 using WheelWizard.Views.Shell.ViewModels;
@@ -217,13 +220,35 @@ public class HomeViewModelTests
     {
         using var fixture = new Fixture();
         fixture.Launcher.FindNewTracks().Returns(Tracks(2));
-        fixture.Launcher.UpdateTracks(Arg.Any<TrackUpdate>()).Returns((OperationResult)Fail("a game or Dolphin is still open"));
+        fixture.Launcher.UpdateTracks(Arg.Any<TrackUpdate>()).Returns((OperationResult)Fail("Tracks/1.szs came damaged"));
         await fixture.Model.RefreshAsync();
 
         await fixture.Model.ExecuteMainAsync();
 
-        fixture.Presentation.Received(1).ShowError(Arg.Is<OperationError>(error => error.Message.Contains("Dolphin")));
+        fixture.Presentation.Received(1).ShowError(Arg.Is<OperationError>(error => error.Message.Contains("damaged")));
         Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+    }
+
+    [Fact]
+    public async Task TracksThatCameInAnotherWay_TakeTheOfferAway()
+    {
+        using var fixture = new Fixture();
+        fixture.TrackUpdates.GetInstalledNumber(Packs.Luminous).Returns(1);
+        fixture.Launcher.FindNewTracks().Returns(Tracks(2), null as TrackUpdate);
+        await fixture.Model.RefreshAsync();
+        Assert.Equal(WheelWizardStatus.NewTracks, fixture.Model.Status);
+        Assert.Equal("Beta 167 · Track Update 2 is out", fixture.Model.VersionText);
+
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.NewTracks, fixture.Model.Status);
+        await fixture.Launcher.Received(1).FindNewTracks();
+
+        // "Launch on startup" has brought them and started the game
+        fixture.TrackUpdates.GetInstalledNumber(Packs.Luminous).Returns(2);
+        await fixture.Model.CheckForNewsAsync();
+
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+        Assert.Equal("Beta 167, Track Update 2 · newest", fixture.Model.VersionText);
     }
 
     [Fact]
@@ -291,6 +316,63 @@ public class HomeViewModelTests
         Assert.Equal(WheelWizardStatus.OutOfDate, fixture.Model.Status);
     }
 
+    [Theory]
+    [InlineData(WheelWizardStatus.NoServerButInstalled)] // no internet for a moment, or GitHub's limit
+    [InlineData(WheelWizardStatus.ConfigNotFinished)] // the drive with the game isn't back yet after the computer slept
+    [InlineData(WheelWizardStatus.NoDolphinExtension)]
+    [InlineData(null)] // it threw
+    public async Task ALookWithoutAnAnswer_LeavesThePageAsItIs_AndIsRepeatedSooner(WheelWizardStatus? answer)
+    {
+        var time = new ManualTimeProvider();
+        using var fixture = new Fixture(time);
+        await fixture.Model.RefreshAsync();
+        var text = fixture.Model.VersionText;
+        fixture.Launcher.GetCurrentStatus().Returns(_ => answer is { } status ? Task.FromResult(status) : throw new IOException("gone"));
+        var changes = 0;
+        fixture.Model.PropertyChanged += (_, _) => changes++;
+        var looks = 1;
+
+        // ten minutes after the page was opened, then after 1, 2, 5, 10 and 10 more
+        foreach (var minutes in new[] { 10, 1, 2, 5, 10, 10 })
+        {
+            time.Seconds += 60 * minutes - 1;
+            await fixture.Model.CheckForNewsAsync();
+            await fixture.Launcher.Received(looks).GetCurrentStatus();
+            time.Seconds++;
+            await fixture.Model.CheckForNewsAsync();
+            await fixture.Launcher.Received(++looks).GetCurrentStatus();
+        }
+
+        Assert.Equal(0, changes);
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+        Assert.Equal(text, fixture.Model.VersionText);
+        Assert.True(fixture.Model.CanExecuteMain);
+
+        // the answer is back, and with it a new beta
+        answer = WheelWizardStatus.OutOfDate;
+        time.Seconds += 600;
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.OutOfDate, fixture.Model.Status);
+    }
+
+    [Fact]
+    public async Task APageThatWasOpenedOffline_LooksAgainAfterAMinute()
+    {
+        var time = new ManualTimeProvider();
+        using var fixture = new Fixture(time);
+        fixture.Launcher.GetCurrentStatus().Returns(WheelWizardStatus.NoServerButInstalled);
+        await fixture.Model.RefreshAsync();
+        Assert.Equal(WheelWizardStatus.NoServerButInstalled, fixture.Model.Status);
+        fixture.Launcher.GetCurrentStatus().Returns(WheelWizardStatus.Ready);
+
+        time.Seconds = 59;
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.NoServerButInstalled, fixture.Model.Status);
+        time.Seconds = 60;
+        await fixture.Model.CheckForNewsAsync();
+        Assert.Equal(WheelWizardStatus.Ready, fixture.Model.Status);
+    }
+
     private sealed class ManualTimeProvider : TimeProvider
     {
         public long Seconds { get; set; }
@@ -305,6 +387,7 @@ public class HomeViewModelTests
         public ISettingsManager Settings { get; } = Substitute.For<ISettingsManager>();
         public IDolphinLaunchService Dolphin { get; } = Substitute.For<IDolphinLaunchService>();
         public IHomePresentation Presentation { get; } = Substitute.For<IHomePresentation>();
+        public ITrackUpdateService TrackUpdates { get; } = Substitute.For<ITrackUpdateService>();
         public HomeViewModel Model { get; }
 
         public Fixture(TimeProvider? time = null)
@@ -314,17 +397,28 @@ public class HomeViewModelTests
             Launcher.GameTitle.Returns("Luminous Redux");
             var paths = Substitute.For<ICustomDistributionPaths>();
             paths.ActivePack.Returns(Packs.Luminous);
+            paths.GetXmlFilePath(Packs.Luminous).Returns("pack.xml");
+            paths.ReadVersion(Packs.Luminous).Returns(new PackVersion(167, "Beta 167"));
+            var files = Substitute.For<IFileSystem>();
+            files.File.Exists("pack.xml").Returns(true);
+            var distributions = Substitute.For<ICustomDistributionSingletonService>();
+            distributions
+                .Get(Packs.Luminous)
+                .Returns(
+                    new PackDistribution(
+                        Packs.Luminous,
+                        files,
+                        Substitute.For<ILogger<PackDistribution>>(),
+                        Settings,
+                        Substitute.For<IDownloadService>(),
+                        paths,
+                        Substitute.For<IPackReleaseService>(),
+                        TrackUpdates
+                    )
+                );
             Launcher.GetCurrentStatus().Returns(WheelWizardStatus.Ready);
             Settings.PathsSetupCorrectly().Returns(true);
-            Model = new HomeViewModel(
-                provider,
-                paths,
-                Substitute.For<ICustomDistributionSingletonService>(),
-                Dolphin,
-                Settings,
-                Presentation,
-                time ?? new ElapsedTimeProvider()
-            );
+            Model = new HomeViewModel(provider, paths, distributions, Dolphin, Settings, Presentation, time ?? new ElapsedTimeProvider());
         }
 
         public void Dispose() => Model.Dispose();
