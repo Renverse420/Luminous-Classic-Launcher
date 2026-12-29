@@ -48,6 +48,7 @@ public sealed class NativeStatusTests : IDisposable
         var files = new RealFileSystem();
         var paths = new CustomDistributionPaths(location, files, settings);
         var downloads = Substitute.For<IDownloadService>();
+        downloads.DownloadAsync(default!, default!).ReturnsForAnyArgs(new OperationError { Message = "no connection" });
         var distributions = new CustomDistributionSingletonService(
             files,
             NullLoggerFactory.Instance,
@@ -243,21 +244,35 @@ public sealed class NativeStatusTests : IDisposable
     private string Postponed => Path.Combine(_root, "Native", "Luminous", "postponed.txt");
 
     /// <summary>
-    /// A download that didn't come, or was cancelled, says nothing about the next one: it is asked about again at the launcher's next start. When
-    /// WiiCompiled is there and this computer can't build with it, trying that at every start would help nobody.
+    /// A build that had no connection, or was cancelled, says nothing about the next one: it is tried again at the launcher's next start. When the
+    /// translator or the compiler can't do it on this computer, trying that at every start would help nobody.
     /// </summary>
     [WindowsTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ABuildThatFailed_IsPutOffForGood_OnlyWhenTheDownloadIsThere(bool isThere)
+    [InlineData(NoConnection, "no connection", false)]
+    [InlineData(Cancelled, "was cancelled", false)]
+    [InlineData(TheTranslatorStops, "stopped with exit code", true)]
+    [InlineData(TheTranslatorIsGone, "The native build failed: ", true)]
+    public async Task ABuildThatFailed_IsPutOffForGood_OnlyWhenThisComputerCantDoIt(string why, string message, bool isForGood)
     {
-        if (isThere)
+        if (why != NoConnection)
             PutWorkspace();
-        Assert.True((await _native.BuildAsync(Packs.Luminous, new(CancellationToken: new(canceled: !isThere)))).IsFailure);
+        if (why == TheTranslatorStops)
+        {
+            // A program that can't do anything with a translator's arguments
+            var translator = Put($"{Toolkit}/Translator/Translator.Cli.exe", "");
+            File.Copy(Path.Combine(Environment.SystemDirectory, "where.exe"), translator, overwrite: true);
+        }
+        var result = await _native.BuildAsync(Packs.Luminous, new(CancellationToken: new(canceled: why == Cancelled)));
+        Assert.Contains(message, result.Error!.Message);
         Assert.Equal(NativeBuildState.Ready, Status().Item1);
         TheLauncherIsStartedAgain();
-        Assert.Equal(isThere ? NativeBuildState.Ready : NativeBuildState.Outdated, Status().Item1);
+        Assert.Equal(isForGood ? NativeBuildState.Ready : NativeBuildState.Outdated, Status().Item1);
     }
+
+    private const string NoConnection = "no connection";
+    private const string Cancelled = "cancelled";
+    private const string TheTranslatorStops = "the translator stops";
+    private const string TheTranslatorIsGone = "the translator is gone";
 
     /// <summary>
     /// A new login code of Retro WFC: the game is built again, as before. Who doesn't want that, or can't, still plays, and is told. A build that only
@@ -520,6 +535,7 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Equal(["NAND"], Directory.GetFileSystemEntries(Path.Combine(_root, "Native")).Select(Path.GetFileName));
     }
 
+    private const string Toolkit = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/Toolkit";
     private const string Workspace = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/BuildWorkspace";
     private const string Marker = $"Native/WiiCompiled/{NativeToolkitRelease.Tag}/complete.txt";
 

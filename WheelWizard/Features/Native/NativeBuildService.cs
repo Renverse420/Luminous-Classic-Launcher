@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -6,11 +7,13 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Testably.Abstractions;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
+using WheelWizard.Shared.IO;
 using WheelWizard.Shared.Processes;
 
 namespace WheelWizard.Native;
@@ -92,7 +95,7 @@ public interface INativeBuildService
 
     /// <summary>
     /// Downloads and unpacks WiiCompiled once, extracts the disc once, then translates and compiles the pack. When that fails or is cancelled, the game
-    /// that was there stays, and <see cref="Postpone"/> applies; just until the launcher is closed when it may work at the next start.
+    /// that was there stays, and counts as ready until the launcher is closed; for good (<see cref="Postpone"/>) when this computer can't do it.
     /// </summary>
     Task<OperationResult> BuildAsync(PackDefinition pack, DistributionOperation operation);
 
@@ -175,6 +178,9 @@ public sealed partial class NativeBuildService(
     private static readonly TimeSpan LoginDownloadTime = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan LoginCheckEvery = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan DlssRetryEvery = TimeSpan.FromMinutes(10);
+
+    /// <summary>About what a pack's build folder takes. With less room than that after a build that failed, a full disk may have been the reason.</summary>
+    private const long RoomForABuild = 1_000_000_000;
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
@@ -552,10 +558,15 @@ public sealed partial class NativeBuildService(
             var result = await BuildNowAsync(pack, operation);
             if (result.IsSuccess)
                 _staysAsBuilt.TryRemove(pack.Id, out _);
-            else if (HasToolkit && ReadBuildInfo(pack) is { } info && IsOlder(info))
+            else if (
+                result.Error is ToolStopped
+                && !new RealFileSystem().LacksSpace(FolderPath, RoomForABuild)
+                && ReadBuildInfo(pack) is { } info
+                && IsOlder(info)
+            )
                 Postpone(pack); // this computer can't build it in the newer way, and would fail at every start
             else
-                PostponeUntilClosed(pack); // what was in the way may be gone at the next start: no connection, a full disk
+                PostponeUntilClosed(pack); // cancelled, or what was in the way may be gone at the next start: no connection, a full disk
             return result;
         }
         finally
@@ -599,6 +610,11 @@ public sealed partial class NativeBuildService(
     }
 
     private static OperationError Failed(Exception ex) => new() { Message = $"The native build failed: {ex.Message}", Exception = ex };
+
+    /// <summary>The translator or the compiler stopped with an error, or can't be started: what one of them can't do now, it can't at the next start.</summary>
+    private sealed class ToolStopped : OperationError;
+
+    private static OperationError Stopped(OperationError error) => new ToolStopped { Message = error.Message, Exception = error.Exception };
 
     /// <summary>
     /// Makes the game. A build that fails is tried once more right away: what is compiled already stays, so that takes little time, and what was in
@@ -981,7 +997,7 @@ public sealed partial class NativeBuildService(
             translated = await TranslateAsync(null);
         }
         if (translated.IsFailure)
-            return translated.Error;
+            return Stopped(translated.Error);
 
         // 3. Configure and compile
         var build = BuildDir(pack);
@@ -1046,7 +1062,7 @@ public sealed partial class NativeBuildService(
             }
         );
         if (compiled.IsFailure)
-            return compiled.Error;
+            return Stopped(compiled.Error);
 
         return new NativeBuildInfo(
             NativeToolkitRelease.Tag,
@@ -1159,7 +1175,14 @@ public sealed partial class NativeBuildService(
                 return;
             lock (writeLock)
             {
-                writer.WriteLine(line);
+                try
+                {
+                    writer.WriteLine(line);
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+                {
+                    // A full disk, or cancelled just now. On this thread nobody would catch it, and the launcher would end
+                }
                 tail.Enqueue(line);
                 if (tail.Count > 12)
                     tail.Dequeue();
@@ -1171,7 +1194,14 @@ public sealed partial class NativeBuildService(
         using var process = new Process { StartInfo = start };
         process.OutputDataReceived += (_, e) => Line(e.Data);
         process.ErrorDataReceived += (_, e) => Line(e.Data);
-        process.Start();
+        try
+        {
+            process.Start();
+        }
+        catch (Win32Exception ex)
+        {
+            return Failed(ex); // it is gone, or a virus scanner doesn't let it start
+        }
         Tools.Add(process);
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
