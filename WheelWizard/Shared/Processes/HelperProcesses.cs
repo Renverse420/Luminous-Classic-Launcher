@@ -14,14 +14,15 @@ public sealed class HelperProcesses : IDisposable
     private const int ExtendedLimits = 9;
     private const uint KillOnClose = 0x2000;
 
-    private readonly SafeFileHandle? _job;
+    private SafeFileHandle? _job = NewJob();
 
-    public HelperProcesses()
+    private static SafeFileHandle? NewJob()
     {
         if (!OperatingSystem.IsWindows())
-            return;
-        _job = CreateJobObjectW(IntPtr.Zero, null);
-        SetInformationJobObject(_job, ExtendedLimits, new Limits { Flags = KillOnClose }, Marshal.SizeOf<Limits>());
+            return null;
+        var job = CreateJobObjectW(IntPtr.Zero, null);
+        SetInformationJobObject(job, ExtendedLimits, new Limits { Flags = KillOnClose }, Marshal.SizeOf<Limits>());
+        return job;
     }
 
     /// <summary>To be called right after the program's start: what it has started before then isn't in the group.</summary>
@@ -33,12 +34,13 @@ public sealed class HelperProcesses : IDisposable
 
     /// <summary>
     /// Ends them all at once, on Windows. <see cref="Process.Kill(bool)"/> goes from one program to those it has started, and there it leaves some behind now
-    /// and then when they are many: compilers that go on until their files are done.
+    /// and then when they are many: compilers that go on until their files are done. The next ones get a group of their own: right after its end, Windows
+    /// doesn't always take new programs into the old one.
     /// </summary>
     public void EndAll()
     {
-        if (_job is not null)
-            TerminateJobObject(_job, 1);
+        _job?.Dispose();
+        _job = NewJob();
     }
 
     public void Dispose() => _job?.Dispose();
@@ -59,7 +61,4 @@ public sealed class HelperProcesses : IDisposable
 
     [DllImport("kernel32.dll")]
     private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
 }

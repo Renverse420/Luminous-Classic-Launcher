@@ -8,7 +8,11 @@ public static class TrackUpdateExtensions
     {
         services.AddHttpClient(
             TrackUpdateService.ClientName,
-            client => client.DefaultRequestHeaders.UserAgent.ParseAdd("LuminousClassicLauncher")
+            client =>
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("LuminousClassicLauncher");
+                client.Timeout = TimeSpan.FromSeconds(30);
+            }
         );
         services.AddSingleton<ITrackUpdateService, TrackUpdateService>();
         return services;
