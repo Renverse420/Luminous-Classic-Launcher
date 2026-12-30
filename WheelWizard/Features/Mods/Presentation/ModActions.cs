@@ -54,7 +54,15 @@ public sealed class ModActions(
                 var installed = await gameBanana.InstallAsync(
                     mod,
                     file,
-                    new Progress<DownloadProgress>(step => window.UpdateProgress(step.Percentage)),
+                    new Progress<DownloadProgress>(step =>
+                    {
+                        if (step.Retrying)
+                            window.SetNote(step.RetryNote);
+                        else
+                            window.UpdateProgress(step.Percentage);
+                        if (step.IsComplete)
+                            window.EndDownload().SetExtraText(t("mods.unpacking"));
+                    }),
                     cancel
                 );
                 if (installed.IsSuccess && mod.PictureUrls.Count > 0 && await pictures.GetAsync(mod.PictureUrls[0]) is { } picture)

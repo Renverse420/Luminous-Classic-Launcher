@@ -2,7 +2,7 @@ using WheelWizard.Shared.Downloads;
 
 namespace WheelWizard.CustomDistributions;
 
-/// <param name="TotalBytes">The size of the download that runs; 0 when it is over.</param>
+/// <param name="TotalBytes">The size of the download that runs; 0 when it is over, and the window's title is its own again.</param>
 /// <param name="Note">Stands where the speed and the time are, until the next percent.</param>
 public sealed record DistributionProgress(
     string? Message = null,

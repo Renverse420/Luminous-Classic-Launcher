@@ -94,6 +94,8 @@ public sealed class UpdatePresentation(IRuntimeEnvironment environment) : IUpdat
                 }
                 window.SetGoal((update.TotalBytes ?? -1) / (1024d * 1024d));
                 window.UpdateProgress(update.Percentage);
+                if (update.IsComplete)
+                    window.EndDownload();
             });
             try
             {

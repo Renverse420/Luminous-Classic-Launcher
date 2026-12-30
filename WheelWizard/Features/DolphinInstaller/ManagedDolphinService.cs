@@ -355,7 +355,9 @@ public sealed class ManagedDolphinService(
                 artifact.Url,
                 archivePath,
                 useExactPath: true,
-                new Progress<DownloadProgress>(value => progress?.Report(new(downloadingText, value.Percentage * 7 / 10))),
+                new Progress<DownloadProgress>(value =>
+                    progress?.Report(new(value.Retrying ? value.RetryNote : downloadingText, value.Percentage * 7 / 10))
+                ),
                 cancellationToken
             );
             if (download.IsFailure)

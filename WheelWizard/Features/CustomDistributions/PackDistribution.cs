@@ -204,7 +204,7 @@ public sealed class PackDistribution(
         if (extracted.IsFailure)
             return extracted;
 
-        operation.Report(new(Message: $"Installing {label}"));
+        operation.Report(new(Message: $"Installing {label}", TotalBytes: 0));
         var moved = await Task.Run(() => MoveIntoRoot(extractFolder, extracted.Value, replaceAll), operation.CancellationToken);
         DeleteFolder(extractFolder);
         if (moved.IsFailure)
