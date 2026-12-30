@@ -26,8 +26,11 @@ public partial class ProgressWindow : ModalContent
     private readonly Stopwatch _stopwatch = new();
     private readonly object _progressLock = new();
     private int _progress = 0;
+    private int _clockStart = 0; // the percent it started at: a download can go on in the middle
     private double? _totalMb = null;
     private readonly DispatcherTimer _updateTimer;
+    private readonly string _title;
+    private string? _note;
     private CancellationTokenSource? _downloadCancellationTokenSource;
     private double? _smoothedRemainingSeconds;
     private double _lastEstimateUpdateSeconds;
@@ -41,7 +44,8 @@ public partial class ProgressWindow : ModalContent
         : base(windowTitle)
     {
         InitializeComponent();
-        GoalTextBlock.Text = string.IsNullOrWhiteSpace(windowTitle) || windowTitle == "Progress Window" ? t("state.loading") : windowTitle;
+        _title = string.IsNullOrWhiteSpace(windowTitle) || windowTitle == "Progress Window" ? t("state.loading") : windowTitle;
+        GoalTextBlock.Text = _title;
         CancelAction = RequestCancellation;
         _updateTimer = new();
         _updateTimer.Interval = TimeSpan.FromMilliseconds(100); // Update every 100ms
@@ -51,14 +55,20 @@ public partial class ProgressWindow : ModalContent
     protected override void BeforeOpen()
     {
         StartLoadingScene();
+        RestartClock();
+        _updateTimer.Start();
+    }
+
+    /// <summary>The speed and the time left are those of the step that runs, not of the whole time that the window is open.</summary>
+    private void RestartClock(int progress = 0)
+    {
         lock (_progressLock)
         {
             _smoothedRemainingSeconds = null;
             _lastEstimateUpdateSeconds = 0;
+            _clockStart = progress;
+            _stopwatch.Restart();
         }
-
-        _stopwatch.Restart();
-        _updateTimer.Start();
     }
 
     protected override void BeforeClose()
@@ -74,13 +84,18 @@ public partial class ProgressWindow : ModalContent
 
     private void InternalUpdate()
     {
-        var elapsedSeconds = _stopwatch.Elapsed.TotalSeconds;
+        double elapsedSeconds;
         int progress;
+        int done;
         double? remainingSeconds;
+        string? note;
         lock (_progressLock)
         {
+            elapsedSeconds = _stopwatch.Elapsed.TotalSeconds;
             remainingSeconds = EstimateRemainingSeconds(elapsedSeconds);
             progress = _progress;
+            done = _progress - _clockStart;
+            note = _note;
         }
 
         var remainingText = remainingSeconds is null ? t("state.unknown") : tTime((int)Math.Ceiling(remainingSeconds.Value));
@@ -89,11 +104,11 @@ public partial class ProgressWindow : ModalContent
 
         if (_totalMb != null && elapsedSeconds > 0)
         {
-            var downloadedMb = (progress / 100.0) * (double)_totalMb;
+            var downloadedMb = (done / 100.0) * (double)_totalMb;
             bottomText = $"{t("attribute.speed")}: {downloadedMb / elapsedSeconds:F2} MB/s | {bottomText}";
         }
 
-        LiveTextBlock.Text = bottomText;
+        LiveTextBlock.Text = note ?? bottomText;
         PercentTextBlock.Text = $"{progress} %";
         ProgressBar.Value = progress;
         UpdateLoadingScene();
@@ -112,10 +127,31 @@ public partial class ProgressWindow : ModalContent
         return this;
     }
 
+    /// <summary>A download of this size runs now. It is told with every piece of it that comes.</summary>
     public ProgressWindow SetGoal(double megaBytes)
     {
+        if (_totalMb == megaBytes)
+            return this;
         _totalMb = megaBytes;
         GoalTextBlock.Text = t("progress.downloading_mb", new { megabytes = $"{megaBytes:F2}" });
+        RestartClock();
+        return this;
+    }
+
+    /// <summary>The download is over: its size and its speed say nothing about what comes now.</summary>
+    public ProgressWindow EndDownload()
+    {
+        _totalMb = null;
+        GoalTextBlock.Text = _title;
+        RestartClock();
+        return this;
+    }
+
+    /// <summary>Stands where the speed and the time are until <see cref="UpdateProgress"/>, such as that a download tries again.</summary>
+    public ProgressWindow SetNote(string note)
+    {
+        lock (_progressLock)
+            _note = note;
         return this;
     }
 
@@ -131,7 +167,14 @@ public partial class ProgressWindow : ModalContent
     {
         var clampedProgress = Math.Clamp(progress, 0, 100);
         lock (_progressLock)
+        {
+            if (_note is not null)
+                RestartClock(clampedProgress); // the time in which nothing came says nothing about the speed
+            else if (clampedProgress < _progress)
+                RestartClock(); // another step
             _progress = clampedProgress;
+            _note = null;
+        }
         // No need to call InternalUpdate directly, it's handled by the timer
     }
 
@@ -139,15 +182,18 @@ public partial class ProgressWindow : ModalContent
     {
         if (_progress >= 100)
             return 0;
-        if (elapsedSeconds < EtaWarmupSeconds || _progress <= 0)
+        var done = _progress - _clockStart;
+        if (elapsedSeconds < EtaWarmupSeconds || done <= 0)
             return null;
 
         // Whole-operation progress remains useful when a backend reports only a few, unevenly
         // spaced updates. The small uncertainty floor prevents an early jump to a few seconds when
-        // a setup phase begins at an already-weighted percentage.
+        // a setup phase begins at an already-weighted percentage. A download comes evenly, and needs none.
         var remainingProgress = 100 - _progress;
-        var averageRemainingSeconds = elapsedSeconds * remainingProgress / _progress;
-        var rawRemainingSeconds = Math.Max(averageRemainingSeconds, remainingProgress * InitialSecondsPerRemainingPercent);
+        var averageRemainingSeconds = elapsedSeconds * remainingProgress / done;
+        var rawRemainingSeconds = _totalMb is null
+            ? Math.Max(averageRemainingSeconds, remainingProgress * InitialSecondsPerRemainingPercent)
+            : averageRemainingSeconds;
         if (!double.IsFinite(rawRemainingSeconds) || rawRemainingSeconds < 0)
             return null;
 
@@ -158,6 +204,7 @@ public partial class ProgressWindow : ModalContent
         else
         {
             var updateSeconds = Math.Max(0, elapsedSeconds - _lastEstimateUpdateSeconds);
+            _smoothedRemainingSeconds = Math.Max(0, _smoothedRemainingSeconds.Value - updateSeconds); // that much less is left already
             var smoothingSeconds =
                 rawRemainingSeconds > _smoothedRemainingSeconds ? EtaIncreaseSmoothingSeconds : EtaDecreaseSmoothingSeconds;
             var weight = 1 - Math.Exp(-updateSeconds / smoothingSeconds);

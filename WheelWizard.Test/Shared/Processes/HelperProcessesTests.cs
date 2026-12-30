@@ -6,7 +6,14 @@ namespace WheelWizard.Test.Shared.Processes;
 public class HelperProcessesTests
 {
     [WindowsFact]
-    public async Task TheyEndWithTheirGroup_AndWhatTheyStartedToo()
+    public async Task TheyEndTogether_AndWhatTheyStartedToo()
+    {
+        var group = new HelperProcesses();
+        await RunUntilAsync(group, group.EndAll); // Cancel; the next build uses the same group again
+        await RunUntilAsync(group, group.Dispose); // the launcher is closed
+    }
+
+    private static async Task RunUntilAsync(HelperProcesses group, Action theEnd)
     {
         // As CMake does with Ninja: it starts another program and waits for it, here once it is told to
         using var helper = Process.Start(
@@ -18,7 +25,6 @@ public class HelperProcessesTests
                 RedirectStandardOutput = true,
             }
         )!;
-        var group = new HelperProcesses();
         group.Add(helper);
         await helper.StandardInput.WriteLineAsync("now");
         var line = await helper.StandardOutput.ReadLineAsync();
@@ -27,7 +33,7 @@ public class HelperProcessesTests
         Assert.NotNull(line);
         Assert.False(helper.HasExited);
 
-        group.Dispose();
+        theEnd();
 
         // Both write into the same output, so it ends with the last one
         await helper.StandardOutput.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(30));

@@ -89,7 +89,7 @@ public sealed class PackLauncher(
         if (cancelled)
         {
             if (stillPlays)
-                presentation.Warn($"Nothing new was built. Play starts {pack.Title} as it was built before.");
+                presentation.Warn($"Nothing new was built. Play starts {pack.Title} as it was built before, until the launcher is closed.");
             return Ok();
         }
         if (!stillPlays)

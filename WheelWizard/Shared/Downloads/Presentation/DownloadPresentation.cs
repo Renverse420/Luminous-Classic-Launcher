@@ -43,7 +43,7 @@ public static class DownloadPresentation
         var progress = new Progress<DownloadProgress>(value =>
         {
             if (value.Retrying)
-                window.SetExtraText($"Retrying... Attempt {value.Attempt}");
+                window.SetNote(value.RetryNote);
             else
             {
                 window.SetGoal((value.TotalBytes ?? -1) / (1024d * 1024d));
