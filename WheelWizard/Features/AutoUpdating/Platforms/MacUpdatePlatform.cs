@@ -53,7 +53,7 @@ public sealed class MacUpdatePlatform(
     }
 
     public async Task<OperationResult> ExecuteUpdateAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default
     )
@@ -76,11 +76,9 @@ public sealed class MacUpdatePlatform(
                 );
 
             var image = fileSystem.Path.Combine(workFolder, "update.dmg");
-            progress?.Report(new DownloadProgress(0, null));
-            var download = await downloads.DownloadAsync(downloadUrl, image, true, progress, cancellationToken);
+            var download = await downloads.DownloadUpdateAsync(fileSystem, update, image, progress, cancellationToken);
             if (download.IsFailure)
-                return download.Error;
-            cancellationToken.ThrowIfCancellationRequested();
+                return download;
 
             var newApp = fileSystem.Path.Combine(workFolder, AppName);
             var copy = await Task.Run(() => CopyAppFromImage(image, newApp), cancellationToken);

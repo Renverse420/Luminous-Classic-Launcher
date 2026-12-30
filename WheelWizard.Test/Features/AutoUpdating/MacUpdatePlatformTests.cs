@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO.Abstractions;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions;
 using Testably.Abstractions.Testing;
@@ -15,7 +17,15 @@ namespace WheelWizard.Test.Features.AutoUpdating;
 
 public class MacUpdatePlatformTests
 {
-    private const string Url = "https://example.test/LuminousClassicLauncher_macOS_arm64.dmg";
+    private const string Name = "LuminousClassicLauncher_macOS_arm64.dmg";
+
+    private static GithubAsset Update(string? content = null) =>
+        new()
+        {
+            Name = Name,
+            BrowserDownloadUrl = $"https://example.test/{Name}",
+            Digest = content is null ? null : $"sha256:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)))}",
+        };
 
     [Theory]
     [InlineData(Architecture.Arm64, "LuminousClassicLauncher_macOS_arm64.dmg")]
@@ -50,7 +60,7 @@ public class MacUpdatePlatformTests
     {
         var fixture = new Fixture();
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Url)).IsSuccess);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update("image"))).IsSuccess);
 
         Assert.Equal("new", fixture.InstalledVersion);
         Received.InOrder(() =>
@@ -72,13 +82,14 @@ public class MacUpdatePlatformTests
         var fixture = new Fixture();
         fixture.Fs.Directory.CreateDirectory($"{Fixture.WorkFolder}/previous.app/Contents");
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Url)).IsSuccess);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsSuccess);
 
         Assert.Equal("new", fixture.InstalledVersion);
     }
 
     [Theory]
     [InlineData("download")]
+    [InlineData("checksum")]
     [InlineData("hdiutil attach")]
     [InlineData("ditto")]
     [InlineData("codesign")]
@@ -87,11 +98,11 @@ public class MacUpdatePlatformTests
     {
         var fixture = new Fixture { Failing = failing };
 
-        var result = await fixture.Platform.ExecuteUpdateAsync(Url);
+        var result = await fixture.Platform.ExecuteUpdateAsync(Update(failing == "checksum" ? "another image" : "image"));
 
         Assert.True(result.IsFailure);
         fixture.AssertNothingChanged();
-        if (failing is not ("download" or "hdiutil attach"))
+        if (failing is not ("download" or "checksum" or "hdiutil attach"))
             Assert.Contains(fixture.ToolCalls, call => call.StartsWith("hdiutil detach "));
     }
 
@@ -101,7 +112,7 @@ public class MacUpdatePlatformTests
         var fixture = new Fixture();
         fixture.Fs.Intercept.Creating(FileSystemTypes.Directory, _ => throw new IOException("Read-only file system"));
 
-        var result = await fixture.Platform.ExecuteUpdateAsync(Url);
+        var result = await fixture.Platform.ExecuteUpdateAsync(Update());
 
         Assert.True(result.IsFailure);
         Assert.Contains("move it to the Applications folder", result.Error.Message);
@@ -120,7 +131,7 @@ public class MacUpdatePlatformTests
             change => change.ChangeType == WatcherChangeTypes.Renamed && change.OldPath == refusedMove
         );
 
-        var result = await fixture.Platform.ExecuteUpdateAsync(Url);
+        var result = await fixture.Platform.ExecuteUpdateAsync(Update());
 
         Assert.True(result.IsFailure);
         Assert.Contains("did not let the launcher replace itself", result.Error.Message);
@@ -133,7 +144,7 @@ public class MacUpdatePlatformTests
         var fixture = new Fixture();
         fixture.Processes.When(value => value.Start(Arg.Any<ProcessStartInfo>())).Do(_ => throw new IOException("blocked"));
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Url)).IsFailure);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsFailure);
 
         Assert.Equal("old", fixture.InstalledVersion);
         Assert.False(fixture.Fs.Directory.Exists(Fixture.WorkFolder));
@@ -148,7 +159,7 @@ public class MacUpdatePlatformTests
         fixture.DuringDownload = cancellation.Cancel;
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => fixture.Platform.ExecuteUpdateAsync(Url, cancellationToken: cancellation.Token)
+            () => fixture.Platform.ExecuteUpdateAsync(Update(), cancellationToken: cancellation.Token)
         );
 
         fixture.AssertNothingChanged();
@@ -160,7 +171,7 @@ public class MacUpdatePlatformTests
         var fixture = new Fixture();
         fixture.Application.ExecutablePath.Returns("/Users/player/LuminousClassicLauncher");
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Url)).IsFailure);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsFailure);
 
         Assert.Empty(fixture.Downloads.ReceivedCalls());
     }
@@ -189,7 +200,13 @@ public class MacUpdatePlatformTests
             fixture.Application.When(application => application.Exit(0)).Do(_ => launcher.Kill());
             var downloads = Substitute.For<IDownloadService>();
             downloads
-                .DownloadAsync(Url, Arg.Any<string>(), true, Arg.Any<IProgress<DownloadProgress>>(), Arg.Any<CancellationToken>())
+                .DownloadAsync(
+                    Update().BrowserDownloadUrl,
+                    Arg.Any<string>(),
+                    true,
+                    Arg.Any<IProgress<DownloadProgress>>(),
+                    Arg.Any<CancellationToken>()
+                )
                 .Returns(call =>
                 {
                     files.File.Copy(image, call.ArgAt<string>(1));
@@ -205,7 +222,7 @@ public class MacUpdatePlatformTests
                 NullLogger<MacUpdatePlatform>.Instance
             );
 
-            var result = await platform.ExecuteUpdateAsync(Url);
+            var result = await platform.ExecuteUpdateAsync(Update());
 
             Assert.True(result.IsSuccess, result.Error?.Message);
             var workFolder = files.Path.Combine(root, "Applications", MacUpdatePlatform.WorkFolderName);

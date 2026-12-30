@@ -22,7 +22,7 @@ public class AutoUpdaterTests
         await fixture.Presentation.Received(1).ConfirmUpdateAsync("2.0.0", "1.0.0");
         await fixture
             .Platform.DidNotReceive()
-            .ExecuteUpdateAsync(Arg.Any<string>(), Arg.Any<IProgress<DownloadProgress>>(), Arg.Any<CancellationToken>());
+            .ExecuteUpdateAsync(Arg.Any<GithubAsset>(), Arg.Any<IProgress<DownloadProgress>>(), Arg.Any<CancellationToken>());
         await fixture
             .Presentation.DidNotReceive()
             .RunUpdateAsync(Arg.Any<Func<IProgress<DownloadProgress>, CancellationToken, Task<OperationResult>>>());
@@ -35,7 +35,7 @@ public class AutoUpdaterTests
         fixture.Releases([Release("v2.0.0")]);
         fixture.Presentation.ConfirmUpdateAsync("2.0.0", "1.0.0").Returns(true);
         fixture
-            .Platform.ExecuteUpdateAsync(Arg.Any<string>(), Arg.Any<IProgress<DownloadProgress>>(), Arg.Any<CancellationToken>())
+            .Platform.ExecuteUpdateAsync(Arg.Any<GithubAsset>(), Arg.Any<IProgress<DownloadProgress>>(), Arg.Any<CancellationToken>())
             .Returns(Fail("disk full"));
         fixture
             .Presentation.RunUpdateAsync(Arg.Any<Func<IProgress<DownloadProgress>, CancellationToken, Task<OperationResult>>>())
@@ -50,7 +50,11 @@ public class AutoUpdaterTests
 
         await fixture
             .Platform.Received(1)
-            .ExecuteUpdateAsync("https://example.test/v2.0.0.exe", Arg.Any<IProgress<DownloadProgress>>(), CancellationToken.None);
+            .ExecuteUpdateAsync(
+                Arg.Is<GithubAsset>(asset => asset.BrowserDownloadUrl == "https://example.test/v2.0.0.exe"),
+                Arg.Any<IProgress<DownloadProgress>>(),
+                CancellationToken.None
+            );
         await fixture.Presentation.Received(1).ShowUpdateFailureAsync("disk full");
     }
 

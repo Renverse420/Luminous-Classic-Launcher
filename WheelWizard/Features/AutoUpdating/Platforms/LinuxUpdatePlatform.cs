@@ -32,7 +32,7 @@ public class LinuxUpdatePlatform(
     }
 
     public async Task<OperationResult> ExecuteUpdateAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default
     )
@@ -55,11 +55,9 @@ public class LinuxUpdatePlatform(
             if (fileSystem.File.Exists(newFilePath))
                 fileSystem.File.Delete(newFilePath);
 
-            progress?.Report(new DownloadProgress(0, null));
-            var downloadResult = await downloads.DownloadAsync(downloadUrl, newFilePath, true, progress, cancellationToken);
+            var downloadResult = await downloads.DownloadUpdateAsync(fileSystem, update, newFilePath, progress, cancellationToken);
             if (downloadResult.IsFailure)
-                return downloadResult.Error;
-            cancellationToken.ThrowIfCancellationRequested();
+                return downloadResult;
             if (!fileSystem.File.Exists(newFilePath))
                 return Fail("The downloaded update executable could not be found.");
 

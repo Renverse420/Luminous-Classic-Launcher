@@ -19,7 +19,7 @@ public interface IUpdatePlatform
     /// Executes the update logic for the current platform.
     /// </summary>
     Task<OperationResult> ExecuteUpdateAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default
     );
