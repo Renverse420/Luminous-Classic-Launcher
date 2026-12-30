@@ -30,10 +30,14 @@ public static class DistributionPresentation
                 window.SetExtraText(value.Message);
             if (value.Goal != null)
                 window.SetGoal(value.Goal);
-            if (value.TotalBytes != null)
+            if (value.TotalBytes is > 0)
                 window.SetGoal(value.TotalBytes.Value / (1024d * 1024d));
+            else if (value.TotalBytes == 0)
+                window.EndDownload();
             if (value.Percent != null)
                 window.UpdateProgress(value.Percent.Value);
+            if (value.Note != null)
+                window.SetNote(value.Note);
             if (value.CanCancel != null)
                 window.SetCancellationTokenSource(value.CanCancel.Value ? cancellation : null);
         });

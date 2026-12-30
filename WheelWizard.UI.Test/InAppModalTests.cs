@@ -366,6 +366,54 @@ public class InAppModalTests
         await closed.WaitAsync(TimeSpan.FromSeconds(2));
     }
 
+    /// <summary>A build that downloads something first: the window named the download's size, and worked out its speed, to the very end.</summary>
+    [AvaloniaFact]
+    public async Task AfterADownload_TheWindowIsAboutWhatComesNow()
+    {
+        using var owner = new ModalTestWindow { Height = 420 };
+        owner.Show();
+        var window = new ProgressWindow("Building Luminous Redux for this PC");
+        _ = window.ShowDialog();
+        string Text(string name) => window.FindControl<SelectableTextBlock>(name)!.Text ?? "";
+        var next = new TaskCompletionSource();
+        var running = DistributionPresentation.RunAsync(
+            window,
+            async operation =>
+            {
+                operation.Report(new(Message: "Downloading WiiCompiled", Percent: 0));
+                operation.Report(new(Percent: 40, TotalBytes: 100 << 20, CanCancel: true));
+                await next.Task;
+                next = new();
+                operation.Report(new(Note: "Retrying... Attempt 2"));
+                await next.Task;
+                next = new();
+                operation.Report(new(Percent: 41, TotalBytes: 100 << 20));
+                await next.Task;
+                next = new();
+                operation.Report(new(CanCancel: false, TotalBytes: 0));
+                operation.Report(new(Message: "Compiling", Percent: 40));
+                await next.Task;
+                return OperationResult.Ok();
+            }
+        );
+        Assert.True(
+            await UiTestWait.UntilAsync(() => Text("GoalTextBlock") == "downloading 100.00 MB" && Text("LiveTextBlock").Contains("Speed:"))
+        );
+
+        next.SetResult();
+        Assert.True(await UiTestWait.UntilAsync(() => Text("LiveTextBlock") == "Retrying... Attempt 2"));
+        Assert.Equal("Downloading WiiCompiled", Text("ExtraTextBlock")); // what it is about stays there
+        next.SetResult();
+        Assert.True(await UiTestWait.UntilAsync(() => Text("LiveTextBlock").StartsWith("Speed: 0.00 MB/s"))); // what came before the pause doesn't count
+
+        next.SetResult();
+        Assert.True(await UiTestWait.UntilAsync(() => Text("ExtraTextBlock") == "Compiling" && !Text("LiveTextBlock").Contains("Speed:")));
+        Assert.Equal("Building Luminous Redux for this PC", Text("GoalTextBlock"));
+        next.SetResult();
+        Assert.True((await running).IsSuccess);
+        window.Close();
+    }
+
     [AvaloniaTheory]
     [InlineData(false)]
     [InlineData(true)]

@@ -257,7 +257,7 @@ public sealed class TrackUpdateService(
                             operation.Report(
                                 new(
                                     Message: $"Getting {update.Name}",
-                                    Goal: $"{total / 1048576.0:0.0} MB",
+                                    TotalBytes: total,
                                     Percent: (int)Math.Min(100, done * 100 / Math.Max(1, total)),
                                     CanCancel: true
                                 )
@@ -269,7 +269,7 @@ public sealed class TrackUpdateService(
                         return result;
                 }
 
-            operation.Report(new(Message: $"Installing {update.Name}", CanCancel: false));
+            operation.Report(new(Message: $"Installing {update.Name}", CanCancel: false, TotalBytes: 0));
             PutInPlace(pack, wanted, downloads);
             SaveGoneFiles(pack, update);
             return Ok();

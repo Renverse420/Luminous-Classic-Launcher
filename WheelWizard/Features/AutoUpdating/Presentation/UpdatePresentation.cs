@@ -88,7 +88,10 @@ public sealed class UpdatePresentation(IRuntimeEnvironment environment) : IUpdat
                     window.Show();
                 }
                 if (update.Retrying)
-                    window.SetExtraText($"Retrying... Attempt {update.Attempt}");
+                {
+                    window.SetNote(update.RetryNote);
+                    return;
+                }
                 window.SetGoal((update.TotalBytes ?? -1) / (1024d * 1024d));
                 window.UpdateProgress(update.Percentage);
             });
