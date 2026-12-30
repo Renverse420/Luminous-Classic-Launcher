@@ -20,7 +20,8 @@ public sealed class DownloadService(
 
     internal static bool IsInterrupted(Exception error) =>
         error
-            is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError }
+            is ConnectionLostException
+                or HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded or HttpRequestError.ConnectionError }
                 or HttpRequestException
                 {
                     HttpRequestError: HttpRequestError.ConnectionError
@@ -51,6 +52,7 @@ public sealed class DownloadService(
             long received = 0;
             long? totalBytes = null;
             EntityTagHeaderValue? version = null; // the server's mark of the file that these bytes are the beginning of; null: it can only start again
+            var partsAreRefused = false;
             long most = 0; // that any attempt has brought
             for (var attempt = 1; ; attempt++)
             {
@@ -59,8 +61,7 @@ public sealed class DownloadService(
                 {
                     using var client = clients.CreateClient(ClientName);
                     using var request = new HttpRequestMessage(HttpMethod.Get, url);
-                    if (received == 0 || !files.File.Exists(temporaryPath) || files.FileInfo.New(temporaryPath).Length < received)
-                        version = null;
+                    request.Headers.ConnectionClose = true; // one that was kept for later would be dead, too, after a sleep
                     if (version is not null)
                     {
                         request.Headers.Range = new(received, null);
@@ -68,13 +69,12 @@ public sealed class DownloadService(
                     }
                     using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                     var isTheRest = version is not null && IsTheRest(response, version, received, totalBytes);
-                    if (
-                        version is not null
-                        && !isTheRest
-                        && response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable
-                    )
+                    if (version is not null && !isTheRest && IsNoPart(response.StatusCode))
                     {
-                        version = null; // another file by now: all of that one, right away
+                        // Another file by now, or somebody on the way who lets nobody have a part of one: all of it, right away
+                        partsAreRefused =
+                            response.StatusCode is not (HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable);
+                        version = null;
                         attempt--;
                         continue;
                     }
@@ -83,7 +83,8 @@ public sealed class DownloadService(
                         response.EnsureSuccessStatusCode();
                         received = 0;
                         totalBytes = response.Content.Headers.ContentLength;
-                        version = totalBytes is null || response.Headers.ETag is not { IsWeak: false } mark ? null : mark;
+                        version =
+                            partsAreRefused || totalBytes is null || response.Headers.ETag is not { IsWeak: false } mark ? null : mark;
                     }
                     var resolvedPath = useExactPath ? destination : ResolveDestination(response, url, directory);
                     progress?.Report(new(received, totalBytes, attempt));
@@ -91,6 +92,12 @@ public sealed class DownloadService(
                     await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken))
                     await using (var target = files.FileStream.New(temporaryPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
                     {
+                        if (target.Length < received)
+                        {
+                            version = null; // somebody took it away, or a part of it: all of it again
+                            attempt--;
+                            continue;
+                        }
                         target.SetLength(received);
                         target.Seek(0, SeekOrigin.End);
                         if (files.LacksSpace(directory, totalBytes - received))
@@ -120,16 +127,26 @@ public sealed class DownloadService(
                     if (received > most)
                         attempt = 1; // it comes in pieces, but it comes
                     most = Math.Max(most, received);
-                    if (attempt >= options.MaxAttempts)
-                        throw;
+                    if (received == 0)
+                        version = null;
+                    if (attempt >= (version is null ? options.MaxAttempts : options.MaxAttemptsToGoOn))
+                    {
+                        if (version is null)
+                            throw;
+                        // Somebody on the way may close every connection that asks for a part: from the beginning then, as if the server knew none
+                        partsAreRefused = true;
+                        version = null;
+                        attempt = 1;
+                    }
                     logger.LogWarning(exception, "Download attempt {Attempt} failed", attempt);
                     progress?.Report(new(version is null ? 0 : received, totalBytes, attempt + 1, Retrying: true));
-                    await Task.Delay(options.BaseRetryDelay * Math.Pow(2, attempt), time, cancellationToken);
+                    await Task.Delay(options.WaitAfter(attempt), time, cancellationToken);
                 }
             }
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception) when (cancellationToken.IsCancellationRequested)
         {
+            cancellationToken.ThrowIfCancellationRequested(); // also when the connection broke in the same moment
             throw;
         }
         catch (IOException exception) when (DriveExtensions.IsDiskFull(exception))
@@ -163,6 +180,11 @@ public sealed class DownloadService(
             }
         }
     }
+
+    /// <summary>What a server says that could give the file, but not this part of it: anything but that it is busy.</summary>
+    private static bool IsNoPart(HttpStatusCode status) =>
+        status is HttpStatusCode.PartialContent or HttpStatusCode.NotImplemented
+        || ((int)status is >= 400 and < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests));
 
     /// <summary>Whether this goes on with the same file. GitHub's storage sends the rest of another one, too, whatever If-Range says.</summary>
     private static bool IsTheRest(HttpResponseMessage response, EntityTagHeaderValue version, long received, long? totalBytes) =>

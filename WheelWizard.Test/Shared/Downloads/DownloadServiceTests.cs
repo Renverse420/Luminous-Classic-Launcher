@@ -220,6 +220,8 @@ public sealed class DownloadServiceTests
     [InlineData(Answer.RestOfAnotherFile, "all 3- all")] // GitHub's storage does that
     [InlineData(Answer.RestOfALongerFile, "all 3- all")]
     [InlineData(Answer.NoSuchRest, "all 3- all")]
+    [InlineData(Answer.PartsAreForbidden, "all 3- all")] // a filter on the way that wants to see whole files
+    [InlineData(Answer.PartsBreak, "all 3- 3- all")] // another one, which only shows when nothing else has helped
     public async Task WhenItCantGoOn_ItStartsAgain(Answer answer, string asked)
     {
         var server = new Server([1, 2, 3, 4, 5]) { ThenSilentAfter = { 3 }, Answer = answer };
@@ -238,11 +240,85 @@ public sealed class DownloadServiceTests
         Assert.Equal(["all", "1-", "2-", "3-", "4-", "5-"], server.Asked);
         Assert.Equal(server.File, _files.File.ReadAllBytes(_destination));
 
-        server = new Server([1, 2, 3, 4, 5, 6, 7]) { ThenSilentAfter = { 1, 1, 0, 0 } };
+        server = new Server([1, 2, 3, 4, 5, 6, 7]) { ThenSilentAfter = { 1, 1, 0, 0, 0 } };
         var result = await Create(server.Send).DownloadAsync("https://example.test/file", _destination + "2", true);
         Assert.Equal(MessageTranslation.Warning_DownloadInterrupted, result.Error!.MessageTranslation);
-        Assert.Equal(["all", "1-", "2-"], server.Asked);
+        Assert.Equal(["all", "1-", "2-", "2-", "all"], server.Asked); // and once from the beginning
         Assert.Single(_files.Directory.GetFiles(Path.GetDirectoryName(_destination)!));
+    }
+
+    /// <summary>Who refuses parts isn't asked for one again, however often the connection breaks. A server that is only busy is.</summary>
+    [Theory]
+    [InlineData(Answer.PartsAreForbidden, "all 2- all all")]
+    [InlineData(Answer.BusyOnce, "all 2- 2- 5-")]
+    public async Task ARefusal_IsNotForgotten(Answer answer, string asked)
+    {
+        var server = new Server([1, 2, 3, 4, 5, 6]) { ThenSilentAfter = { 2, 3 }, Answer = answer };
+        Assert.True((await Create(server.Send).DownloadAsync("https://example.test/file", _destination, true)).IsSuccess);
+        Assert.Equal(server.File, _files.File.ReadAllBytes(_destination));
+        Assert.Equal(asked, string.Join(' ', server.Asked));
+    }
+
+    /// <summary>
+    /// A virus scanner, for example, looks at what is there of the file and takes it away, or a part of it, while the server is asked for the rest. The
+    /// rest alone would have the right length and would be the wrong file.
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task WhenTheBeginningIsGone_ItStartsAgain(int left)
+    {
+        var folder = Path.GetDirectoryName(_destination)!;
+        var server = new Server([1, 2, 3, 4, 5]) { ThenSilentAfter = { 3 } };
+        server.WhenAskedForTheRest = () =>
+        {
+            var file = Assert.Single(_files.Directory.GetFiles(folder));
+            if (left == 0)
+                _files.File.Delete(file);
+            else
+                _files.File.WriteAllBytes(file, _files.File.ReadAllBytes(file)[..left]);
+        };
+        Assert.True((await Create(server.Send).DownloadAsync("https://example.test/file", _destination, true)).IsSuccess);
+        Assert.Equal(server.File, _files.File.ReadAllBytes(_destination));
+        Assert.Equal(["all", "3-", "all"], server.Asked);
+    }
+
+    /// <summary>A connection that ends within an encrypted block, or damages one: .NET only says that something is wrong, not that it is the connection.</summary>
+    [Fact]
+    public async Task AnyBrokenConnection_IsTriedAgain()
+    {
+        var server = new Server([1, 2, 3, 4, 5])
+        {
+            ThenSilentAfter = { 3 },
+            ThenThrows = new IOException("Received an unexpected EOF or 0 bytes from the transport stream."),
+        };
+        Assert.True((await Create(server.Send).DownloadAsync("https://example.test/file", _destination, true)).IsSuccess);
+        Assert.Equal(server.File, _files.File.ReadAllBytes(_destination));
+        Assert.Equal(["all", "3-"], server.Asked);
+    }
+
+    [Fact]
+    public void TheWaitsBetweenAttempts_GetLonger_UpToHalfAMinute()
+    {
+        var options = new DownloadOptions();
+        Assert.Equal([2, 4, 8, 16, 30, 30], Enumerable.Range(1, 6).Select(attempt => options.WaitAfter(attempt).TotalSeconds));
+    }
+
+    /// <summary>Whoever pressed Cancel is not told about a connection that broke in the same moment.</summary>
+    [Fact]
+    public async Task Cancel_IsACancel_AlsoWhenTheConnectionBreaks()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var server = new Server([1, 2, 3]) { ThenSilentAfter = { 1 }, ThenThrows = new HttpIOException(HttpRequestError.ConnectionError) };
+        var progress = new Reporter(value =>
+        {
+            if (value.BytesReceived > 0)
+                cancellation.Cancel();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => Create(server.Send).DownloadAsync("https://example.test/file", _destination, true, progress, cancellation.Token)
+        );
+        Assert.Empty(_files.Directory.GetFiles(Path.GetDirectoryName(_destination)!));
     }
 
     [Fact]
@@ -275,6 +351,9 @@ public sealed class DownloadServiceTests
         RestOfAnotherFile,
         RestOfALongerFile,
         NoSuchRest,
+        PartsAreForbidden,
+        PartsBreak,
+        BusyOnce,
     }
 
     /// <summary>A server with one file, whose connections go silent.</summary>
@@ -283,6 +362,8 @@ public sealed class DownloadServiceTests
         public byte[] File { get; private set; } = file;
         public Answer Answer { get; init; }
         public List<int> ThenSilentAfter { get; } = [];
+        public Exception? ThenThrows { get; init; }
+        public Action? WhenAskedForTheRest { get; set; }
         public List<string> Asked { get; } = [];
 
         public Task<HttpResponseMessage> Send(HttpRequestMessage request, CancellationToken token)
@@ -290,14 +371,26 @@ public sealed class DownloadServiceTests
             var from = (int?)request.Headers.Range?.Ranges.Single().From;
             Assert.Equal(from is null ? null : "\"the file\"", request.Headers.IfRange?.EntityTag?.Tag);
             Asked.Add(from is { } start ? $"{start}-" : "all");
+            if (from is not null)
+                WhenAskedForTheRest?.Invoke();
             var mark = "\"the file\"";
             if (from is not null && Answer is Answer.RestOfAnotherFile or Answer.RestOfALongerFile or Answer.AlwaysAll)
             {
                 File = Answer == Answer.RestOfALongerFile ? [9, 9, 9, 9, 9, 9] : [9, 9, 9, 9, 9];
                 mark = Answer == Answer.RestOfALongerFile ? mark : "\"another file\"";
             }
-            if (from is not null && Answer == Answer.NoSuchRest)
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable));
+            if (from is not null && Answer == Answer.PartsBreak)
+                throw new HttpRequestException(HttpRequestError.ConnectionError);
+            HttpStatusCode? refusal = Answer switch
+            {
+                _ when from is null => null,
+                Answer.NoSuchRest => HttpStatusCode.RequestedRangeNotSatisfiable,
+                Answer.PartsAreForbidden => HttpStatusCode.Forbidden,
+                Answer.BusyOnce when Asked.Count == 2 => HttpStatusCode.ServiceUnavailable,
+                _ => null,
+            };
+            if (refusal is { } status)
+                return Task.FromResult(new HttpResponseMessage(status));
 
             var isAll = from is null || Answer == Answer.AlwaysAll;
             var rest = isAll ? File : File[from!.Value..];
@@ -306,7 +399,9 @@ public sealed class DownloadServiceTests
                 ThenSilentAfter.RemoveAt(0);
             var response = new HttpResponseMessage(isAll ? HttpStatusCode.OK : HttpStatusCode.PartialContent)
             {
-                Content = new StreamContent(silentAfter is { } count ? new SilentStream(rest[..count]) : new MemoryStream(rest)),
+                Content = new StreamContent(
+                    silentAfter is { } count ? new SilentStream(rest[..count], ThenThrows) : new MemoryStream(rest)
+                ),
             };
             response.Content.Headers.ContentLength = rest.Length;
             if (!isAll)
@@ -325,7 +420,7 @@ public sealed class DownloadServiceTests
             factory,
             _files,
             System.TimeProvider.System,
-            new DownloadOptions(2, TimeSpan.Zero, silence ?? TimeSpan.FromMilliseconds(100)),
+            new DownloadOptions(2, TimeSpan.Zero, silence ?? TimeSpan.FromMilliseconds(100), MaxAttemptsToGoOn: 3),
             NullLogger<DownloadService>.Instance
         );
     }

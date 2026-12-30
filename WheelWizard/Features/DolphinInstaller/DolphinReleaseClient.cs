@@ -30,8 +30,8 @@ public sealed class DolphinReleaseClient(IHttpClientFactory clients, IRuntimeEnv
         try
         {
             using var client = clients.CreateClient(DownloadService.ClientName);
-            await using var stream = await client.GetStreamAsync(LatestReleaseUrl, cancellationToken);
-            var response = await JsonSerializer.DeserializeAsync<ReleaseResponse>(stream, cancellationToken: cancellationToken);
+            // All of it at once, so that the client's time limit is for all of it
+            var response = JsonSerializer.Deserialize<ReleaseResponse>(await client.GetByteArrayAsync(LatestReleaseUrl, cancellationToken));
             if (response is null || string.IsNullOrWhiteSpace(response.ShortRevision) || response.Artifacts is null)
                 return Fail("Dolphin's release information could not be read.");
 
