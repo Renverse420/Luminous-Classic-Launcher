@@ -10,7 +10,7 @@ public sealed class FallbackUpdatePlatform : IUpdatePlatform
     public GithubAsset? GetAssetForCurrentPlatform(GithubRelease release) => null;
 
     public Task<OperationResult> ExecuteUpdateAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default
     ) => Task.FromResult(Ok());

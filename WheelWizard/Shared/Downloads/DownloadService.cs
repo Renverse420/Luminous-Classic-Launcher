@@ -69,7 +69,7 @@ public sealed class DownloadService(
                     }
                     using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                     var isTheRest = version is not null && IsTheRest(response, version, received, totalBytes);
-                    if (version is not null && !isTheRest && IsNoPart(response.StatusCode))
+                    if (version is not null && !isTheRest && IsNoPart(response))
                     {
                         // Another file by now, or somebody on the way who lets nobody have a part of one: all of it, right away
                         partsAreRefused =
@@ -81,6 +81,8 @@ public sealed class DownloadService(
                     if (!isTheRest)
                     {
                         response.EnsureSuccessStatusCode();
+                        if (IsOnlyAPart(response))
+                            throw new HttpRequestException("The server only sent a part of the file.");
                         received = 0;
                         totalBytes = response.Content.Headers.ContentLength;
                         version =
@@ -110,7 +112,7 @@ public sealed class DownloadService(
                             received += count;
                             progress?.Report(new(received, totalBytes, attempt));
                         }
-                        if (totalBytes.HasValue && received != totalBytes)
+                        if (received == 0 || totalBytes.HasValue && received != totalBytes)
                             throw new HttpIOException(HttpRequestError.ResponseEnded, "Incomplete download.");
                         await target.FlushAsync(cancellationToken);
                     }
@@ -181,10 +183,22 @@ public sealed class DownloadService(
         }
     }
 
-    /// <summary>What a server says that could give the file, but not this part of it: anything but that it is busy.</summary>
-    private static bool IsNoPart(HttpStatusCode status) =>
-        status is HttpStatusCode.PartialContent or HttpStatusCode.NotImplemented
-        || ((int)status is >= 400 and < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests));
+    /// <summary>
+    /// What a server says that could give the file, but not this part of it: anything but that it is busy. Also a success without the file's mark or its
+    /// length, which the server had told before: a page of somebody on the way, for example.
+    /// </summary>
+    private static bool IsNoPart(HttpResponseMessage response) =>
+        response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.NotImplemented
+        || (response.IsSuccessStatusCode && (response.Headers.ETag is null || response.Content.Headers.ContentLength is not > 0))
+        || (
+            (int)response.StatusCode is >= 400 and < 500
+            && response.StatusCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
+        );
+
+    /// <summary>A part of the file, although all of it was asked for.</summary>
+    private static bool IsOnlyAPart(HttpResponseMessage response) =>
+        response.StatusCode == HttpStatusCode.PartialContent
+        && !(response.Content.Headers.ContentRange is { From: 0, Length: { } length } range && range.To == length - 1);
 
     /// <summary>Whether this goes on with the same file. GitHub's storage sends the rest of another one, too, whatever If-Range says.</summary>
     private static bool IsTheRest(HttpResponseMessage response, EntityTagHeaderValue version, long received, long? totalBytes) =>

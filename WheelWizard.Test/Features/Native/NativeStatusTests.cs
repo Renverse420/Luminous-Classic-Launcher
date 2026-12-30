@@ -265,6 +265,21 @@ public sealed class NativeStatusTests : IDisposable
         Assert.Equal(isForGood ? NativeBuildState.Ready : NativeBuildState.Outdated, Status().Item1);
     }
 
+    /// <summary>A build takes minutes: whoever wants to play now can stop it. Not while the new game takes the old one's place.</summary>
+    [WindowsFact]
+    public async Task ABuild_CanBeCancelled()
+    {
+        PutWorkspace();
+        PutTranslatorThatStops();
+        var reports = new List<DistributionProgress>();
+        var progress = Substitute.For<IProgress<DistributionProgress>>();
+        progress.Report(Arg.Do<DistributionProgress>(reports.Add));
+        await _native.BuildAsync(Packs.Luminous, new(progress));
+        Assert.True(reports[0].CanCancel);
+        Assert.Contains(reports, report => report.Message?.StartsWith("Translating") == true);
+        Assert.DoesNotContain(reports, report => report.CanCancel == false);
+    }
+
     private const string NoConnection = "no connection";
     private const string Cancelled = "cancelled";
     private const string TheTranslatorStops = "the translator stops";

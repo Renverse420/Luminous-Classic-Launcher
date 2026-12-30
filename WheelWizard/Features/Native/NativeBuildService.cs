@@ -584,7 +584,7 @@ public sealed partial class NativeBuildService(
             var game = settings.Get<string>(settings.GAME_LOCATION);
             if (string.IsNullOrWhiteSpace(game) || !File.Exists(game))
                 return Fail("The game file set in the launcher's settings wasn't found.");
-            operation.Report(new(Message: "Checking this computer's compiler", Percent: 0));
+            operation.Report(new(Message: "Checking this computer's compiler", Percent: 0, CanCancel: true));
             var computer = await Toolchain.CheckComputerAsync();
             if (computer.IsFailure)
                 return computer;
@@ -696,6 +696,7 @@ public sealed partial class NativeBuildService(
             );
             if (result.IsFailure)
                 return result.Error;
+            operation.Report(new(CanCancel: true)); // a download takes Cancel away with it
             setup = result.Value;
             downloaded = true;
         }
@@ -1095,7 +1096,8 @@ public sealed partial class NativeBuildService(
     {
         var ws = Toolchain.SafePath(WorkspaceDir, "workspace");
         var tk = Toolchain.SafePath(ToolkitDir, "toolkit");
-        operation.Report(new(Message: "Putting the program in place", Percent: 96));
+        operation.CancellationToken.ThrowIfCancellationRequested();
+        operation.Report(new(Message: "Putting the program in place", Percent: 96, CanCancel: false)); // a matter of seconds, and half of it is no game
         var target = ProductDir(pack);
         var fresh = target + ".new";
         try

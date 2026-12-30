@@ -14,6 +14,59 @@ namespace WheelWizard.Test.Features.AutoUpdating;
 
 public class UpdatePlatformTests
 {
+    private static GithubAsset Update(string? digest = null) =>
+        new()
+        {
+            Name = "update",
+            BrowserDownloadUrl = "https://example.test/update",
+            Digest = digest,
+        };
+
+    /// <summary>
+    /// What came is compared with GitHub's checksum before anything is changed, and before anybody is asked for administrator rights. Without a checksum it is
+    /// taken as it was before.
+    /// </summary>
+    [Theory]
+    [InlineData("windows")]
+    [InlineData("windows, protected folder")]
+    [InlineData("linux")]
+    public async Task OnlyTheFileThatGitHubHas_IsInstalled(string system)
+    {
+        var right = Convert.ToHexString(SHA256.HashData("new"u8));
+        foreach (
+            var (digest, isTaken) in new[]
+            {
+                ($"sha256:{right.ToLowerInvariant()}", true),
+                ($"SHA256:{right}", true),
+                ("sha512:00", true), // one that this version doesn't know
+                (null, true),
+                ($"sha256:{new string('0', 64)}", false),
+                ($"sha256:{new string('0', 63)}", true), // no checksum, but a mistake of whoever wrote it down
+                ($"sha256:{new string('x', 64)}", true),
+            }
+        )
+        {
+            var fixture = new Fixture(system != "linux");
+            if (system == "windows, protected folder")
+                fixture.ProtectFolder();
+            fixture.Presentation.ConfirmElevationAsync().Returns(true);
+            fixture.DownloadSucceeds();
+
+            var result = await fixture.Platform.ExecuteUpdateAsync(Update(digest));
+
+            Assert.Equal((digest, isTaken), (digest, result.IsSuccess));
+            fixture.Application.Received(isTaken ? 1 : 0).Exit(0);
+            if (isTaken)
+                continue;
+            Assert.Contains("isn't the file that GitHub has", result.Error!.Message);
+            Assert.Empty(fixture.Processes.ReceivedCalls());
+            Assert.Equal([fixture.Application.ExecutablePath!], fixture.Fs.Directory.GetFiles(fixture.Directory));
+            Assert.Equal("old", fixture.Fs.File.ReadAllText(fixture.Application.ExecutablePath!));
+            if (fixture.Fs.Directory.Exists(fixture.Fs.Path.GetTempPath()))
+                Assert.Empty(fixture.Fs.Directory.EnumerateDirectories(fixture.Fs.Path.GetTempPath(), "LuminousClassicLauncher-update-*"));
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -34,7 +87,7 @@ public class UpdatePlatformTests
                 return Ok(call.ArgAt<string>(1));
             });
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsSuccess);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsSuccess);
 
         Received.InOrder(() =>
         {
@@ -64,7 +117,7 @@ public class UpdatePlatformTests
             )
             .Returns(Fail("offline"));
 
-        var result = await fixture.Platform.ExecuteUpdateAsync("https://example.test/update");
+        var result = await fixture.Platform.ExecuteUpdateAsync(Update());
 
         Assert.True(result.IsFailure);
         Assert.Equal("offline", result.Error.Message);
@@ -89,7 +142,7 @@ public class UpdatePlatformTests
             });
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => fixture.Platform.ExecuteUpdateAsync("https://example.test/update", cancellationToken: cancellation.Token)
+            () => fixture.Platform.ExecuteUpdateAsync(Update(), cancellationToken: cancellation.Token)
         );
 
         Assert.Empty(fixture.Processes.ReceivedCalls());
@@ -103,7 +156,7 @@ public class UpdatePlatformTests
         fixture.Application.IsAdministrator.Returns(false);
         fixture.DownloadSucceeds();
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsSuccess);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsSuccess);
 
         await fixture.Presentation.DidNotReceive().ConfirmElevationAsync();
         fixture.Processes.Received(1).Start(Arg.Is<ProcessStartInfo>(info => info.Verb != "runas"));
@@ -121,7 +174,7 @@ public class UpdatePlatformTests
         var started = new List<ProcessStartInfo>();
         fixture.Processes.Start(Arg.Do<ProcessStartInfo>(started.Add));
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsSuccess);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsSuccess);
 
         Assert.Equal(2, started.Count);
         Assert.All(started, info => Assert.Equal("powershell.exe", info.FileName));
@@ -144,7 +197,7 @@ public class UpdatePlatformTests
         fixture.DownloadSucceeds();
         fixture.Processes.When(value => value.Start(Arg.Any<ProcessStartInfo>())).Do(_ => throw new Win32Exception(1223));
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsFailure);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsFailure);
 
         await fixture.Presentation.Received(1).ConfirmElevationAsync();
         fixture.Application.DidNotReceive().Exit(Arg.Any<int>());
@@ -175,7 +228,7 @@ public class UpdatePlatformTests
             });
         fixture.Processes.When(value => value.Start(Arg.Any<ProcessStartInfo>())).Do(_ => throw new IOException("blocked"));
 
-        Assert.True((await fixture.Platform.ExecuteUpdateAsync("https://example.test/update")).IsFailure);
+        Assert.True((await fixture.Platform.ExecuteUpdateAsync(Update())).IsFailure);
 
         fixture.Application.DidNotReceive().Exit(Arg.Any<int>());
     }

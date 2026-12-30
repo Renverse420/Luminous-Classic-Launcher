@@ -66,7 +66,7 @@ public class AutoUpdaterSingletonService(
                 return;
 
             var updateResult = await presentation.RunUpdateAsync(
-                (progress, cancellation) => updatePlatform.ExecuteUpdateAsync(asset.BrowserDownloadUrl, progress, cancellation)
+                (progress, cancellation) => updatePlatform.ExecuteUpdateAsync(asset, progress, cancellation)
             );
             if (updateResult.IsFailure)
                 await presentation.ShowUpdateFailureAsync(updateResult.Error.Message);

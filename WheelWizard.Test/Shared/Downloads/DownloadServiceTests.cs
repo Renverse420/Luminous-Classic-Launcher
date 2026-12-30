@@ -222,6 +222,8 @@ public sealed class DownloadServiceTests
     [InlineData(Answer.NoSuchRest, "all 3- all")]
     [InlineData(Answer.PartsAreForbidden, "all 3- all")] // a filter on the way that wants to see whole files
     [InlineData(Answer.PartsBreak, "all 3- 3- all")] // another one, which only shows when nothing else has helped
+    [InlineData(Answer.APageInstead, "all 3- all")] // somebody on the way says that all is well, and sends something else
+    [InlineData(Answer.NothingInstead, "all 3- all")]
     public async Task WhenItCantGoOn_ItStartsAgain(Answer answer, string asked)
     {
         var server = new Server([1, 2, 3, 4, 5]) { ThenSilentAfter = { 3 }, Answer = answer };
@@ -257,6 +259,28 @@ public sealed class DownloadServiceTests
         Assert.True((await Create(server.Send).DownloadAsync("https://example.test/file", _destination, true)).IsSuccess);
         Assert.Equal(server.File, _files.File.ReadAllBytes(_destination));
         Assert.Equal(asked, string.Join(' ', server.Asked));
+    }
+
+    /// <summary>All of it was asked for, and only a part of it or nothing came, with a success.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.PartialContent, 1, 3, false)]
+    [InlineData(HttpStatusCode.PartialContent, 0, 3, true)] // the whole file, only called a part
+    [InlineData(HttpStatusCode.OK, 0, 0, false)]
+    [InlineData(HttpStatusCode.NoContent, 0, 0, false)]
+    public async Task ASuccessThatIsNotTheFile_IsNone(HttpStatusCode status, int from, int length, bool isFile)
+    {
+        var service = Create(
+            (_, _) =>
+            {
+                var response = new HttpResponseMessage(status) { Content = new ByteArrayContent(new byte[length - from]) };
+                if (status == HttpStatusCode.PartialContent)
+                    response.Content.Headers.ContentRange = new(from, length - 1, length);
+                return Task.FromResult(response);
+            }
+        );
+        var result = await service.DownloadAsync("https://example.test/file", _destination, true);
+        Assert.Equal(isFile, result.IsSuccess);
+        Assert.Equal(isFile, _files.File.Exists(_destination));
     }
 
     /// <summary>
@@ -354,6 +378,8 @@ public sealed class DownloadServiceTests
         PartsAreForbidden,
         PartsBreak,
         BusyOnce,
+        APageInstead,
+        NothingInstead,
     }
 
     /// <summary>A server with one file, whose connections go silent.</summary>
@@ -387,10 +413,14 @@ public sealed class DownloadServiceTests
                 Answer.NoSuchRest => HttpStatusCode.RequestedRangeNotSatisfiable,
                 Answer.PartsAreForbidden => HttpStatusCode.Forbidden,
                 Answer.BusyOnce when Asked.Count == 2 => HttpStatusCode.ServiceUnavailable,
+                Answer.APageInstead => HttpStatusCode.OK,
+                Answer.NothingInstead => HttpStatusCode.NoContent,
                 _ => null,
             };
             if (refusal is { } status)
-                return Task.FromResult(new HttpResponseMessage(status));
+                return Task.FromResult(
+                    new HttpResponseMessage(status) { Content = new StringContent(status == HttpStatusCode.OK ? "Blocked" : "") }
+                );
 
             var isAll = from is null || Answer == Answer.AlwaysAll;
             var rest = isAll ? File : File[from!.Value..];

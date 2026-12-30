@@ -25,7 +25,7 @@ public class WindowsUpdatePlatform(
     }
 
     public async Task<OperationResult> ExecuteUpdateAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default
     )
@@ -35,14 +35,14 @@ public class WindowsUpdatePlatform(
             cancellationToken.ThrowIfCancellationRequested();
             // Where the player may change the launcher's folder there is nothing to ask.
             if (application.IsAdministrator || CanChangeOwnFolder())
-                return await UpdateAsync(downloadUrl, progress, cancellationToken);
+                return await UpdateAsync(update, progress, cancellationToken);
 
             if (!await presentation.ConfirmElevationAsync())
                 return Fail(
                     $"The launcher can't replace itself in this folder without administrator rights:\n{OwnFolderPath}\n\n"
                         + "Your settings and packs are unchanged."
                 );
-            return await UpdateElevatedAsync(downloadUrl, progress, cancellationToken);
+            return await UpdateElevatedAsync(update, progress, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -88,7 +88,7 @@ public class WindowsUpdatePlatform(
     /// Windows account it would run as that one, without the player's settings, and ask for Dolphin and the game again.
     /// </summary>
     private async Task<OperationResult> UpdateElevatedAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken
     )
@@ -102,11 +102,9 @@ public class WindowsUpdatePlatform(
         {
             fileSystem.Directory.CreateDirectory(workFolder);
             var newProgram = fileSystem.Path.Combine(workFolder, "new.exe");
-            progress?.Report(new DownloadProgress(0, null));
-            var download = await downloads.DownloadAsync(downloadUrl, newProgram, true, progress, cancellationToken);
+            var download = await downloads.DownloadUpdateAsync(fileSystem, update, newProgram, progress, cancellationToken);
             if (download.IsFailure)
-                return download.Error;
-            cancellationToken.ThrowIfCancellationRequested();
+                return download;
             if (!fileSystem.File.Exists(newProgram))
                 return Fail("The downloaded update executable could not be found.");
 
@@ -193,7 +191,7 @@ public class WindowsUpdatePlatform(
             """;
 
     private async Task<OperationResult> UpdateAsync(
-        string downloadUrl,
+        GithubAsset update,
         IProgress<DownloadProgress>? progress,
         CancellationToken cancellationToken
     )
@@ -213,11 +211,9 @@ public class WindowsUpdatePlatform(
         if (fileSystem.File.Exists(newFilePath))
             fileSystem.File.Delete(newFilePath);
 
-        progress?.Report(new DownloadProgress(0, null));
-        var downloadResult = await downloads.DownloadAsync(downloadUrl, newFilePath, true, progress, cancellationToken);
+        var downloadResult = await downloads.DownloadUpdateAsync(fileSystem, update, newFilePath, progress, cancellationToken);
         if (downloadResult.IsFailure)
-            return downloadResult.Error;
-        cancellationToken.ThrowIfCancellationRequested();
+            return downloadResult;
         if (!fileSystem.File.Exists(newFilePath))
             return Fail("The downloaded update executable could not be found.");
 
