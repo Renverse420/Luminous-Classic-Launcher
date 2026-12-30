@@ -31,6 +31,16 @@ public sealed class HelperProcesses : IDisposable
             AssignProcessToJobObject(_job, process.SafeHandle);
     }
 
+    /// <summary>
+    /// Ends them all at once, on Windows. <see cref="Process.Kill(bool)"/> goes from one program to those it has started, and there it leaves some behind now
+    /// and then when they are many: compilers that go on until their files are done.
+    /// </summary>
+    public void EndAll()
+    {
+        if (_job is not null)
+            TerminateJobObject(_job, 1);
+    }
+
     public void Dispose() => _job?.Dispose();
 
     /// <summary><c>JOBOBJECT_EXTENDED_LIMIT_INFORMATION</c> of 64-bit Windows, of which only the flags are used.</summary>
@@ -49,4 +59,7 @@ public sealed class HelperProcesses : IDisposable
 
     [DllImport("kernel32.dll")]
     private static extern bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
 }

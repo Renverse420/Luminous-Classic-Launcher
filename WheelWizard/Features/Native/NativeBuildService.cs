@@ -1206,6 +1206,7 @@ public sealed partial class NativeBuildService(
         }
         catch (OperationCanceledException)
         {
+            Tools.EndAll(); // there is only one build at a time, and only this step of it
             try
             {
                 process.Kill(entireProcessTree: true);
