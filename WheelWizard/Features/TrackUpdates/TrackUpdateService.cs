@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using WheelWizard.ApplicationData.Placement;
 using WheelWizard.CustomDistributions;
+using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.IO;
 
 namespace WheelWizard.TrackUpdates;
@@ -52,7 +53,8 @@ public sealed class TrackUpdateService(
     ICustomDistributionPaths paths,
     IFileSystem fileSystem,
     ILauncherPlacement placement,
-    ILogger<TrackUpdateService> logger
+    ILogger<TrackUpdateService> logger,
+    DownloadOptions? options = null
 ) : ITrackUpdateService
 {
     public const string ClientName = "TrackUpdates";
@@ -66,6 +68,8 @@ public sealed class TrackUpdateService(
 
     /// <summary>Somebody waits for the game meanwhile.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    private readonly TimeSpan _silence = (options ?? new()).SilenceLimit;
 
     /// <summary>The server's answer; it has more in it.</summary>
     private sealed record ServerStatus(int Revision);
@@ -428,7 +432,7 @@ public sealed class TrackUpdateService(
         var buffer = new byte[1 << 16];
         long size = 0;
         await using (var output = fileSystem.File.Create(to))
-            while (await from.ReadAsync(buffer, cancellationToken) is > 0 and var read)
+            while (await from.ReadOrGiveUpAsync(buffer, _silence, cancellationToken) is > 0 and var read)
             {
                 size += read;
                 if (size > file.Size)

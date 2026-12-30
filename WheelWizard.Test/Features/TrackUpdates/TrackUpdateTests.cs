@@ -10,6 +10,8 @@ using Testably.Abstractions.Testing.FileSystem;
 using WheelWizard.ApplicationData.Placement;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Shared;
+using WheelWizard.Shared.Downloads;
+using WheelWizard.Test.Shared.Downloads;
 using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Test.Features.TrackUpdates;
@@ -105,6 +107,22 @@ public class TrackUpdateTests
         Assert.Contains("Tracks/1.szs", result.Error.Message);
         Assert.Equal("old one", setup.Get("Tracks/1.szs"));
         Assert.Equal(0, setup.Service.GetInstalledNumber(Packs.Luminous));
+    }
+
+    /// <summary>The server goes silent in the middle of a track. Nobody waits for it: the pack stays as it was, and the next Play tries again.</summary>
+    [Fact]
+    public async Task ASilentServerChangesNothing()
+    {
+        using var setup = Setup.WithOneToTwo();
+        var before = setup.All();
+        var update = (await setup.Service.FindAsync(Packs.Luminous))!;
+        setup.IsSilent = true;
+        var result = await setup.Service.InstallAsync(Packs.Luminous, update, new()).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Contains("could not be installed: Nothing has come for", result.Error!.Message);
+        Assert.Equal(before, setup.All());
+
+        setup.IsSilent = false;
+        Assert.True((await setup.Service.InstallAsync(Packs.Luminous, update, new())).IsSuccess);
     }
 
     /// <summary>An installation is stopped at every one of its steps, once by a file that is in use and once by the power going off.</summary>
@@ -315,6 +333,7 @@ public class TrackUpdateTests
 
         public Dictionary<string, byte[]> Files { get; } = [];
         public List<string> Asked { get; } = [];
+        public bool IsSilent { get; set; }
         public TrackUpdateService Service { get; }
         public ILauncherPlacement Placement { get; } = Substitute.For<ILauncherPlacement>();
 
@@ -327,7 +346,14 @@ public class TrackUpdateTests
             paths.GetPackFolderPath(Packs.Luminous).Returns(_folder);
             paths.GetDownloadFolderPath(Packs.Luminous).Returns(_files.Path.GetFullPath("Downloads"));
             paths.ReadVersion(Packs.Luminous).Returns(beta is { } number ? new PackVersion(number, $"Beta {number}") : null);
-            Service = new(this, paths, _files, Placement, NullLogger<TrackUpdateService>.Instance);
+            Service = new(
+                this,
+                paths,
+                _files,
+                Placement,
+                NullLogger<TrackUpdateService>.Instance,
+                new DownloadOptions(Silence: TimeSpan.FromMilliseconds(100))
+            );
             Put("Binaries/CodeR.pul", Code(Owner));
             _files.Intercept.Event(OnChange, _ => _isStop is not null);
         }
@@ -342,7 +368,10 @@ public class TrackUpdateTests
                 throw new HttpRequestException("no server");
             return Task.FromResult(
                 Files.TryGetValue(path, out var file)
-                    ? new HttpResponseMessage { Content = new ByteArrayContent(file) }
+                    ? new HttpResponseMessage
+                    {
+                        Content = IsSilent ? new StreamContent(new SilentStream(file[..1])) : new ByteArrayContent(file),
+                    }
                     : new(HttpStatusCode.NotFound)
             );
         }

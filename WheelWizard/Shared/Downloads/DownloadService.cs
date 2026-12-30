@@ -1,4 +1,6 @@
 using System.IO.Abstractions;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using WheelWizard.Shared.IO;
@@ -46,27 +48,56 @@ public sealed class DownloadService(
             files.Directory.CreateDirectory(directory);
             temporaryPath = files.Path.Combine(directory, $".download-{Guid.NewGuid():N}.tmp");
 
-            for (var attempt = 1; attempt <= options.MaxAttempts; attempt++)
+            long received = 0;
+            long? totalBytes = null;
+            EntityTagHeaderValue? version = null; // the server's mark of the file that these bytes are the beginning of; null: it can only start again
+            long most = 0; // that any attempt has brought
+            for (var attempt = 1; ; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
                     using var client = clients.CreateClient(ClientName);
-                    using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                    response.EnsureSuccessStatusCode();
+                    using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                    if (received == 0 || !files.File.Exists(temporaryPath) || files.FileInfo.New(temporaryPath).Length < received)
+                        version = null;
+                    if (version is not null)
+                    {
+                        request.Headers.Range = new(received, null);
+                        request.Headers.IfRange = new(version);
+                    }
+                    using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    var isTheRest = version is not null && IsTheRest(response, version, received, totalBytes);
+                    if (
+                        version is not null
+                        && !isTheRest
+                        && response.StatusCode is HttpStatusCode.PartialContent or HttpStatusCode.RequestedRangeNotSatisfiable
+                    )
+                    {
+                        version = null; // another file by now: all of that one, right away
+                        attempt--;
+                        continue;
+                    }
+                    if (!isTheRest)
+                    {
+                        response.EnsureSuccessStatusCode();
+                        received = 0;
+                        totalBytes = response.Content.Headers.ContentLength;
+                        version = totalBytes is null || response.Headers.ETag is not { IsWeak: false } mark ? null : mark;
+                    }
                     var resolvedPath = useExactPath ? destination : ResolveDestination(response, url, directory);
-                    var totalBytes = response.Content.Headers.ContentLength;
-                    progress?.Report(new(0, totalBytes, attempt));
+                    progress?.Report(new(received, totalBytes, attempt));
 
                     await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken))
-                    await using (var target = files.FileStream.New(temporaryPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    await using (var target = files.FileStream.New(temporaryPath, FileMode.OpenOrCreate, FileAccess.Write, FileShare.None))
                     {
-                        if (files.LacksSpace(directory, totalBytes))
+                        target.SetLength(received);
+                        target.Seek(0, SeekOrigin.End);
+                        if (files.LacksSpace(directory, totalBytes - received))
                             return DriveExtensions.DiskFull();
                         var buffer = new byte[8192];
-                        long received = 0;
                         int count;
-                        while ((count = await source.ReadAsync(buffer, cancellationToken)) > 0)
+                        while ((count = await source.ReadOrGiveUpAsync(buffer, options.SilenceLimit, cancellationToken)) > 0)
                         {
                             await target.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
                             received += count;
@@ -82,18 +113,20 @@ public sealed class DownloadService(
                     return resolvedPath;
                 }
                 catch (Exception exception)
-                    when (attempt < options.MaxAttempts
-                        && !cancellationToken.IsCancellationRequested
+                    when (!cancellationToken.IsCancellationRequested
                         && (exception is HttpRequestException or OperationCanceledException || IsInterrupted(exception))
                     )
                 {
+                    if (received > most)
+                        attempt = 1; // it comes in pieces, but it comes
+                    most = Math.Max(most, received);
+                    if (attempt >= options.MaxAttempts)
+                        throw;
                     logger.LogWarning(exception, "Download attempt {Attempt} failed", attempt);
-                    progress?.Report(new(0, null, attempt + 1, Retrying: true));
+                    progress?.Report(new(version is null ? 0 : received, totalBytes, attempt + 1, Retrying: true));
                     await Task.Delay(options.BaseRetryDelay * Math.Pow(2, attempt), time, cancellationToken);
                 }
             }
-
-            throw new InvalidOperationException("Download attempts ended without a result.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -130,6 +163,14 @@ public sealed class DownloadService(
             }
         }
     }
+
+    /// <summary>Whether this goes on with the same file. GitHub's storage sends the rest of another one, too, whatever If-Range says.</summary>
+    private static bool IsTheRest(HttpResponseMessage response, EntityTagHeaderValue version, long received, long? totalBytes) =>
+        response.StatusCode == HttpStatusCode.PartialContent
+        && version.Equals(response.Headers.ETag)
+        && response.Content.Headers.ContentRange is { Unit: "bytes" } range
+        && range.From == received
+        && range.Length == totalBytes;
 
     private string ResolveDestination(HttpResponseMessage response, string url, string directory)
     {
