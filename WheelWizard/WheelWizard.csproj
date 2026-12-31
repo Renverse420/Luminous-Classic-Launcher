@@ -111,7 +111,7 @@
     </ItemGroup>
 
     <ItemGroup Label="Fonts">
-        <!-- The game's symbols in their colors, and Inter without the characters that stand at the symbols' numbers: make_fonts.py -->
+        <!-- The game's symbols in their colors, and Inter with only the timer's characters at the symbols' numbers: make_fonts.py -->
         <AvaloniaResource Include="Resources\Fonts\Symbols\*.ttf" />
         <AvaloniaResource Include="Resources\Fonts\Inter\*.ttf" />
     </ItemGroup>
