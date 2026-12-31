@@ -25,7 +25,7 @@ it:
     submit: Invia
     unfavorite: Rimuovi dai Favoriti
     update: Aggiorna
-    view_custom_chars: Vedi personaggi personalizzati
+    view_custom_chars: Mostra caratteri speciali
     view_room: Vedi la stanza
     'yes': Sì
   attribute:

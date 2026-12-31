@@ -25,7 +25,7 @@ pt:
     submit: Submeter
     unfavorite: Tirar dos favoritos
     update: Atualizar
-    view_custom_chars: Ver Personagens Customizadas
+    view_custom_chars: Ver caracteres especiais
     view_room: Ver sala
     'yes': Sim
   attribute:

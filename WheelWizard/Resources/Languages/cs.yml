@@ -27,7 +27,7 @@ cs:
     submit: Odeslat
     unfavorite: Odebrat z Oblíbených
     update: Aktualizovat
-    view_custom_chars: Zobrazit Vlastní Postavy
+    view_custom_chars: Zobrazit speciální znaky
     view_room: Zobrazit Místnost
     'yes': Ano
   attribute:
