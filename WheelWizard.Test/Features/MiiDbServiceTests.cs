@@ -37,6 +37,35 @@ namespace WheelWizard.Test.Features
             Assert.Equal(0b100u, first.MiiId >> 29);
         }
 
+        /// <summary>Several at once are ahead of the clock: a little later, the next one must not get the number of one of them.</summary>
+        [Fact]
+        public void AddToDatabase_GivesNoNumberTwice_WhenTheClockCatchesUp()
+        {
+            var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            var clock = Substitute.For<TimeProvider>();
+            clock.GetUtcNow().Returns(_ => now);
+            var service = new MiiDbService(_repositoryService, clock);
+            _repositoryService.AddMiiToBlocks(Arg.Any<byte[]>()).Returns(OperationResult.Ok());
+
+            var numbers = new List<uint>();
+            foreach (var seconds in new[] { 0, 0, 0, 5, 0, 5, 60 })
+            {
+                now = now.AddSeconds(seconds);
+                var mii = CreateValidMii().Value;
+                Assert.True(service.AddToDatabase(mii, "02:11:11:11:11:11").IsSuccess);
+                numbers.Add(mii.MiiId);
+            }
+
+            Assert.Equal(numbers.Count, numbers.Distinct().Count());
+
+            // The launcher is started again right away: it finds the last ones in the list
+            _repositoryService.GetRawBlockByAvatarId(Arg.Is<uint>(id => numbers.Contains(id))).Returns(new byte[74]);
+            now = now.AddSeconds(-60);
+            var next = CreateValidMii().Value;
+            Assert.True(new MiiDbService(_repositoryService, clock).AddToDatabase(next, "02:11:11:11:11:11").IsSuccess);
+            Assert.DoesNotContain(next.MiiId, numbers);
+        }
+
         // --- Helper Methods ---
 
         private OperationResult<Mii> CreateValidMii(uint id = 1, string name = "TestMii")

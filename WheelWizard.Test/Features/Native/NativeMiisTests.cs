@@ -161,11 +161,15 @@ public class NativeMiisTests
         Assert.Equal(["0 Mira"], Names(Dolphin));
         Assert.Equal(_files.File.ReadAllBytes(Dolphin), _files.File.ReadAllBytes(Native));
 
-        // Another Dolphin folder: only when something was made since, and then all of it, or the native version would lose the others
+        // The list is gone from Dolphin's folder: nobody erased the Miis one by one, so they are put back before the launcher or the game makes an empty list there
+        _files.File.Delete(Dolphin);
+        _miis.BringBack();
+        Assert.Equal(["0 Mira"], Names(Dolphin));
         _files.File.Delete(Dolphin);
         _miis.Exchange();
-        Assert.False(_files.File.Exists(Dolphin));
+        Assert.Equal(["0 Mira"], Names(Dolphin));
         Assert.Equal(["0 Mira"], Names(Native));
+        _files.File.Delete(Dolphin);
         Save(Native, Made("Mira", 7, native: true), Made("Theo", 8, native: true));
         _miis.Exchange();
         Assert.Equal(["0 Mira", "1 Theo"], Names(Dolphin));
@@ -239,6 +243,42 @@ public class NativeMiisTests
         _files.File.WriteAllBytes(Native, []); // cut off while it was made
         _miis.Exchange();
         Assert.Equal(["0 Ann"], Names(Native));
+    }
+
+    /// <summary>The launcher's import could give two different Miis the same number, and other programs keep the number of a copy.</summary>
+    [Fact]
+    public void TwoMiisWithTheSameNumber_StayTwo()
+    {
+        Save(Dolphin, Made("Ann", 1), Made("Cleo", 3), Made("Dora", 3));
+        var before = _files.File.ReadAllBytes(Dolphin);
+        for (var start = 0; start < 3; start++)
+        {
+            _miis.Exchange();
+            Assert.Equal(before, _files.File.ReadAllBytes(Dolphin)); // nobody changed anything
+            Assert.Equal(before, _files.File.ReadAllBytes(Native));
+        }
+
+        Save(Native, Made("Ann", 1), Made("Cleo", 3), Made("Dorothy", 3));
+        _miis.Exchange();
+        Assert.Equal(["0 Ann", "1 Cleo", "2 Dorothy"], Names(Dolphin));
+        Save(Native, Made("Ann", 1), Made("Cleopatra", 3), Made("Dorothy", 3));
+        _miis.Exchange();
+        Assert.Equal(["0 Ann", "1 Cleopatra", "2 Dorothy"], Names(Dolphin));
+
+        // One erased in Dolphin, the other changed in the native version
+        Save(Dolphin, Made("Ann", 1), Made("Cleopatra", 3));
+        Save(Native, Made("Ann", 1), Made("Cleopatra", 3), Made("Dora", 3));
+        _miis.Exchange();
+        Assert.Equal(["0 Ann", "1 Cleopatra", "2 Dora"], Names(Dolphin));
+        Assert.Equal(_files.File.ReadAllBytes(Dolphin), _files.File.ReadAllBytes(Native));
+
+        // Another Dolphin folder that has one of the two already
+        const string other = "/other/Wii/shared2/menu/FaceLib/RFL_DB.dat";
+        Save(other, Made("Cleopatra", 3), Made("Ed", 5));
+        _dolphin.WiiFolderPath.Returns("/other/Wii");
+        _miis.Exchange();
+        Assert.Equal(["0 Cleopatra", "1 Ed", "2 Ann", "3 Dora"], Names(other));
+        Assert.Equal(["0 Cleopatra", "1 Ed", "2 Ann", "3 Dora"], Names(Native));
     }
 
     [Fact]

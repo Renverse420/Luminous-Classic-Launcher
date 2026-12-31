@@ -141,13 +141,13 @@ public class MiiDbService(IMiiRepositoryService repository, TimeProvider timePro
 
     private readonly object _miiIdLock = new();
     private uint _lastCounter;
-    private uint _sequenceOffset;
 
     // This took me days to figure out :))))
     // The Mii ID is a 32-bit unsigned integer,
     // where the first 3 bits are used to indicate the type of Mii i think
     // The remaining 29 bits are a counter that increments every 4 seconds from a fixed epoch (January 1, 2006).
-    // For our implementation the counter is incremented by a sequence offset to ensure uniqueness even if the function is called multiple times in the same tick.
+    // Several made at once are ahead of the clock, so the next one goes on after the last, and no number is given that a Mii of the list already has:
+    // with the same number, two different Miis would count as one.
     private byte[] GenerateMiiId(bool isBlue = false)
     {
         // Epoch for Wii: January 1, 2006 UTC
@@ -158,28 +158,19 @@ public class MiiDbService(IMiiRepositoryService repository, TimeProvider timePro
         // Compute base tick (4‑second resolution)
         var baseCounter = (uint)((now - epoch).TotalSeconds / 4u);
 
-        uint actualCounter;
+        var prefixBits = isBlue ? 0b110u : 0b100u;
+        uint ToId(uint counter) =>
+            (prefixBits << 29) // top 3 bits
+            | (counter & 0x1FFFFFFFu); // lower 29 bits
+
+        uint miiId;
         lock (_miiIdLock)
         {
-            if (baseCounter == _lastCounter)
-            {
-                // same tick as last time: bump the offset
-                _sequenceOffset++;
-            }
-            else
-            {
-                // new tick: reset offset
-                _lastCounter = baseCounter;
-                _sequenceOffset = 0;
-            }
-
-            actualCounter = baseCounter + _sequenceOffset;
+            var counter = Math.Max(baseCounter, _lastCounter + 1);
+            while (repository.GetRawBlockByAvatarId(miiId = ToId(counter)) is { Length: > 0 })
+                counter++;
+            _lastCounter = counter;
         }
-
-        var prefixBits = isBlue ? 0b110u : 0b100u;
-        var miiId =
-            (prefixBits << 29) // top 3 bits
-            | (actualCounter & 0x1FFFFFFFu); // lower 29 bits
 
         return [(byte)(miiId >> 24), (byte)(miiId >> 16), (byte)(miiId >> 8), (byte)(miiId)];
     }

@@ -65,7 +65,14 @@ public sealed class NativeMiis(
             {
                 var native = NativeListPath;
                 var wii = dolphinPaths.WiiFolderPath;
-                if (!copiesAlways && (!fileSystem.File.Exists(native) || (fileSystem.File.GetLastWriteTimeUtc(native), wii) == _seen))
+                var dolphin = string.IsNullOrWhiteSpace(wii) ? "" : fileSystem.Path.GetMiiDbFilePath(wii);
+                if (
+                    !copiesAlways
+                    && (
+                        !fileSystem.File.Exists(native)
+                        || (fileSystem.File.GetLastWriteTimeUtc(native), wii) == _seen && fileSystem.File.Exists(dolphin)
+                    )
+                )
                     return true;
                 // A program that runs has its list in its own memory, too, and writes that one
                 if (IsRunning("LuminousRedux", "CTGPClassic"))
@@ -84,7 +91,6 @@ public sealed class NativeMiis(
                 var folder = SHA256.HashData(
                     Encoding.UTF8.GetBytes(fileSystem.Path.GetFullPath(wii).TrimEnd('\\', '/').ToUpperInvariant())
                 );
-                var dolphin = fileSystem.Path.GetMiiDbFilePath(wii);
                 // From another Dolphin folder, such as a new one without Miis: this one has nothing of what the native version has
                 byte[]? before =
                     given is null || given.Length < FolderSize ? null
@@ -125,6 +131,10 @@ public sealed class NativeMiis(
     /// So a Mii that was erased in Dolphin is gone in both, and one that was changed in both is as in Dolphin. No Mii gets lost: while one doesn't fit into Dolphin's list, or
     /// can't be read, the native version keeps its own.
     /// </summary>
+    /// <remarks>
+    /// A Mii's number doesn't always tell which one it is: there are lists in which two different Miis have the same. So the same Mii is first of all one that is the same byte for byte, and
+    /// each Mii of a list stands for one of the other list only.
+    /// </remarks>
     /// <param name="given"><see langword="null"/>: not known (launchers up to 1.12 didn't write it down); no list: nothing.</param>
     internal static Lists Merge(byte[]? dolphin, byte[]? native, byte[]? given)
     {
@@ -132,45 +142,57 @@ public sealed class NativeMiis(
             return default;
         if (native is null || !IsWhole(native))
             return new(null, dolphin);
+        if (dolphin is null) // it never had a list, or lost it: it gets the native version's, if there is a Mii in it
+            return Enumerable.Range(0, PlaceCount).Any(place => !IsFree(MiiAt(native, place))) ? new(native, native) : default;
         var before = given is not null && IsWhole(given) ? given : null;
 
-        var merged = (byte[]?)dolphin?.Clone();
-        var isChanged = false;
-        var isLeftOut = false;
+        // What is the same in both. In the native version's list only what isn't as it was given is left over
+        var merged = (byte[])dolphin.Clone();
+        var isTaken = new bool[PlaceCount]; // the places of Dolphin's list that stand for one of the native version's Miis
+        var wasTaken = new bool[PlaceCount]; // the same for the list that was given
+        var left = new List<int>();
         for (var place = 0; place < PlaceCount; place++)
         {
             var mii = MiiAt(native, place);
             if (IsFree(mii))
                 continue;
-            var old = Find(before, mii);
-            // When nobody knows, a Mii that Dolphin doesn't have is only certain to be new when the native version made it
-            var isNew = given is null ? IsMadeThere(mii) : old < 0;
-            var isDifferent = old >= 0 && !MiiAt(before!, old).SequenceEqual(mii);
-            if (!isNew && !isDifferent)
-                continue;
-            if (merged is null) // Dolphin has no list at all: it gets the whole one
-                return new(native, native);
+            Take(FindSame(merged, mii, isTaken), isTaken);
+            if (!Take(FindSame(before, mii, wasTaken), wasTaken))
+                left.Add(place);
+        }
 
-            var there = Find(merged, mii);
-            if (there >= 0)
+        var isChanged = false;
+        var isLeftOut = false;
+        foreach (var place in left)
+        {
+            var mii = MiiAt(native, place);
+            // When nobody knows what was given, a Mii that Dolphin doesn't have is only certain to be new when the native version made it
+            if (given is null && !IsMadeThere(mii) || FindSame(merged, mii, null) >= 0)
+                continue;
+            // What it was before it was changed: the one at this place, or another one with its number. None: it is new
+            var old =
+                before is not null && !wasTaken[place] && HasNumberOf(MiiAt(before, place), mii)
+                    ? place
+                    : FindNumber(before, mii, wasTaken);
+            Take(old, wasTaken);
+            var there = old < 0 ? -1 : FindSame(merged, MiiAt(before!, old), isTaken);
+            if (there < 0)
             {
-                if (isNew || !MiiAt(dolphin!, there).SequenceEqual(MiiAt(before!, old)))
+                if (Take(FindChanged(merged, before, mii, isTaken), isTaken))
                     continue; // it was changed in Dolphin, too
-            }
-            else
-            {
                 there = FindFree(merged);
-                if (there < 0)
-                {
-                    isLeftOut = true;
-                    continue;
-                }
+            }
+            if (there < 0)
+            {
+                isLeftOut = true;
+                continue;
             }
             mii.CopyTo(merged.AsSpan(FirstPlace + there * MiiSize));
+            isTaken[there] = true;
             isChanged = true;
         }
         if (isChanged)
-            BigEndianBinary.WriteUInt16BigEndian(merged!, ChecksumOffset, Crc.ComputeCrc16Ccitt(merged!, 0, ChecksumOffset));
+            BigEndianBinary.WriteUInt16BigEndian(merged, ChecksumOffset, Crc.ComputeCrc16Ccitt(merged, 0, ChecksumOffset));
         return new(isChanged ? merged : null, isLeftOut ? null : merged);
     }
 
@@ -185,10 +207,34 @@ public sealed class NativeMiis(
     /// <summary>WiiCompiled makes itself a network address that begins with 00:09:BF, and the first byte of the maker's number is the sum of these.</summary>
     private static bool IsMadeThere(ReadOnlySpan<byte> mii) => mii[IdOffset] >> 5 == 0b100 && mii[IdOffset + 4] == 0xC8;
 
-    private static int Find(byte[]? list, ReadOnlySpan<byte> mii)
+    private static bool HasNumberOf(ReadOnlySpan<byte> mii, ReadOnlySpan<byte> other) =>
+        mii.Slice(IdOffset, 8).SequenceEqual(other.Slice(IdOffset, 8));
+
+    private static bool Take(int place, bool[] taken) => place >= 0 && (taken[place] = true);
+
+    /// <summary>The first place with the same Mii, byte for byte, that isn't taken.</summary>
+    private static int FindSame(byte[]? list, ReadOnlySpan<byte> mii, bool[]? taken)
     {
         for (var place = 0; list is not null && place < PlaceCount; place++)
-            if (MiiAt(list, place).Slice(IdOffset, 8).SequenceEqual(mii.Slice(IdOffset, 8)))
+            if (taken?[place] != true && MiiAt(list, place).SequenceEqual(mii))
+                return place;
+        return -1;
+    }
+
+    /// <summary>The first place with a Mii of the same number that isn't taken.</summary>
+    private static int FindNumber(byte[]? list, ReadOnlySpan<byte> mii, bool[] taken)
+    {
+        for (var place = 0; list is not null && place < PlaceCount; place++)
+            if (!taken[place] && HasNumberOf(MiiAt(list, place), mii))
+                return place;
+        return -1;
+    }
+
+    /// <summary>The same for a Mii that isn't as it was <paramref name="before"/>.</summary>
+    private static int FindChanged(byte[] list, byte[]? before, ReadOnlySpan<byte> mii, bool[] taken)
+    {
+        for (var place = 0; place < PlaceCount; place++)
+            if (!taken[place] && HasNumberOf(MiiAt(list, place), mii) && FindSame(before, MiiAt(list, place), null) < 0)
                 return place;
         return -1;
     }
