@@ -30,7 +30,6 @@ void Check(string what, bool isRight, string details = "")
 }
 
 Console.WriteLine($"{RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}, .NET {Environment.Version}");
-var work = Directory.CreateTempSubdirectory("lcl miis ").FullName; // with a space, as "Application Support" has one
 var end = OperatingSystem.IsWindows() ? ".exe" : "";
 var here = AppContext.BaseDirectory;
 var names = new[] { "Dolphin", "dolphin-emu", "Dolphin Beta", "LuminousRedux", "CTGPClassic" };
@@ -40,6 +39,7 @@ if (running.Length > 0)
     Console.WriteLine($"Close these first, they would spoil the test: {string.Join(", ", running)}");
     return 2;
 }
+var work = Directory.CreateTempSubdirectory("lcl miis ").FullName; // with a space, as "Application Support" has one
 try
 {
     foreach (var name in names)
@@ -124,6 +124,38 @@ try
     Check("erased", miis.Remove(beatrice.MiiId).IsSuccess && Names() == "Anna Mira", Names());
     both.Exchange();
     Check("gone in the native version, too", Same(Read(dolphin), Read(native)) && Names() == "Anna Mira", Names());
+
+    Console.WriteLine("-- two different Miis with the same number");
+    var twins = With(Read(dolphin), d =>
+    {
+        Place(d, 0).CopyTo(Place(d, 5));
+        Rename(Place(d, 5), "Twin");
+    });
+    File.WriteAllBytes(dolphin, twins);
+    both.Exchange();
+    both.Exchange();
+    Check("both stay, in both lists", Same(twins, Read(dolphin)) && Same(twins, Read(native)), Names());
+    var newTwin = With(twins, d => Rename(Place(d, 5), "Twinny"));
+    File.WriteAllBytes(native, newTwin);
+    both.Exchange();
+    Check("one is changed: only that one is another", Same(newTwin, Read(dolphin)) && Same(newTwin, Read(native)), Names());
+
+    Console.WriteLine("-- Dolphin's list is gone");
+    File.Delete(dolphin);
+    Check("reading the Miis brings it back", Names() == "Anna Mira Twinny" && Same(newTwin, Read(dolphin)), Names());
+
+    Console.WriteLine("-- five Miis made at once, two more after a new start of the launcher");
+    var numbers = new List<uint>();
+    foreach (var name in new[] { "A", "B", "C", "D", "E", "F", "G" })
+    {
+        var mii = MiiFactory.CreateDefaultMale();
+        mii.Name = new(name);
+        var maker = name[0] < 'F' ? miis : new MiiDbService(provider.GetRequiredService<IMiiRepositoryService>(), TimeProvider.System);
+        Check($"{name} is in it", maker.AddToDatabase(mii, "02:11:22:33:44:55").IsSuccess);
+        numbers.Add(mii.MiiId);
+    }
+    Check("every number once", numbers.Distinct().Count() == 7);
+    both.Exchange();
 
     Console.WriteLine("-- a list that can't be written");
     if (!OperatingSystem.IsWindows())
