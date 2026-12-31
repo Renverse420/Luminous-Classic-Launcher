@@ -18,7 +18,7 @@ Packs come from the releases of [Luminous-Classic-Releases](https://github.com/R
 
 | An update on its way | Settings > Packs |
 | :---: | :---: |
-| ![An update on its way](docs/images/1.7.0/update.jpg) | ![Settings > Packs](docs/images/packs-dlss-2.jpg) |
+| ![An update on its way](docs/images/1.7.0/update.jpg) | ![Settings > Packs](docs/images/packs-dlss-3.jpg) |
 
 ### Changelog
 
@@ -69,6 +69,12 @@ Retro WFC rooms with a "Luminous & Classic" filter, every Retro WFC room, and th
 | Who is in a room | Your friends and where they play |
 | :---: | :---: |
 | ![Who is in a room](docs/images/1.7.0/room-details.jpg) | ![Your friends and where they play](docs/images/1.7.0/friends.jpg) |
+
+### The game's symbols in names
+
+A Mii's name can have any of the game's own 130 symbols: buttons, faces, stars, wheels, trophies, and the players' lights in all five colors. They are in the window that renames a license's Mii (My profiles > Rename) and in the Mii editor under Info, behind the face next to Mii Name. In the rooms, the friends list and My Miis, names with symbols look nearly the way the game shows them.
+
+![The game's symbols](docs/images/game-symbols.jpg)
 
 ### Everything else from Wheel Wizard
 
@@ -133,7 +139,7 @@ A build takes a few minutes the first time and about a minute after a pack updat
 
 Mario Kart Wii takes 60 steps a second, and everything in it counts them: speed, boosts, items, ghosts, online races. More steps would be another game, so Enhanced Frame Interpolation draws more pictures instead: the whole scene once more for the moment each picture is seen at, with karts, wheels, characters, items, sparks, the track's moving parts and the HUD at their places in between.
 
-![Enhanced Frame Interpolation in Settings > Packs](docs/images/packs-enhanced-frame-interpolation.jpg)
+![Enhanced Frame Interpolation in Settings > Packs](docs/images/packs-enhanced-frame-interpolation-2.jpg)
 
 - It is off at first. Once a pack's native version is built, Settings > Packs has the choice for its next start: off, or **My monitor** for as many pictures as it shows. In the game, F10 > Graphics has more numbers, and **Delay**: the smoothest pictures are shown up to a step (17 ms) later, twice that with the packs' 30 FPS setting; the shorter delays show where things are about to be.
 - A graphics card that can't keep up gets fewer pictures to draw, never fewer than the game's own, so that the game keeps its speed.
@@ -188,4 +194,4 @@ GNU General Public License v3.0, see [LICENSE](LICENSE). You are free to use, mo
 
 The native version's source code is not in this repository: it is in [our fork of WiiCompiled](https://github.com/Renverse420/Wiicompiled) (GPL-3.0) and [our fork of its renderer](https://github.com/Renverse420/aurora-wiicompiled) (MIT License).
 
-CTGP Classic's scene, with the winged shell, is based on the screen Erin drew for the pack's Wii launcher. Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Fonts under the SIL Open Font License 1.1: Inter in the launcher, Roboto in the picture of the Mac disk image.
+CTGP Classic's scene, with the winged shell, is based on the screen Erin drew for the pack's Wii launcher. Icons from [Game Icons](https://game-icons.net/about.html) (Car Wheel and Flat Tire by Delapouite, CC BY 3.0). Fonts under the SIL Open Font License 1.1: Inter in the launcher, Roboto in the picture of the Mac disk image. The font with the game's symbols is CTMKF by Chadderz (2016), which comes with Wheel Wizard. [`make_fonts.py`](WheelWizard/Resources/Fonts/make_fonts.py) gave it its colors, and took the characters out of Inter that stood at the symbols' numbers.
