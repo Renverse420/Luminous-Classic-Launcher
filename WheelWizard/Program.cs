@@ -153,7 +153,7 @@ public class Program : IDesignerEntryPoint
             .UsePlatformDetect()
             .With(new X11PlatformOptions { EnableDrawnDecorations = true })
             .With(MacOptions)
-            .WithInterFont();
+            .WithLauncherFonts();
 #pragma warning restore AVALONIA_X11_CSD
 
     /// <summary>
@@ -226,7 +226,7 @@ public class Program : IDesignerEntryPoint
             .UsePlatformDetect()
             .With(x11Options)
             .With(MacOptions)
-            .WithInterFont();
+            .WithLauncherFonts();
 
         // https://docs.avaloniaui.net/docs/platform-specific-guides/linux#enabling-the-wayland-backend
         // NOTE: UseWayland() will prevent fallback to X11.
