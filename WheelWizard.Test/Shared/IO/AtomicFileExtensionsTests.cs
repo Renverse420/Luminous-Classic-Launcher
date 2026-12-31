@@ -1,3 +1,4 @@
+using System.IO.Abstractions;
 using Testably.Abstractions.Testing;
 using WheelWizard.Shared.IO;
 
@@ -82,6 +83,26 @@ public class AtomicFileExtensionsTests
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>On Windows the old file is the backup by then, and nothing has the name any more.</summary>
+    [Fact]
+    public void WriteAllBytesAtomic_LeavesOriginalIntact_WhenTheNewFileCannotGetTheName()
+    {
+        var fileSystem = new MockFileSystem();
+        fileSystem.Directory.CreateDirectory("/save");
+        fileSystem.File.WriteAllBytes(FilePath, [9, 9, 9]);
+        var files = TwoStepSwaps.Of<IFileSystem>(
+            fileSystem,
+            (path, backup) =>
+            {
+                fileSystem.File.Move(path, backup, true);
+                throw new IOException("Unable to move the replacement file to the file to be replaced."); // error 1177
+            }
+        );
+
+        Assert.True(files.WriteAllBytesAtomic(FilePath, [1, 2, 3, 4]).IsFailure);
+        Assert.Equal(new byte[] { 9, 9, 9 }, fileSystem.File.ReadAllBytes(FilePath));
     }
 
     [Fact]

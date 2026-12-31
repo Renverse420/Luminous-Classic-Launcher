@@ -244,9 +244,14 @@ public sealed class ManagedDolphinService(
 
             if (fileSystem.Directory.Exists(sourceWiiFolderPath) && !fileSystem.Path.PathsEqual(sourceWiiFolderPath, wiiFolder))
             {
-                if (NativeMiis.ListIsAnother(fileSystem, fileSystem.Path.GetMiiDbFilePath(wiiFolder)) is { IsFailure: true } failure)
+                var list = fileSystem.Path.GetMiiDbFilePath(wiiFolder);
+                if (NativeMiis.ListIsAnother(fileSystem, list) is { IsFailure: true } failure)
                     return failure;
                 CopyDirectory(sourceWiiFolderPath, wiiFolder);
+                // When that Dolphin has no list any more, what was known about it came alone, beside the one that is here
+                var hasList = fileSystem.File.Exists(fileSystem.Path.GetMiiDbFilePath(sourceWiiFolderPath));
+                if (!hasList && NativeMiis.ListIsAnother(fileSystem, list) is { IsFailure: true } other)
+                    return other;
             }
 
             if (fileSystem.Path.PathsEqual(sourceConfigFolderPath, configFolder))
