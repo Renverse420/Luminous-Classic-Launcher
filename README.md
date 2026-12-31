@@ -34,7 +34,7 @@ Saves (`Riivolution/save`), Riivolution's settings, the pack's `My Stuff` folder
 
 ### Save choice
 
-Each pack's Riivolution XML choices (own save, OptPack's, CTGP-R Classic's, Luminous's) can be picked in Settings > Packs; the profile pages read the save that choice uses.
+Up to Beta 174 and v5 Beta 62 each pack's Riivolution XML had four choices (own save, OptPack's, CTGP-R Classic's, Luminous's); with those betas one can be picked in Settings > Packs, and the profile pages read the save it uses. Newer betas only have the first, On. Whoever picked another one gets On with them; the other saves stay in `Riivolution/save`.
 
 ### Mods
 
