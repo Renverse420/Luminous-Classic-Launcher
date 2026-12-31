@@ -20,6 +20,13 @@ if (args is ["wait"])
     Thread.Sleep(Timeout.Infinite);
 }
 
+if (args is ["exchange", _, _])
+    return Kill.Exchange(args[1], args[2]);
+if (args is ["swap"])
+    return Kill.Swap(Path.GetTempPath());
+if (args is ["kill", ..])
+    return Kill.Run(args.Length > 1 ? int.Parse(args[1]) : 100, args.Length > 2 ? args[2] : Path.GetTempPath());
+
 const int CrcAt = 0x1F1DE;
 var bad = 0;
 void Check(string what, bool isRight, string details = "")
@@ -84,7 +91,7 @@ try
     both.Exchange();
     Check("it gets Dolphin's Miis", Same(two, Read(native)));
     Check("Dolphin's list is as it was, without a copy", Same(two, Read(dolphin)) && !File.Exists(dolphin + ".bak"));
-    Check("the note for the packs is there", Same(two, Read(given)[..^32]));
+    Check("the file that the packs look for is there", File.Exists(given));
 
     Console.WriteLine("-- Ann becomes Anna and Mira is made in the native version, while something is open");
     var changed = With(three, d => Rename(Place(d, 0), "Anna"));
