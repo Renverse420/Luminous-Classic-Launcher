@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using WheelWizard.AutoUpdating;
 using WheelWizard.Branding;
+using WheelWizard.CustomCharacters;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Localization;
 using WheelWizard.MiiImages.Views;
@@ -95,6 +96,8 @@ public partial class Layout : BaseWindow, IPollingListener
 
     private PackAppearance Appearance { get; }
 
+    private ICustomCharactersService CustomCharacters { get; }
+
     private IEnumerable<SidebarRadioButton> NavigationButtons =>
         SidePanelButtons.Children.OfType<SidebarRadioButton>().Append(SettingsButton);
 
@@ -109,12 +112,14 @@ public partial class Layout : BaseWindow, IPollingListener
         IAutoUpdaterSingletonService autoUpdater,
         IOnboardingService onboarding,
         ICustomDistributionPaths packPaths,
-        PackAppearance appearance
+        PackAppearance appearance,
+        ICustomCharactersService customCharacters
     )
     {
         Onboarding = onboarding;
         PackPaths = packPaths;
         Appearance = appearance;
+        CustomCharacters = customCharacters;
         Navigation = navigation;
         LiveRooms = liveRooms;
         DirectRooms = directRooms;
