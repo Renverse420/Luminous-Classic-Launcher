@@ -77,6 +77,12 @@ public class ManagedDolphinServiceTests
         fixture.Fs.File.WriteAllText($"/own/User/{known}", "its own");
         Assert.True(fixture.Managed.ImportUserData("/own/User/Wii", "/own/User/Config").IsSuccess);
         Assert.Equal("its own", fixture.Fs.File.ReadAllText($"{ManagedUser}/{known}"));
+
+        // But not without it, when it was deleted there: the list that is here is another one
+        fixture.Fs.File.Delete("/own/User/Wii/shared2/menu/FaceLib/RFL_DB.dat");
+        Assert.True(fixture.Managed.ImportUserData("/own/User/Wii", "/own/User/Config").IsSuccess);
+        Assert.Equal("another", fixture.Fs.File.ReadAllText($"{ManagedUser}/Wii/shared2/menu/FaceLib/RFL_DB.dat"));
+        Assert.False(fixture.Fs.File.Exists($"{ManagedUser}/{known}"));
     }
 
     [Fact]

@@ -57,11 +57,28 @@ public static class AtomicFileExtensions
                 if (!fileSystem.File.Exists(filePath))
                     fileSystem.File.Move(tempPath, filePath);
                 else
-                    fileSystem.File.Replace(tempPath, filePath, backupPath, ignoreMetadataErrors: true);
+                    Swap(fileSystem, tempPath, filePath, backupPath);
                 FlushName(fileSystem, filePath);
             },
             errorMessage ?? $"Failed to write file: {filePath}"
         );
+    }
+
+    /// <summary>
+    /// Windows does this in two steps: the old file becomes the backup, then the new one gets its name. When only the second one fails, the old file gets its name back.
+    /// </summary>
+    private static void Swap(IFileSystem fileSystem, string tempPath, string filePath, string backupPath)
+    {
+        try
+        {
+            fileSystem.File.Replace(tempPath, filePath, backupPath, ignoreMetadataErrors: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (!fileSystem.File.Exists(filePath) && fileSystem.File.Exists(backupPath))
+                fileSystem.File.Move(backupPath, filePath);
+            throw;
+        }
     }
 
     /// <summary>
