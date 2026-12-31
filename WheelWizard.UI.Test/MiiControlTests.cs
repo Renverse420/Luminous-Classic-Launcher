@@ -38,6 +38,7 @@ public class MiiControlTests
             Substitute.For<IMiiAnimationLibrary>(),
             Substitute.For<ISeasonalCalendar>(),
             new RealRandomSystem(),
+            new WheelWizard.CustomCharacters.CustomCharactersService(),
             new WheelWizard.WiiManagement.MiiManagement.Views.Editor.MiiEditorRequest(MiiFactory.CreateDefaultMale())
         );
         var header = page.FindControl<WheelWizard.Views.Components.InputField>("TitleNameField")!;
@@ -76,6 +77,79 @@ public class MiiControlTests
         window.UpdateLayout();
         Assert.True(header.Bounds.Width > shortWidth, $"Short: {shortWidth}; long: {header.Bounds.Width}");
         Assert.True(header.Bounds.Right < page.FindControl<StackPanel>("TopActions")!.Bounds.Left);
+    }
+
+    [AvaloniaFact]
+    public async Task EditorName_TakesTheGamesSymbols_FromTheirWindow()
+    {
+        InstallThemes();
+        var settings = Substitute.For<ISettingsManager>();
+        settings.ENABLE_ANIMATIONS.Returns(new WhWzSetting<bool>("EnableAnimations", false));
+        var page = new WheelWizard.WiiManagement.MiiManagement.Views.Editor.MiiEditorPage(
+            Substitute.For<WheelWizard.Views.Shell.Navigation.INavigationService>(),
+            Substitute.For<IMiiDbService>(),
+            settings,
+            Substitute.For<IMiiNativeRenderer>(),
+            Substitute.For<IMiiAnimationLibrary>(),
+            Substitute.For<ISeasonalCalendar>(),
+            new RealRandomSystem(),
+            new WheelWizard.CustomCharacters.CustomCharactersService(),
+            new WheelWizard.WiiManagement.MiiManagement.Views.Editor.MiiEditorRequest(MiiFactory.CreateDefaultMale())
+        );
+        using var window = new EditorWindow(page);
+        window.Show();
+        var name = page.FindControl<WheelWizard.Views.Components.InputField>("NameField")!;
+        name.Text = "Mira";
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+
+        async Task<WheelWizard.Views.Dialogs.TextInputWindow> Open()
+        {
+            Press(page.FindControl<WheelWizard.Views.Components.ActionButton>("NameSymbolsButton")!);
+            await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+            return Assert.IsType<WheelWizard.Views.Dialogs.TextInputWindow>(window.Modals.TopModal);
+        }
+        static void Press(Control button) => button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+        // Cancelled: the name stays
+        var symbols = await Open();
+        var choices = symbols.FindControl<Avalonia.Controls.Primitives.UniformGrid>("CustomChars")!;
+        Assert.True(choices.IsVisible);
+        Assert.Equal(130, choices.Children.Count);
+        Press(choices.Children[0]);
+        Press(symbols.FindControl<WheelWizard.Views.Components.ActionButton>("CancelButton")!);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Assert.Equal("Mira", name.Text);
+
+        // Taken: the name, and undo brings the old one back
+        symbols = await Open();
+        var submit = symbols.FindControl<WheelWizard.Views.Components.ActionButton>("SubmitButton")!;
+        Assert.False(submit.IsEnabled);
+        Press(symbols.FindControl<Avalonia.Controls.Primitives.UniformGrid>("CustomChars")!.Children[^1]);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Assert.True(submit.IsEnabled);
+        Press(submit);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Assert.Equal("Mira\uf12f", name.Text);
+        Assert.False(name.HasError);
+        Press(page.FindControl<WheelWizard.Views.Components.ActionButton>("UndoButton")!);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Assert.NotEqual("Mira\uf12f", name.Text);
+    }
+
+    private sealed class EditorWindow : WheelWizard.Views.Shell.BaseWindow, IDisposable
+    {
+        private readonly Grid _body = new();
+        protected override Control InteractionContent => _body;
+
+        public EditorWindow(Control page)
+        {
+            Width = 1120;
+            Height = 700;
+            _body.Children.Add(page);
+            Content = _body;
+        }
+
+        public void Dispose() => Close();
     }
 
     [AvaloniaFact]

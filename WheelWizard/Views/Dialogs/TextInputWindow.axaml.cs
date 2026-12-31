@@ -108,7 +108,9 @@ public partial class TextInputWindow : ModalContent
             {
                 Tone = ActionButtonTone.Secondary,
                 Text = c.ToString(),
-                FontSize = 24,
+                FontSize = IsWide(c) ? 19 : 24,
+                MinHeight = 0,
+                Height = 30, // 13 rows of the game's symbols fit into the window
                 Padding = new(0),
                 Margin = new(1),
             };
@@ -116,6 +118,9 @@ public partial class TextInputWindow : ModalContent
             CustomChars.Children.Add(button);
         }
     }
+
+    // The players' lights and "???" are about twice as wide as the game's other symbols
+    private static bool IsWide(char c) => c is >= '\uf100' and <= '\uf12f';
 
     // Handle text changes to enable/disable Submit button
     private void InputField_TextChanged(object? sender, TextChangedEventArgs e)

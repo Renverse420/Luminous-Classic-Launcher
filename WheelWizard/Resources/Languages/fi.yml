@@ -28,7 +28,7 @@ fi:
     submit: Lähetä
     unfavorite: Poista suosikeista
     update: Päivitä
-    view_custom_chars: Näytä mukautetut hahmot
+    view_custom_chars: Näytä erikoismerkit
     view_room: Näytä huone
     'yes': Kyllä
   attribute:

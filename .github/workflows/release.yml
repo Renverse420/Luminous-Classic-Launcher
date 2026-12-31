@@ -23,6 +23,15 @@ jobs:
         with:
           persist-credentials: false
 
+      # With another number in the program, everybody would be offered this version again after they updated to it.
+      - name: Compare the version with the program's own
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          own="v$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' WheelWizard/WheelWizard.csproj)"
+          [ "$own" = "$VERSION" ] || { echo "::error::The release is $VERSION, but the program is $own."; exit 1; }
+
       - name: Setup .NET
         uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:

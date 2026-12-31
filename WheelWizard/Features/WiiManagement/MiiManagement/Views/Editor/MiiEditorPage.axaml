@@ -181,7 +181,13 @@
                     </components:ActionButton>
                 </Grid>
                 <StackPanel>
-                    <components:FormFieldLabel Text="{loc:T attribute.mii.name}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <components:FormFieldLabel Text="{loc:T attribute.mii.name}" />
+                        <!-- One of the game's symbols, a face: the others are behind it. -->
+                        <components:ActionButton x:Name="NameSymbolsButton" Grid.Column="1" Text="&#xE008;" FontSize="20" Tone="Brand" Variant="Label"
+                                                 Padding="4,0" MinHeight="0" Click="NameSymbolsButton_OnClick"
+                                                 ToolTip.Tip="{loc:T action.view_custom_chars}" AutomationProperties.Name="{loc:T action.view_custom_chars}" />
+                    </Grid>
                     <components:InputField x:Name="NameField" Placeholder="{loc:T placeholder.enter_mii_name}"
                                           TextChanged="NameField_OnTextChanged" />
                 </StackPanel>

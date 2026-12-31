@@ -388,11 +388,11 @@ public sealed partial class NativeBuildService(
         var exe = info is null ? null : Path.Combine(ProductDir(pack), info.Exe);
         if (exe is null || !Path.Exists(exe))
             return Fail($"The native version of {pack.Title} isn't built.");
-        if (IsRunning(pack))
-            return Fail($"The native version of {pack.Title} is already running.");
-        miis.Exchange();
         try
         {
+            if (IsRunning(pack))
+                return Fail($"The native version of {pack.Title} is already running.");
+            miis.Exchange();
             // The folders may have moved since the build.
             if (ReadDiscInfo() is { } disc)
                 WriteConfig(pack, disc, info!);

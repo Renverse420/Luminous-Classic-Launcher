@@ -9,7 +9,7 @@
 
     <Application.Resources>
         <ResourceDictionary>
-            <FontFamily x:Key="DefaultFont">avares://Avalonia.Fonts.Inter/Assets#Inter, avares://WheelWizard/Resources/Fonts/ctmkf.ttf#CTMKF</FontFamily>
+            <FontFamily x:Key="DefaultFont">avares://WheelWizard/Resources/Fonts/Inter#Inter, avares://WheelWizard/Resources/Fonts/Symbols#CTMKF</FontFamily>
 
             <!-- CONSTANTS -->
             <x:TimeSpan x:Key="ControlAnimationDuration">0:0:0.12</x:TimeSpan>

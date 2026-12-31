@@ -12,6 +12,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Testably.Abstractions;
+using WheelWizard.CustomCharacters;
 using WheelWizard.MiiAnimations.Editor;
 using WheelWizard.MiiAnimations.Library;
 using WheelWizard.MiiImages.Views;
@@ -51,6 +52,7 @@ public partial class MiiEditorPage : UserControl, INavigationGuard
     private readonly IMiiDbService _miiDb;
     private readonly ISettingsManager _settings;
     private readonly IRandomSystem _random;
+    private readonly ICustomCharactersService _customCharacters;
     private readonly MiiEditorScene _scene;
     private readonly bool _animate;
 
@@ -106,6 +108,7 @@ public partial class MiiEditorPage : UserControl, INavigationGuard
         IMiiAnimationLibrary animations,
         ISeasonalCalendar calendar,
         IRandomSystem random,
+        ICustomCharactersService customCharacters,
         MiiEditorRequest request
     )
     {
@@ -113,6 +116,7 @@ public partial class MiiEditorPage : UserControl, INavigationGuard
         _miiDb = miiDb;
         _settings = settings;
         _random = random;
+        _customCharacters = customCharacters;
         _animate = settings.ENABLE_ANIMATIONS.Get();
         InitializeComponent();
         SelectionContent.SizeChanged += (_, _) => UpdateColorLayout(animate: false);
@@ -1004,6 +1008,21 @@ public partial class MiiEditorPage : UserControl, INavigationGuard
             return;
         if (_session.Change(m => MiiName.Create(name) is { IsSuccess: true } result && (m.Name = result.Value) is not null, "name"))
             _scene.Director?.React(MiiEditorReaction.Name);
+    }
+
+    private async void NameSymbolsButton_OnClick(object? sender, RoutedEventArgs e)
+    {
+        var name = NameField.Text ?? string.Empty;
+        var newName = await new TextInputWindow()
+            .SetMainText(t("question.enter_new_name.title"))
+            .SetRequireChange()
+            .SetCustomCharacters(_customCharacters.GetCustomCharacters(), initiallyOpen: true)
+            .SetValidation((_, text) => ValidateName(text.Trim()))
+            .SetInitialText(name)
+            .SetPlaceholderText(name)
+            .ShowDialog();
+        if (newName is not null)
+            NameField.Text = newName.Trim();
     }
 
     private void CreatorField_OnTextChanged(object? sender, TextChangedEventArgs e)
