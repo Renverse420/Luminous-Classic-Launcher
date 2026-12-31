@@ -1,6 +1,7 @@
 using System.IO.Abstractions;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Dolphin.Paths;
+using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Platform;
 using WheelWizard.Shared.Processes;
@@ -26,7 +27,8 @@ public sealed class PackLaunchService(
     IDolphinPaths dolphinPaths,
     ICustomDistributionPaths paths,
     IPackLaunchDescriptor descriptor,
-    IRuntimeEnvironment environment
+    IRuntimeEnvironment environment,
+    INativeMiis nativeMiis
 ) : IPackLaunchService
 {
     private string QuotePath(string path) => ShellQuoting.QuoteArgument(path, environment.IsWindows);
@@ -45,6 +47,12 @@ public sealed class PackLaunchService(
             var preflightResult = await dolphin.PreflightDolphinAsync();
             if (preflightResult.IsFailure)
                 return preflightResult.Error;
+
+            // The game reads the list of Miis when it starts, and a license can have one that isn't in there yet
+            if (!nativeMiis.BringBack())
+                return Fail(
+                    "Dolphin is still open. Please close it, so that the Miis you made in the native version can be added to Dolphin's."
+                );
 
             if (settings.Get<bool>(settings.FORCE_WIIMOTE))
                 remotes.SetVirtualRemoteEnabled(dolphinPaths.ConfigFolderPath, false);

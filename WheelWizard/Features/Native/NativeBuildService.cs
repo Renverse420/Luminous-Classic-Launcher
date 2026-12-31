@@ -9,7 +9,6 @@ using System.Text.RegularExpressions;
 using Testably.Abstractions;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
-using WheelWizard.Dolphin.Paths;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.IO;
@@ -161,10 +160,10 @@ public sealed partial class NativeBuildService(
     ICustomDistributionSingletonService distributions,
     ISettingsManager settings,
     IDownloadService downloads,
-    IDolphinPaths dolphinPaths,
     IRetroWfcLogin retroWfcLogin,
     INvidiaDlss nvidiaDlss,
-    IProcessLauncher processes
+    IProcessLauncher processes,
+    INativeMiis miis
 ) : INativeBuildService
 {
     /// <summary>
@@ -225,7 +224,10 @@ public sealed partial class NativeBuildService(
     private string ToolkitDir => Path.Combine(ToolkitRoot, Toolchain.ToolkitFolder);
     private string WorkspaceDir => Path.Combine(ToolkitRoot, Toolchain.WorkspaceFolder);
     private string DiscDir => Path.Combine(FolderPath, "Disc");
-    public string NandFolderPath => Path.Combine(FolderPath, "NAND");
+    public string NandFolderPath => NandIn(applicationData.DirectoryPath);
+
+    internal static string NandIn(string dataFolder) => Path.Combine(dataFolder, "Native", "NAND");
+
     private string LogsDir => Path.Combine(FolderPath, "Logs");
     private string LoginDir => Path.Combine(FolderPath, "RetroWfc");
     private string DlssDir => Path.Combine(FolderPath, "DLSS");
@@ -388,7 +390,7 @@ public sealed partial class NativeBuildService(
             return Fail($"The native version of {pack.Title} isn't built.");
         if (IsRunning(pack))
             return Fail($"The native version of {pack.Title} is already running.");
-        CopyMiis(dolphinPaths.WiiFolderPath, NandFolderPath);
+        miis.Exchange();
         try
         {
             // The folders may have moved since the build.
@@ -405,30 +407,6 @@ public sealed partial class NativeBuildService(
 
     private bool IsRunning(PackDefinition pack) =>
         processes.GetProcessIds(NativeToolchain.ProcessName(Toolchain.ProgramName(pack))).Count > 0;
-
-    /// <summary>
-    /// The native programs have a NAND of their own and no Mii Channel, so they get Dolphin's Miis at every start: without them the
-    /// license screen has none of the player's. A copy only: Dolphin's file is never written.
-    /// </summary>
-    public static void CopyMiis(string dolphinWiiFolder, string nand)
-    {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(dolphinWiiFolder))
-                return;
-            var miis = Path.Combine("shared2", "menu", "FaceLib", "RFL_DB.dat");
-            var source = Path.Combine(dolphinWiiFolder, miis);
-            var target = Path.Combine(nand, miis);
-            if (!File.Exists(source))
-                return;
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            CopyIfDifferent(source, target);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Dolphin may be writing the file right now; the game starts with the Miis it had
-        }
-    }
 
     public async Task<OperationResult> RemoveAllAsync()
     {

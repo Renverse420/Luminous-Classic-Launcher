@@ -364,35 +364,4 @@ public class NativeTests
             Directory.Delete(build, recursive: true);
         }
     }
-
-    [Fact]
-    public void Miis_ComeFromDolphinsNand_WithoutTouchingIt()
-    {
-        var root = Directory.CreateTempSubdirectory("native-miis-").FullName;
-        try
-        {
-            var dolphin = Path.Combine(root, "Wii");
-            var nand = Path.Combine(root, "NAND");
-            NativeBuildService.CopyMiis(dolphin, nand); // Dolphin without Miis
-            Assert.False(Directory.Exists(nand));
-
-            var source = Path.Combine(dolphin, "shared2", "menu", "FaceLib", "RFL_DB.dat");
-            var target = Path.Combine(nand, "shared2", "menu", "FaceLib", "RFL_DB.dat");
-            Directory.CreateDirectory(Path.GetDirectoryName(source)!);
-            File.WriteAllText(source, "my Miis");
-            NativeBuildService.CopyMiis(dolphin, nand);
-            Assert.Equal("my Miis", File.ReadAllText(target));
-
-            File.WriteAllText(source, "one more Mii");
-            NativeBuildService.CopyMiis(dolphin, nand);
-            Assert.Equal("one more Mii", File.ReadAllText(target));
-            Assert.Equal("one more Mii", File.ReadAllText(source));
-            NativeBuildService.CopyMiis("", nand); // no Dolphin set up
-            Assert.Equal("one more Mii", File.ReadAllText(target));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
 }

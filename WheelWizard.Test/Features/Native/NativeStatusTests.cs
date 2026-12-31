@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
-using WheelWizard.Dolphin.Paths;
 using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
@@ -60,8 +59,7 @@ public sealed class NativeStatusTests : IDisposable
         );
         _nvidia.Find(default!).ReturnsForAnyArgs((string?)null);
         _processes.GetProcessIds(default!).ReturnsForAnyArgs([]);
-        _start = () =>
-            new(location, paths, distributions, settings, downloads, Substitute.For<IDolphinPaths>(), _login, _nvidia, _processes);
+        _start = () => new(location, paths, distributions, settings, downloads, _login, _nvidia, _processes, Substitute.For<INativeMiis>());
         _native = _start();
 
         Put("Packs/Luminous/Riivolution/LuminousReduxBETA.xml", "<wiidisc/>");

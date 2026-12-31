@@ -3,6 +3,7 @@ using Testably.Abstractions.Testing;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Dolphin.Paths;
 using WheelWizard.Launching;
+using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
 using WheelWizard.Shared.Platform;
@@ -103,7 +104,8 @@ public class LaunchPathTests
             Substitute.For<IDolphinPaths>(),
             paths,
             descriptor,
-            Substitute.For<IRuntimeEnvironment>()
+            Substitute.For<IRuntimeEnvironment>(),
+            Substitute.For<INativeMiis>()
         );
 
         Assert.True((await launcher.LaunchAsync(Packs.Luminous)).IsFailure);
@@ -129,7 +131,8 @@ public class LaunchPathTests
             Substitute.For<IDolphinPaths>(),
             paths,
             Substitute.For<IPackLaunchDescriptor>(),
-            Substitute.For<IRuntimeEnvironment>()
+            Substitute.For<IRuntimeEnvironment>(),
+            Substitute.For<INativeMiis>()
         );
 
         var result = await launcher.LaunchAsync(Packs.Classic);
@@ -137,6 +140,43 @@ public class LaunchPathTests
         Assert.True(result.IsFailure);
         Assert.Contains("not installed", result.Error.Message);
         Assert.Empty(dolphin.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task MiisThatWaitForDolphin_KeepAnotherOneFromStarting()
+    {
+        var fs = new MockFileSystem(options => options.SimulatingOperatingSystem(SimulationMode.Linux));
+        fs.File.WriteAllText("/game.iso", "game");
+        fs.Directory.CreateDirectory("/packs/Luminous/Riivolution");
+        fs.File.WriteAllText("/packs/Luminous/Riivolution/LuminousReduxBETA.xml", LuminousXml);
+        var dolphin = Substitute.For<IDolphinLaunchService>();
+        dolphin.PreflightDolphinAsync().Returns(Ok());
+        dolphin.LaunchDolphin(default!, default, default).ReturnsForAnyArgs(Ok());
+        var paths = Substitute.For<ICustomDistributionPaths>();
+        paths.GetXmlFilePath(Packs.Luminous).Returns("/packs/Luminous/Riivolution/LuminousReduxBETA.xml");
+        var descriptor = Substitute.For<IPackLaunchDescriptor>();
+        descriptor.GenerateLaunchJson(Packs.Luminous).Returns("/launch.json");
+        var miis = Substitute.For<INativeMiis>();
+        var launcher = new PackLaunchService(
+            CreateSettings(),
+            fs,
+            dolphin,
+            Substitute.For<IWiiRemoteConfigurationService>(),
+            Substitute.For<IDolphinPaths>(),
+            paths,
+            descriptor,
+            Substitute.For<IRuntimeEnvironment>(),
+            miis
+        );
+
+        miis.BringBack().Returns(false);
+        var result = await launcher.LaunchAsync(Packs.Luminous);
+        Assert.Contains("Dolphin is still open", result.Error!.Message);
+        await dolphin.DidNotReceiveWithAnyArgs().LaunchDolphin(default!, default, default);
+
+        miis.BringBack().Returns(true);
+        Assert.True((await launcher.LaunchAsync(Packs.Luminous)).IsSuccess);
+        await dolphin.ReceivedWithAnyArgs(1).LaunchDolphin(default!, default, default);
     }
 
     private static ISettingsManager CreateSettings()
