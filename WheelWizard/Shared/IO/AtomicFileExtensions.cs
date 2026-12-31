@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using Testably.Abstractions.Helpers;
 
 namespace WheelWizard.Shared.IO;
 
@@ -48,20 +49,43 @@ public static class AtomicFileExtensions
                 using (var stream = fileSystem.File.Create(tempPath))
                 {
                     stream.Write(contents, 0, contents.Length);
-                    stream.Flush(flushToDisk: true);
+                    stream.FlushToDisk();
                 }
 
                 // File.Replace requires the destination to already exist, so for a brand new file
                 // there is nothing to replace (or to back up) and a plain move is already atomic.
                 if (!fileSystem.File.Exists(filePath))
-                {
                     fileSystem.File.Move(tempPath, filePath);
-                    return;
-                }
-
-                fileSystem.File.Replace(tempPath, filePath, backupPath, ignoreMetadataErrors: true);
+                else
+                    fileSystem.File.Replace(tempPath, filePath, backupPath, ignoreMetadataErrors: true);
+                FlushName(fileSystem, filePath);
             },
             errorMessage ?? $"Failed to write file: {filePath}"
         );
+    }
+
+    /// <summary>
+    /// Writes what was written so far to the drive itself. The file library's own <c>Flush(true)</c> does no more than <c>Flush()</c>
+    /// (Testably.Abstractions 9.0 to 11.1), so this asks the real file behind it.
+    /// </summary>
+    public static void FlushToDisk(this FileSystemStream stream)
+    {
+        stream.Flush();
+        if (stream is IFileSystemExtensibility extensibility && extensibility.TryGetWrappedInstance<FileStream>(out var file))
+            file.Flush(flushToDisk: true);
+    }
+
+    /// <summary>
+    /// The swap itself can reach the drive later than the contents, on a Mac up to half a minute. After a power cut or a pulled-out drive the old
+    /// file would be back, while another drive already knows of the new one. The swap is done either way, so this may fail.
+    /// </summary>
+    private static void FlushName(IFileSystem fileSystem, string filePath)
+    {
+        try
+        {
+            using var stream = fileSystem.File.Open(filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+            stream.FlushToDisk();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 }

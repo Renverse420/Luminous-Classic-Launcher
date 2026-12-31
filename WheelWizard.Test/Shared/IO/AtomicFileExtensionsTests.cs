@@ -67,6 +67,23 @@ public class AtomicFileExtensionsTests
         }
     }
 
+    /// <summary><c>FlushToDisk</c> needs the real file behind the library's stream. Should an update of the library hide it, nothing else would tell.</summary>
+    [Fact]
+    public void TheLibrarysStream_StillLeadsToTheRealFile()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using var stream = new Testably.Abstractions.RealFileSystem().File.Create(path);
+            var extensibility = Assert.IsAssignableFrom<Testably.Abstractions.Helpers.IFileSystemExtensibility>(stream);
+            Assert.True(extensibility.TryGetWrappedInstance<FileStream>(out _));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void WriteAllBytesAtomic_LeavesOriginalIntact_WhenWriteFails()
     {

@@ -303,7 +303,7 @@ public sealed class TrackUpdateService(
             using var from = fileSystem.File.OpenRead(fileSystem.Path.Combine(downloads, file.Sha256));
             using var to = fileSystem.File.Create(WithFolder(InWork(pack, "new", TrackUpdate.InPackFolder(file.Path))));
             from.CopyTo(to);
-            to.Flush(flushToDisk: true); // else a file could be empty after a power cut, and nobody would look at it again
+            to.FlushToDisk(); // else a file could be empty after a power cut, and nobody would look at it again
         }
 
         // Tracks.txt last: it says that all the others are there
@@ -316,7 +316,7 @@ public sealed class TrackUpdateService(
         using (var stream = fileSystem.File.Create(WithFolder(planPath + ".new")))
         {
             JsonSerializer.Serialize(stream, plan);
-            stream.Flush(flushToDisk: true);
+            stream.FlushToDisk();
         }
 
         fileSystem.File.Move(planPath + ".new", planPath, overwrite: true);
