@@ -150,15 +150,19 @@ try
     Console.WriteLine("-- Dolphin's folder is deleted, and set up again in the same place while it is open");
     var lists = Path.GetDirectoryName(dolphin)!;
     var backup = Directory.GetFiles(lists).ToDictionary(file => file, File.ReadAllBytes);
-    var withZoe = With(newTwin, d =>
-    {
-        Place(d, 0).CopyTo(Place(d, 7));
-        Rename(Place(d, 7), "Zoe");
-        Place(d, 7)[0x1B]++;
-    });
+    var withZoe = With(
+        newTwin,
+        d =>
+        {
+            Place(d, 0).CopyTo(Place(d, 7));
+            Rename(Place(d, 7), "Zoe");
+            Place(d, 7)[0x1B]++;
+        }
+    );
     File.WriteAllBytes(native, withZoe);
     both.Exchange();
-    Check("Zoe is in both", Same(withZoe, Read(dolphin)) && Same(withZoe, Read(native)), Names());
+    const string all = "Anna Zoe Mira Twinny"; // a new one takes the first free place of Dolphin's list
+    Check("Zoe is in both", Names() == all && Same(Read(dolphin), Read(native)), Names());
     Directory.Delete(Path.Combine(user, "Wii"), true);
     using (var program = Start(Path.Combine(here, "Dolphin Beta" + end)))
     {
@@ -166,9 +170,9 @@ try
         program.Kill();
         program.WaitForExit();
     }
-    Check("nobody was erased", Names() == "Anna Mira Twinny Zoe", Names());
+    Check("nobody was erased", Names() == all, Names());
     both.Exchange();
-    Check("both lists are the same", Same(Read(dolphin), Read(native)) && Names() == "Anna Mira Twinny Zoe", Names());
+    Check("both lists are the same", Same(Read(dolphin), Read(native)) && Names() == all, Names());
 
     Console.WriteLine("-- a backup of that folder from before Zoe");
     Directory.Delete(lists, true);
@@ -176,7 +180,7 @@ try
     foreach (var (file, bytes) in backup)
         File.WriteAllBytes(file, bytes);
     both.Exchange();
-    Check("Zoe is still there, in both lists", Names() == "Anna Mira Twinny Zoe" && Same(Read(dolphin), Read(native)), Names());
+    Check("Zoe is still there, in both lists", Names() == all && Same(Read(dolphin), Read(native)), Names());
     miis.Remove(miis.GetAllMiis().Single(mii => mii.Name.ToString() == "Zoe").MiiId);
     both.Exchange();
     Check("and gone once she is erased", Names() == "Anna Mira Twinny" && Same(Read(dolphin), Read(native)), Names());
