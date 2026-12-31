@@ -1,6 +1,5 @@
 using System.IO.Abstractions;
 using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Extensions.Logging;
 using WheelWizard.ApplicationData;
 using WheelWizard.Dolphin.Paths;
@@ -41,15 +40,23 @@ public sealed class NativeMiis(
     private const int ChecksumOffset = 0x1F1DE;
 
     /// <summary>
-    /// What the native version's list was when Dolphin's was last copied there, and which Dolphin folder that was (its hash). It stays beside that list, because deleting
-    /// the native programs keeps their NAND. The packs look for it as well: without it, as with launchers up to 1.12, their Mii Creator doesn't save anything there,
-    /// because it would be gone at the next start. Until there was something to copy it is empty.
+    /// What the native version's list was when Dolphin's was last copied there, and the hash of that. It stays beside that list, because deleting the native programs keeps
+    /// their NAND. The packs look for it as well: without it, as with launchers up to 1.12, their Mii Creator doesn't save anything there, because it would be gone at the
+    /// next start. Until there was something to copy it is empty.
     /// </summary>
     private const string GivenExtension = ".given";
-    private const int FolderSize = SHA256.HashSizeInBytes;
+
+    /// <summary>
+    /// The hashes of the last lists that were given, beside Dolphin's list. Only when the given one is among them, a Mii that isn't there was erased. The folder's path can't
+    /// tell: the folder may have been deleted and made anew, be from a backup, or have got the data of another Dolphin. There are several, because more than one computer can
+    /// use the same Dolphin folder.
+    /// </summary>
+    private const string KnownExtension = ".known";
+    private const int KnownLists = 16;
+    private const int HashSize = SHA256.HashSizeInBytes;
 
     private readonly Lock _gate = new();
-    private (DateTime Changed, string Dolphin) _seen; // the native version's list and the Dolphin folder, when nothing in the one was missing in the other
+    private (DateTime Native, DateTime Dolphin, string Folder) _seen; // the last changes of the lists, and Dolphin's folder, when nothing in the one was missing in the other
 
     private string NativeListPath => fileSystem.Path.GetMiiDbFilePath(NativeBuildService.NandIn(applicationData.DirectoryPath));
 
@@ -66,14 +73,19 @@ public sealed class NativeMiis(
                 var native = NativeListPath;
                 var wii = dolphinPaths.WiiFolderPath;
                 var dolphin = string.IsNullOrWhiteSpace(wii) ? "" : fileSystem.Path.GetMiiDbFilePath(wii);
+                var knownPath = fileSystem.Path.ChangeExtension(dolphin, KnownExtension);
                 if (
                     !copiesAlways
                     && (
-                        !fileSystem.File.Exists(native)
-                        || (fileSystem.File.GetLastWriteTimeUtc(native), wii) == _seen && fileSystem.File.Exists(dolphin)
+                        dolphin.Length == 0
+                        || !fileSystem.File.Exists(native)
+                        || LastChanges(native, dolphin, wii) == _seen && fileSystem.File.Exists(knownPath)
                     )
                 )
                     return true;
+                // While there is no whole list, the next one there is another one: a game, the setup or My Miis makes it
+                if (Read(dolphin) is not { } list || !IsWhole(list))
+                    ListIsAnother(fileSystem, dolphin);
                 // A program that runs has its list in its own memory, too, and writes that one
                 if (IsRunning("LuminousRedux", "CTGPClassic"))
                     return true;
@@ -88,14 +100,13 @@ public sealed class NativeMiis(
                 if (string.IsNullOrWhiteSpace(wii) || !fileSystem.Directory.Exists(wii))
                     return true;
 
-                var folder = SHA256.HashData(
-                    Encoding.UTF8.GetBytes(fileSystem.Path.GetFullPath(wii).TrimEnd('\\', '/').ToUpperInvariant())
-                );
-                // From another Dolphin folder, such as a new one without Miis: this one has nothing of what the native version has
+                var known = (Read(knownPath) ?? []).Chunk(HashSize).ToList();
+                // Another list, such as the one of a new Dolphin: nothing was erased there, it never had what the native version has
+                var isAnother = given?.Length >= HashSize && !known.Any(one => one.AsSpan().SequenceEqual(given.AsSpan(^HashSize..)));
                 byte[]? before =
-                    given is null || given.Length < FolderSize ? null
-                    : given.AsSpan(^FolderSize..).SequenceEqual(folder) ? given[..^FolderSize]
-                    : [];
+                    given is null || given.Length < HashSize ? null
+                    : isAnother ? []
+                    : given[..^HashSize];
                 var lists = Merge(Read(dolphin), Read(native), before);
                 if (lists.Dolphin is { } forDolphin)
                 {
@@ -107,13 +118,20 @@ public sealed class NativeMiis(
                 }
                 if (lists.Native is not { } forNative)
                     return true;
-                if (copiesAlways || lists.Dolphin is not null)
+                if (copiesAlways || isAnother || lists.Dolphin is not null)
                 {
-                    if (!Write(native, forNative) || !Write(givenPath, [.. forNative, .. folder]))
+                    var hash = SHA256.HashData(forNative);
+                    known.RemoveAll(one => one.SequenceEqual(hash));
+                    known.Add(hash);
+                    if (
+                        !Write(native, forNative)
+                        || !Write(givenPath, [.. forNative, .. hash])
+                        || !Write(knownPath, [.. known.TakeLast(KnownLists).SelectMany(one => one)]) // last, or it would know a list that was never given
+                    )
                         return true;
                 }
                 if (fileSystem.File.Exists(native))
-                    _seen = (fileSystem.File.GetLastWriteTimeUtc(native), wii);
+                    _seen = LastChanges(native, dolphin, wii);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -121,6 +139,16 @@ public sealed class NativeMiis(
             }
             return true;
         }
+    }
+
+    private (DateTime, DateTime, string) LastChanges(string native, string dolphin, string folder) =>
+        (fileSystem.File.GetLastWriteTimeUtc(native), fileSystem.File.GetLastWriteTimeUtc(dolphin), folder);
+
+    /// <summary>For whoever is about to make or replace Dolphin's list: nothing was erased in the new one, so the native version keeps what it has.</summary>
+    internal static OperationResult ListIsAnother(IFileSystem fileSystem, string listPath)
+    {
+        var knownPath = fileSystem.Path.ChangeExtension(listPath, KnownExtension);
+        return fileSystem.File.Exists(knownPath) ? fileSystem.TryDeleteFile(knownPath) : Ok();
     }
 
     /// <summary>What the two lists have to become; null: that one stays as it is.</summary>

@@ -57,6 +57,28 @@ public class ManagedDolphinServiceTests
         Assert.False(fixture.Fs.Directory.Exists($"{DataFolder}/Dolphin"));
     }
 
+    /// <summary>With the other Dolphin's list, the native version's Miis would count as erased when the launcher still knew it as the one it gave.</summary>
+    [Fact]
+    public void ImportUserData_BringsAnotherMiiList()
+    {
+        const string known = "Wii/shared2/menu/FaceLib/RFL_DB.known";
+        var fixture = new Fixture();
+        fixture.InstallManagedDolphin();
+        fixture.Fs.Directory.CreateDirectory($"{ManagedUser}/Wii/shared2/menu/FaceLib");
+        fixture.Fs.File.WriteAllText($"{ManagedUser}/{known}", "the list that was given");
+        fixture.Fs.Directory.CreateDirectory("/own/User/Wii/shared2/menu/FaceLib");
+        fixture.Fs.File.WriteAllText("/own/User/Wii/shared2/menu/FaceLib/RFL_DB.dat", "another");
+
+        Assert.True(fixture.Managed.ImportUserData("/own/User/Wii", "/own/User/Config").IsSuccess);
+        Assert.Equal("another", fixture.Fs.File.ReadAllText($"{ManagedUser}/Wii/shared2/menu/FaceLib/RFL_DB.dat"));
+        Assert.False(fixture.Fs.File.Exists($"{ManagedUser}/{known}"));
+
+        // What that Dolphin knew about its list comes along with it
+        fixture.Fs.File.WriteAllText($"/own/User/{known}", "its own");
+        Assert.True(fixture.Managed.ImportUserData("/own/User/Wii", "/own/User/Config").IsSuccess);
+        Assert.Equal("its own", fixture.Fs.File.ReadAllText($"{ManagedUser}/{known}"));
+    }
+
     [Fact]
     public void SyncSettings_RepairsAnEmptyUserFolder()
     {
@@ -103,6 +125,11 @@ public class ManagedDolphinServiceTests
             var discovery = Substitute.For<IDolphinDiscoveryService>();
             discovery.FindUserDirectory(Arg.Any<string>(), Arg.Any<string>()).Returns((string?)null);
 
+            var paths = Substitute.For<IDolphinPathResolver>();
+            paths
+                .Resolve(Arg.Any<string>(), Arg.Any<string>())
+                .Returns(call => new DolphinPathLayout(Fs.Path, environment, false, call.ArgAt<string>(0), call.ArgAt<string>(1)));
+
             Managed = new ManagedDolphinService(
                 Settings,
                 applicationData,
@@ -113,7 +140,7 @@ public class ManagedDolphinServiceTests
                 Substitute.For<IUnixProcessService>(),
                 Substitute.For<ILinuxDolphinInstaller>(),
                 discovery,
-                Substitute.For<IDolphinPathResolver>(),
+                paths,
                 Substitute.For<IDolphinVersionService>(),
                 NullLogger<ManagedDolphinService>.Instance
             );

@@ -206,7 +206,9 @@ public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths d
         db[CrcOffset] = (byte)(crc >> 8);
         db[CrcOffset + 1] = (byte)(crc & 0xFF);
 
-        return fileSystem.WriteAllBytesAtomic(databasePath, db, "Failed to create RFL_DB.dat.");
+        return NativeMiis.ListIsAnother(fileSystem, databasePath) is { IsFailure: true } failure
+            ? failure
+            : fileSystem.WriteAllBytesAtomic(databasePath, db, "Failed to create RFL_DB.dat.");
     }
 
     public OperationResult UpdateBlockByClientId(uint clientId, byte[] newBlock)
