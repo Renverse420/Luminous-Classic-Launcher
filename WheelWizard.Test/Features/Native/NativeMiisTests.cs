@@ -7,6 +7,7 @@ using WheelWizard.Dolphin.Paths;
 using WheelWizard.Native;
 using WheelWizard.Shared.Binary;
 using WheelWizard.Shared.Processes;
+using WheelWizard.WiiManagement.MiiManagement;
 
 namespace WheelWizard.Test.Features.Native;
 
@@ -197,6 +198,166 @@ public class NativeMiisTests
         _miis.Exchange();
         Assert.Equal(["1 Mira"], Names(Native));
         Assert.Equal(["0 Ann", "1 Mira"], Names(Dolphin));
+    }
+
+    /// <summary>Dolphin's folder was deleted, made anew or put back from a backup, all at the same place. Nobody erased the Miis one by one, so the native version still has them.</summary>
+    [Fact]
+    public void AnotherListAtTheSamePlace_LosesNoMii()
+    {
+        Save(Dolphin, Made("Ann", 1));
+        _miis.Exchange();
+        var backup = _files
+            .Directory.GetFiles("/dolphin", "*", SearchOption.AllDirectories)
+            .ToDictionary(file => file, _files.File.ReadAllBytes);
+        Save(Native, Made("Ann", 1), Made("Mira", 7, native: true));
+        _miis.Exchange();
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Dolphin));
+
+        // Deleted, and the game, the setup or My Miis made an empty list before the launcher looked
+        _files.Directory.Delete("/dolphin", true);
+        Save(Dolphin);
+        _startLauncher().Exchange();
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Dolphin));
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Native));
+
+        // Deleted, and there is the list of somebody else
+        _files.Directory.Delete("/dolphin", true);
+        Save(Dolphin, Made("Bea", 2));
+        _startLauncher().BringBack();
+        Assert.Equal(["0 Bea", "1 Ann", "2 Mira"], Names(Dolphin));
+        Assert.Equal(["0 Bea", "1 Ann", "2 Mira"], Names(Native));
+
+        // From before Mira was made
+        _files.Directory.Delete("/dolphin", true);
+        foreach (var (file, bytes) in backup)
+        {
+            _files.Directory.CreateDirectory(_files.Path.GetDirectoryName(file)!);
+            _files.File.WriteAllBytes(file, bytes);
+        }
+        _startLauncher().Exchange();
+        Assert.Equal(["0 Ann", "1 Bea", "2 Mira"], Names(Dolphin));
+
+        // From then on that one counts again: what is erased there is gone
+        Save(Dolphin, null, Made("Bea", 2), Made("Mira", 7, native: true));
+        _startLauncher().Exchange();
+        Assert.Equal(["1 Bea", "2 Mira"], Names(Dolphin));
+        Assert.Equal(["1 Bea", "2 Mira"], Names(Native));
+    }
+
+    /// <summary>My Miis or the setup looks for the list while a program is open, so it can't get the native version's yet, and makes an empty one.</summary>
+    [Theory]
+    [InlineData("Dolphin")]
+    [InlineData("LuminousRedux")]
+    [InlineData("nothing", "/dolphin/Wii")]
+    [InlineData("nothing", "/dolphin")]
+    public void EmptyListOfTheLauncher_LosesNoMii(string program, string? deleted = null)
+    {
+        var repository = new MiiRepositoryServiceService(_files, _dolphin, _miis);
+        Save(Dolphin, Made("Ann", 1));
+        _miis.Exchange();
+        Save(Native, Made("Ann", 1), Made("Mira", 7, native: true));
+        _miis.Exchange();
+
+        if (deleted is null)
+            _files.File.Delete(Dolphin);
+        else
+            _files.Directory.Delete(deleted, true);
+        _files.Directory.CreateDirectory("/dolphin/Config"); // the setup makes the folder, but none for the NAND
+        _processes.GetProcessIds(program).Returns([42]);
+        Assert.False(repository.Exists());
+        Assert.True(repository.ForceCreateDatabase().IsSuccess);
+        Assert.Empty(Names(Dolphin));
+
+        _processes.GetProcessIds(program).Returns([]);
+        Assert.True(repository.Exists());
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Dolphin));
+        _miis.Exchange();
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Native));
+    }
+
+    /// <summary>The launcher looks before it starts Dolphin. When the list is damaged or gone then, the game makes a new one, in which nobody has erased anything.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ListThatAGameMakesAnew_LosesNoMii(bool isDamaged)
+    {
+        Save(Dolphin, Made("Ann", 1));
+        _miis.Exchange();
+        Save(Native, Made("Ann", 1), Made("Mira", 7, native: true));
+        _miis.BringBack();
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Dolphin));
+
+        if (isDamaged)
+        {
+            var list = _files.File.ReadAllBytes(Dolphin);
+            list[100] ^= 1;
+            _files.File.WriteAllBytes(Dolphin, list);
+            _files.File.SetLastWriteTimeUtc(Dolphin, _time = _time.AddSeconds(5));
+        }
+        else
+        {
+            _files.File.Delete(Dolphin);
+            _processes.GetProcessIds("Dolphin").Returns([42]); // so it can't get the native version's back yet
+        }
+        Assert.Equal(isDamaged, _miis.BringBack());
+        Save(Dolphin);
+
+        _processes.GetProcessIds("Dolphin").Returns([]);
+        _miis.Exchange();
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Dolphin));
+        Assert.Equal(["0 Ann", "1 Mira"], Names(Native));
+    }
+
+    /// <summary>Beside an empty list, the note about the old one would say that all of its Miis were erased.</summary>
+    [Fact]
+    public void EmptyListOfTheLauncher_IsNotMadeWhileTheNoteOfTheOldOneIsThere()
+    {
+        var repository = new MiiRepositoryServiceService(_files, _dolphin, _miis);
+        Save(Dolphin, Made("Ann", 1));
+        _miis.Exchange();
+        _files.File.Delete(Dolphin);
+        var isLocked = true;
+        _files.Intercept.Deleting(
+            FileSystemTypes.File,
+            change =>
+            {
+                if (isLocked && change.Path?.EndsWith(".known") == true)
+                    throw new IOException("Locked");
+            }
+        );
+
+        Assert.True(repository.ForceCreateDatabase().IsFailure);
+        Assert.False(_files.File.Exists(Dolphin));
+
+        isLocked = false;
+        Assert.True(repository.ForceCreateDatabase().IsSuccess);
+        _miis.Exchange();
+        Assert.Equal(["0 Ann"], Names(Dolphin));
+        Assert.Equal(["0 Ann"], Names(Native));
+    }
+
+    /// <summary>One Dolphin folder on a drive or in a cloud, and a launcher with its own native version on each computer.</summary>
+    [Fact]
+    public void TwoComputersWithOneDolphinFolder_KeepWhatWasErasedErased()
+    {
+        const string otherNative = "/data2/Native/NAND/shared2/menu/FaceLib/RFL_DB.dat";
+        var otherData = Substitute.For<IApplicationDataLocation>();
+        otherData.DirectoryPath.Returns("/data2");
+        var other = new NativeMiis(_files, otherData, _dolphin, _processes, NullLogger<NativeMiis>.Instance);
+
+        Save(Dolphin, Made("Ann", 1), Made("Bea", 2));
+        _miis.Exchange();
+        other.Exchange();
+        Save(Dolphin, null, Made("Bea", 2), Made("Cleo", 3)); // on the first computer
+        _miis.Exchange();
+        other.Exchange();
+        Assert.Equal(["1 Bea", "2 Cleo"], Names(Dolphin));
+        Assert.Equal(["1 Bea", "2 Cleo"], Names(otherNative));
+        Save(Dolphin, null, null, Made("Cleo", 3)); // on the other one
+        other.Exchange();
+        _miis.Exchange();
+        Assert.Equal(["2 Cleo"], Names(Dolphin));
+        Assert.Equal(["2 Cleo"], Names(Native));
     }
 
     /// <summary>The packs' Mii Creator looks for this file: launchers without it would undo what it saves.</summary>

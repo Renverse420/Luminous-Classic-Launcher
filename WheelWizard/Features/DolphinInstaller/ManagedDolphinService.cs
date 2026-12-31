@@ -5,11 +5,13 @@ using SharpCompress.Archives;
 using WheelWizard.ApplicationData;
 using WheelWizard.Dolphin.Discovery;
 using WheelWizard.Dolphin.Paths;
+using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Downloads;
 using WheelWizard.Shared.IO;
 using WheelWizard.Shared.Platform;
 using WheelWizard.Shared.Processes;
+using WheelWizard.WiiManagement;
 
 namespace WheelWizard.DolphinInstaller;
 
@@ -241,7 +243,11 @@ public sealed class ManagedDolphinService(
             fileSystem.Directory.CreateDirectory(configFolder);
 
             if (fileSystem.Directory.Exists(sourceWiiFolderPath) && !fileSystem.Path.PathsEqual(sourceWiiFolderPath, wiiFolder))
+            {
+                if (NativeMiis.ListIsAnother(fileSystem, fileSystem.Path.GetMiiDbFilePath(wiiFolder)) is { IsFailure: true } failure)
+                    return failure;
                 CopyDirectory(sourceWiiFolderPath, wiiFolder);
+            }
 
             if (fileSystem.Path.PathsEqual(sourceConfigFolderPath, configFolder))
                 return Ok();
