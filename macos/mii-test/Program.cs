@@ -126,11 +126,14 @@ try
     Check("gone in the native version, too", Same(Read(dolphin), Read(native)) && Names() == "Anna Mira", Names());
 
     Console.WriteLine("-- two different Miis with the same number");
-    var twins = With(Read(dolphin), d =>
-    {
-        Place(d, 0).CopyTo(Place(d, 5));
-        Rename(Place(d, 5), "Twin");
-    });
+    var twins = With(
+        Read(dolphin),
+        d =>
+        {
+            Place(d, 0).CopyTo(Place(d, 5));
+            Rename(Place(d, 5), "Twin");
+        }
+    );
     File.WriteAllBytes(dolphin, twins);
     both.Exchange();
     both.Exchange();
@@ -143,6 +146,40 @@ try
     Console.WriteLine("-- Dolphin's list is gone");
     File.Delete(dolphin);
     Check("reading the Miis brings it back", Names() == "Anna Mira Twinny" && Same(newTwin, Read(dolphin)), Names());
+
+    Console.WriteLine("-- Dolphin's folder is deleted, and set up again in the same place while it is open");
+    var lists = Path.GetDirectoryName(dolphin)!;
+    var backup = Directory.GetFiles(lists).ToDictionary(file => file, File.ReadAllBytes);
+    var withZoe = With(newTwin, d =>
+    {
+        Place(d, 0).CopyTo(Place(d, 7));
+        Rename(Place(d, 7), "Zoe");
+        Place(d, 7)[0x1B]++;
+    });
+    File.WriteAllBytes(native, withZoe);
+    both.Exchange();
+    Check("Zoe is in both", Same(withZoe, Read(dolphin)) && Same(withZoe, Read(native)), Names());
+    Directory.Delete(Path.Combine(user, "Wii"), true);
+    using (var program = Start(Path.Combine(here, "Dolphin Beta" + end)))
+    {
+        Check("the setup makes an empty list", provider.GetRequiredService<IMiiRepositoryService>().ForceCreateDatabase().IsSuccess);
+        program.Kill();
+        program.WaitForExit();
+    }
+    Check("nobody was erased", Names() == "Anna Mira Twinny Zoe", Names());
+    both.Exchange();
+    Check("both lists are the same", Same(Read(dolphin), Read(native)) && Names() == "Anna Mira Twinny Zoe", Names());
+
+    Console.WriteLine("-- a backup of that folder from before Zoe");
+    Directory.Delete(lists, true);
+    Directory.CreateDirectory(lists);
+    foreach (var (file, bytes) in backup)
+        File.WriteAllBytes(file, bytes);
+    both.Exchange();
+    Check("Zoe is still there, in both lists", Names() == "Anna Mira Twinny Zoe" && Same(Read(dolphin), Read(native)), Names());
+    miis.Remove(miis.GetAllMiis().Single(mii => mii.Name.ToString() == "Zoe").MiiId);
+    both.Exchange();
+    Check("and gone once she is erased", Names() == "Anna Mira Twinny" && Same(Read(dolphin), Read(native)), Names());
 
     Console.WriteLine("-- five Miis made at once, two more after a new start of the launcher");
     var numbers = new List<uint>();
