@@ -26,8 +26,8 @@ using static WheelWizard.Shared.OperationResult;
 namespace WheelWizard.UI.Test;
 
 /// <summary>
-/// NVIDIA DLSS and the native version's frame rate in Settings > Packs. Its service is a stand-in: only Windows and macOS have the real one, and most
-/// computers no such card.
+/// NVIDIA DLSS, the native version's frame rate and the pack's save in Settings > Packs. The native version's service is a stand-in: only Windows and
+/// macOS have the real one, and most computers no such card.
 /// </summary>
 public class NativeSettingsTests
 {
@@ -230,6 +230,28 @@ public class NativeSettingsTests
         Assert.Contains("The disk is full.", launcher.Texts(await launcher.WaitForAsync<MessageBoxWindow>()));
     }
 
+    /// <summary>The betas up to 174 and v5 Beta 62 have four saves to choose from, newer ones have one.</summary>
+    [AvaloniaFact]
+    public async Task Save_IsOnlyThere_WhereThereIsSomethingToChoose()
+    {
+        await using var launcher = new Launcher(hasCard: false);
+        launcher.Get<ISettingsManager>().LUMINOUS_SAVE_CHOICE.Set(3, skipSave: true);
+        launcher.Open<OtherSettings>();
+        Assert.Null(launcher.Save("Luminous")); // not installed
+
+        launcher.PutXml(Packs.Luminous, "On", "On+OptSave", "On+CTGPCSave", "On+LumSave");
+        launcher.PutXml(Packs.Classic, "On");
+        launcher.Open<OtherSettings>();
+        Assert.Equal((4, "On+CTGPCSave"), (launcher.Save("Luminous")!.ItemCount, launcher.Save("Luminous")!.SelectedItem));
+        Assert.Null(launcher.Save("Classic"));
+        Assert.Empty(PageReach.FindUnreachable(launcher.Window));
+
+        launcher.PutXml(Packs.Luminous, "On");
+        launcher.Open<OtherSettings>();
+        Assert.Null(launcher.Save("Luminous"));
+        Assert.Empty(PageReach.FindUnreachable(launcher.Window));
+    }
+
     private static void Click(Button button)
     {
         Assert.True(button.IsEffectivelyEnabled);
@@ -294,6 +316,21 @@ public class NativeSettingsTests
 
         public Dropdown? FrameRate(string pack) =>
             Window.GetVisualDescendants().OfType<Dropdown>().SingleOrDefault(dropdown => dropdown.Name == "FrameRate" + pack);
+
+        public Dropdown? Save(string pack) =>
+            Window.GetVisualDescendants().OfType<Dropdown>().SingleOrDefault(dropdown => dropdown.Name == "Save" + pack);
+
+        public void PutXml(PackDefinition pack, params string[] choices)
+        {
+            var file = Get<ICustomDistributionPaths>().GetXmlFilePath(pack);
+            var files = Get<IFileSystem>();
+            files.Directory.CreateDirectory(files.Path.GetDirectoryName(file)!);
+            var lines = string.Concat(choices.Select(choice => $"""<choice name="{choice}"/>"""));
+            files.File.WriteAllText(
+                file,
+                $"""<wiidisc><options><section name="A"><option name="B">{lines}</option></section></options></wiidisc>"""
+            );
+        }
 
         public void LetFilesBeRemoved() =>
             Native

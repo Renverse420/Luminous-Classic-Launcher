@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions;
 using WheelWizard.ApplicationData;
 using WheelWizard.CustomDistributions;
-using WheelWizard.Dolphin.Paths;
 using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Settings.Types;
@@ -24,6 +23,7 @@ public sealed class NativeStatusTests : IDisposable
     private readonly INvidiaDlss _nvidia = Substitute.For<INvidiaDlss>();
     private readonly IProcessLauncher _processes = Substitute.For<IProcessLauncher>();
     private readonly IRetroWfcLogin _login = Substitute.For<IRetroWfcLogin>();
+    private readonly WhWzSetting<int> _saveChoice = new("LuminousSaveChoice", 1);
     private readonly Func<NativeBuildService> _start;
     private NativeBuildService _native;
 
@@ -39,7 +39,7 @@ public sealed class NativeStatusTests : IDisposable
         var settings = Substitute.For<ISettingsManager>();
         settings.GAME_LOCATION.Returns(new WhWzSetting<string>("GameLocation", game));
         settings.ACTIVE_PACK.Returns(new WhWzSetting<string>("ActivePack", "luminous"));
-        settings.LUMINOUS_SAVE_CHOICE.Returns(new WhWzSetting<int>("LuminousSaveChoice", 1));
+        settings.LUMINOUS_SAVE_CHOICE.Returns(_saveChoice);
         settings.CLASSIC_SAVE_CHOICE.Returns(new WhWzSetting<int>("ClassicSaveChoice", 1));
         settings.NATIVE_DLSS.Returns(_dlss);
         settings.Get(Arg.Any<Setting<string>>()).Returns(call => call.Arg<Setting<string>>().Value);
@@ -60,8 +60,7 @@ public sealed class NativeStatusTests : IDisposable
         );
         _nvidia.Find(default!).ReturnsForAnyArgs((string?)null);
         _processes.GetProcessIds(default!).ReturnsForAnyArgs([]);
-        _start = () =>
-            new(location, paths, distributions, settings, downloads, Substitute.For<IDolphinPaths>(), _login, _nvidia, _processes);
+        _start = () => new(location, paths, distributions, settings, downloads, _login, _nvidia, _processes, Substitute.For<INativeMiis>());
         _native = _start();
 
         Put("Packs/Luminous/Riivolution/LuminousReduxBETA.xml", "<wiidisc/>");
@@ -339,6 +338,32 @@ public sealed class NativeStatusTests : IDisposable
     }
 
     /// <summary>A player deleted the game's settings, or the launcher was closed right after the first build: Play makes them again.</summary>
+    /// <summary>
+    /// The number of the save choice is built into the program. An update of the pack can drop the choice (Beta 175 did): the
+    /// next build has the one that is left, and isn't built again and again for it.
+    /// </summary>
+    [WindowsFact]
+    public void ASaveChoiceThatIsGone_IsAReasonToBuildAgain_Once()
+    {
+        void PutXml(params string[] choices) =>
+            Put(
+                "Packs/Luminous/Riivolution/LuminousReduxBETA.xml",
+                $"""<wiidisc><options><section name="A"><option name="B">{string.Concat(choices.Select(choice => $"<choice name='{choice}'/>"))}</option></section></options></wiidisc>"""
+            );
+        WasBuiltNow();
+        _saveChoice.Set(2, skipSave: true);
+        InBuildJson("\"Choice\": 1", "\"Choice\": 2");
+        PutXml("On", "On+OptSave");
+        Assert.Equal(NativeBuildState.Ready, Status().Item1);
+
+        PutXml("On");
+        Assert.Equal(NativeBuildState.Outdated, Status().Item1);
+        Assert.Contains("another save folder is chosen", Status().Item2);
+
+        InBuildJson("\"Choice\": 2", "\"Choice\": 1"); // as the next build writes it
+        Assert.Equal(NativeBuildState.Ready, Status().Item1);
+    }
+
     [WindowsFact]
     public void WithoutUserData_TheGameStarts()
     {

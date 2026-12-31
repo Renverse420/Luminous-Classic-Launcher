@@ -144,26 +144,32 @@ public partial class OtherSettings : UserControl
             )
         );
 
-        // The XML's save choices
-        var xml = Paths.ReadXml(pack);
-        var choices = xml?.Choices ?? FallbackChoices;
-        var saveDropdown = new Dropdown { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var choice in choices)
-            saveDropdown.Items.Add(DescribeChoice(choice));
-        var current = Paths.GetSaveChoice(pack);
-        saveDropdown.SelectedIndex = Math.Clamp(choices.ToList().FindIndex(choice => choice.Number == current), 0, choices.Count - 1);
-        saveDropdown.SelectionChanged += (_, _) =>
+        // The XML's save choices. Since Beta 175 and v5 Beta 63 there is only one, so nothing to choose.
+        if (Paths.ReadXml(pack)?.Choices is { Count: > 1 } choices)
         {
-            if (saveDropdown.SelectedIndex < 0)
-                return;
-            var setting = pack.Id == PackId.Classic ? SettingsService.CLASSIC_SAVE_CHOICE : SettingsService.LUMINOUS_SAVE_CHOICE;
-            SettingsEditing.Set(SettingsService, setting, choices[saveDropdown.SelectedIndex].Number);
-            if (TopLevel.GetTopLevel(this) is Layout layout)
-                layout.UpdateSidebarProfile();
-        };
-        rows.Children.Add(
-            Row("Save", "Which save file the game uses: the choices of the pack's Riivolution XML.", saveDropdown, "SettingsRowMiddle")
-        );
+            var saveDropdown = new Dropdown
+            {
+                Name = "Save" + pack.Id,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            foreach (var choice in choices)
+                saveDropdown.Items.Add(DescribeChoice(choice));
+            var current = Paths.GetSaveChoice(pack);
+            saveDropdown.SelectedIndex = Math.Clamp(choices.ToList().FindIndex(choice => choice.Number == current), 0, choices.Count - 1);
+            saveDropdown.SelectionChanged += (_, _) =>
+            {
+                if (saveDropdown.SelectedIndex < 0)
+                    return;
+                var setting = pack.Id == PackId.Classic ? SettingsService.CLASSIC_SAVE_CHOICE : SettingsService.LUMINOUS_SAVE_CHOICE;
+                SettingsEditing.Set(SettingsService, setting, choices[saveDropdown.SelectedIndex].Number);
+                if (TopLevel.GetTopLevel(this) is Layout layout)
+                    layout.UpdateSidebarProfile();
+            };
+            rows.Children.Add(
+                Row("Save", "Which save file the game uses: the choices of the pack's Riivolution XML.", saveDropdown, "SettingsRowMiddle")
+            );
+        }
 
         // Folders
         var folderButtons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -334,14 +340,6 @@ public partial class OtherSettings : UserControl
             MessageTranslationHelper.ShowMessage(result.Error);
         BuildPackSections();
     }
-
-    private static readonly IReadOnlyList<PackSaveChoice> FallbackChoices =
-    [
-        new(1, "On", "/riivolution/save/RetroWFC_NoVR/{$__gameid}{$__region}"),
-        new(2, "On+OptSave", "/riivolution/save/optpack/{$__gameid}{$__region}"),
-        new(3, "On+CTGPCSave", "/riivolution/save/ctgprc{$__region}"),
-        new(4, "On+LumSave", "/riivolution/save/luminous{$__region}"),
-    ];
 
     private static string DescribeChoice(PackSaveChoice choice)
     {

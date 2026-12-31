@@ -1,0 +1,224 @@
+using System.IO.Abstractions;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Logging;
+using WheelWizard.ApplicationData;
+using WheelWizard.Dolphin.Paths;
+using WheelWizard.Shared.Binary;
+using WheelWizard.Shared.IO;
+using WheelWizard.Shared.Processes;
+using WheelWizard.WiiManagement;
+
+namespace WheelWizard.Native;
+
+/// <summary>
+/// The Miis of the native programs and of Dolphin. The native programs have a console memory (NAND) of their own and no Mii Channel, so they get Dolphin's list when
+/// they start. The packs' own Mii Creator can make and change Miis in the native version as well, and what it did comes into Dolphin's list first.
+/// </summary>
+public interface INativeMiis
+{
+    /// <summary>For the start of a native program: it gets Dolphin's Miis, after Dolphin got what was made or changed in the native version.</summary>
+    void Exchange();
+
+    /// <summary>For whoever is about to read Dolphin's Miis: what was made or changed in the native version is among them afterwards.</summary>
+    /// <returns><see langword="false"/> while some are waiting for Dolphin to be closed.</returns>
+    bool BringBack();
+}
+
+public sealed class NativeMiis(
+    IFileSystem fileSystem,
+    IApplicationDataLocation applicationData,
+    IDolphinPaths dolphinPaths,
+    IProcessLauncher processes,
+    ILogger<NativeMiis> logger
+) : INativeMiis
+{
+    // The console's list of Miis (RFL_DB.dat): a word, 100 places of 74 bytes, more, and the checksum of everything before it
+    private const int FirstPlace = 4;
+    private const int PlaceCount = 100;
+    private const int MiiSize = 74;
+    private const int IdOffset = 0x18; // eight bytes: when it was made, and by which console. None in a free place
+    private const int ChecksumOffset = 0x1F1DE;
+
+    /// <summary>
+    /// What the native version's list was when Dolphin's was last copied there, and which Dolphin folder that was (its hash). It stays beside that list, because deleting
+    /// the native programs keeps their NAND. The packs look for it as well: without it, as with launchers up to 1.12, their Mii Creator doesn't save anything there,
+    /// because it would be gone at the next start. Until there was something to copy it is empty.
+    /// </summary>
+    private const string GivenExtension = ".given";
+    private const int FolderSize = SHA256.HashSizeInBytes;
+
+    private readonly Lock _gate = new();
+    private (DateTime Changed, string Dolphin) _seen; // the native version's list and the Dolphin folder, when nothing in the one was missing in the other
+
+    private string NativeListPath => fileSystem.Path.GetMiiDbFilePath(NativeBuildService.NandIn(applicationData.DirectoryPath));
+
+    public void Exchange() => Run(copiesAlways: true);
+
+    public bool BringBack() => Run(copiesAlways: false);
+
+    private bool Run(bool copiesAlways)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                var native = NativeListPath;
+                var wii = dolphinPaths.WiiFolderPath;
+                if (!copiesAlways && (!fileSystem.File.Exists(native) || (fileSystem.File.GetLastWriteTimeUtc(native), wii) == _seen))
+                    return true;
+                // A program that runs has its list in its own memory, too, and writes that one
+                if (IsRunning("LuminousRedux", "CTGPClassic"))
+                    return true;
+
+                var givenPath = fileSystem.Path.ChangeExtension(native, GivenExtension);
+                var given = Read(givenPath);
+                if (copiesAlways && given is null)
+                {
+                    fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(givenPath)!);
+                    fileSystem.File.WriteAllBytes(givenPath, []);
+                }
+                if (string.IsNullOrWhiteSpace(wii) || !fileSystem.Directory.Exists(wii))
+                    return true;
+
+                var folder = SHA256.HashData(
+                    Encoding.UTF8.GetBytes(fileSystem.Path.GetFullPath(wii).TrimEnd('\\', '/').ToUpperInvariant())
+                );
+                var dolphin = fileSystem.Path.GetMiiDbFilePath(wii);
+                // From another Dolphin folder, such as a new one without Miis: this one has nothing of what the native version has
+                byte[]? before =
+                    given is null || given.Length < FolderSize ? null
+                    : given.AsSpan(^FolderSize..).SequenceEqual(folder) ? given[..^FolderSize]
+                    : [];
+                var lists = Merge(Read(dolphin), Read(native), before);
+                if (lists.Dolphin is { } forDolphin)
+                {
+                    // Dolphin may have the list open and write it back; and the native version keeps its Miis until they are in there
+                    if (IsDolphinRunning())
+                        return false;
+                    if (!Write(dolphin, forDolphin))
+                        return true;
+                }
+                if (lists.Native is not { } forNative)
+                    return true;
+                if (copiesAlways || lists.Dolphin is not null)
+                {
+                    if (!Write(native, forNative) || !Write(givenPath, [.. forNative, .. folder]))
+                        return true;
+                }
+                if (fileSystem.File.Exists(native))
+                    _seen = (fileSystem.File.GetLastWriteTimeUtc(native), wii);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "The Miis of Dolphin and of the native version could not be brought together");
+            }
+            return true;
+        }
+    }
+
+    /// <summary>What the two lists have to become; null: that one stays as it is.</summary>
+    internal readonly record struct Lists(byte[]? Dolphin, byte[]? Native);
+
+    /// <summary>
+    /// Everything that is new or different in the native version's list since it was <paramref name="given"/> goes into Dolphin's, whose list the native version then has.
+    /// So a Mii that was erased in Dolphin is gone in both, and one that was changed in both is as in Dolphin. No Mii gets lost: while one doesn't fit into Dolphin's list, or
+    /// can't be read, the native version keeps its own.
+    /// </summary>
+    /// <param name="given"><see langword="null"/>: not known (launchers up to 1.12 didn't write it down); no list: nothing.</param>
+    internal static Lists Merge(byte[]? dolphin, byte[]? native, byte[]? given)
+    {
+        if (dolphin is not null && !IsWhole(dolphin))
+            return default;
+        if (native is null || !IsWhole(native))
+            return new(null, dolphin);
+        var before = given is not null && IsWhole(given) ? given : null;
+
+        var merged = (byte[]?)dolphin?.Clone();
+        var isChanged = false;
+        var isLeftOut = false;
+        for (var place = 0; place < PlaceCount; place++)
+        {
+            var mii = MiiAt(native, place);
+            if (IsFree(mii))
+                continue;
+            var old = Find(before, mii);
+            // When nobody knows, a Mii that Dolphin doesn't have is only certain to be new when the native version made it
+            var isNew = given is null ? IsMadeThere(mii) : old < 0;
+            var isDifferent = old >= 0 && !MiiAt(before!, old).SequenceEqual(mii);
+            if (!isNew && !isDifferent)
+                continue;
+            if (merged is null) // Dolphin has no list at all: it gets the whole one
+                return new(native, native);
+
+            var there = Find(merged, mii);
+            if (there >= 0)
+            {
+                if (isNew || !MiiAt(dolphin!, there).SequenceEqual(MiiAt(before!, old)))
+                    continue; // it was changed in Dolphin, too
+            }
+            else
+            {
+                there = FindFree(merged);
+                if (there < 0)
+                {
+                    isLeftOut = true;
+                    continue;
+                }
+            }
+            mii.CopyTo(merged.AsSpan(FirstPlace + there * MiiSize));
+            isChanged = true;
+        }
+        if (isChanged)
+            BigEndianBinary.WriteUInt16BigEndian(merged!, ChecksumOffset, Crc.ComputeCrc16Ccitt(merged!, 0, ChecksumOffset));
+        return new(isChanged ? merged : null, isLeftOut ? null : merged);
+    }
+
+    private static bool IsWhole(byte[] list) =>
+        list.Length >= ChecksumOffset + 2
+        && BigEndianBinary.BufferToUint16(list, ChecksumOffset) == Crc.ComputeCrc16Ccitt(list, 0, ChecksumOffset);
+
+    private static ReadOnlySpan<byte> MiiAt(byte[] list, int place) => list.AsSpan(FirstPlace + place * MiiSize, MiiSize);
+
+    private static bool IsFree(ReadOnlySpan<byte> mii) => mii.Slice(IdOffset, 8).IndexOfAnyExcept((byte)0) < 0;
+
+    /// <summary>WiiCompiled makes itself a network address that begins with 00:09:BF, and the first byte of the maker's number is the sum of these.</summary>
+    private static bool IsMadeThere(ReadOnlySpan<byte> mii) => mii[IdOffset] >> 5 == 0b100 && mii[IdOffset + 4] == 0xC8;
+
+    private static int Find(byte[]? list, ReadOnlySpan<byte> mii)
+    {
+        for (var place = 0; list is not null && place < PlaceCount; place++)
+            if (MiiAt(list, place).Slice(IdOffset, 8).SequenceEqual(mii.Slice(IdOffset, 8)))
+                return place;
+        return -1;
+    }
+
+    private static int FindFree(byte[] list)
+    {
+        for (var place = 0; place < PlaceCount; place++)
+            if (IsFree(MiiAt(list, place)))
+                return place;
+        return -1;
+    }
+
+    private bool IsDolphinRunning()
+    {
+        var own = fileSystem.Path.GetFileNameWithoutExtension(dolphinPaths.ExecutablePath.Trim('"', '\''));
+        return IsRunning("Dolphin", "dolphin-emu") || own.Length > 0 && IsRunning(own);
+    }
+
+    private bool IsRunning(params string[] names) => names.Any(name => processes.GetProcessIds(name).Count > 0);
+
+    private byte[]? Read(string path) => fileSystem.File.Exists(path) ? fileSystem.File.ReadAllBytes(path) : null;
+
+    /// <summary>The same content is left alone. The list as it was stays beside it as a .bak file.</summary>
+    private bool Write(string path, byte[] list)
+    {
+        if (Read(path) is { } old && old.AsSpan().SequenceEqual(list))
+            return true;
+        var result = fileSystem.WriteAllBytesAtomic(path, list);
+        if (result.IsFailure)
+            logger.LogWarning(result.Error.Exception, "The Miis could not be written to {Path}: {Message}", path, result.Error.Message);
+        return result.IsSuccess;
+    }
+}

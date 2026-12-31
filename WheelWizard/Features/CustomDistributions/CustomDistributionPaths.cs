@@ -33,7 +33,10 @@ public interface ICustomDistributionPaths
     PackXmlInfo? ReadXml(PackDefinition pack);
     PackVersion? ReadVersion(PackDefinition pack);
 
-    /// <summary>The XML choice the user picked for the pack (1 = the first, "On").</summary>
+    /// <summary>
+    /// The XML choice the user picked for the pack (1 = the first, "On"). One that the installed beta no longer has is its
+    /// first: Beta 175 and v5 Beta 63 have only "On" left of four.
+    /// </summary>
     int GetSaveChoice(PackDefinition pack);
 
     /// <summary>The folder holding <c>rksys.dat</c> for the region, as the picked choice's <c>savegame</c> line names it.</summary>
@@ -115,7 +118,7 @@ public sealed class CustomDistributionPaths(IApplicationDataLocation application
     public int GetSaveChoice(PackDefinition pack)
     {
         var value = settings.Get(pack.Id == PackId.Classic ? settings.CLASSIC_SAVE_CHOICE : settings.LUMINOUS_SAVE_CHOICE);
-        return value < 1 ? 1 : value;
+        return ReadXml(pack)?.Choice(value).Number ?? Math.Max(1, value);
     }
 
     public string? GetSaveFolderPath(PackDefinition pack, MarioKartWiiEnums.Regions region)

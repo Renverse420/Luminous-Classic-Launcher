@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using WheelWizard.Dolphin.Paths;
+using WheelWizard.Native;
 using WheelWizard.Settings;
 using WheelWizard.Shared.Binary;
 using WheelWizard.Shared.IO;
@@ -57,7 +58,7 @@ public interface IMiiRepositoryService
     OperationResult ForceCreateDatabase();
 }
 
-public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths dolphinPaths) : IMiiRepositoryService
+public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths dolphinPaths, INativeMiis nativeMiis) : IMiiRepositoryService
 {
     private const int MiiLength = 74;
     private const int MaxMiiSlots = 100;
@@ -69,6 +70,7 @@ public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths d
 
     public List<byte[]> LoadAllBlocks()
     {
+        nativeMiis.BringBack();
         var databasePath = ResolveMiiDbFilePath();
         return LoadAllBlocks(databasePath);
     }
@@ -149,6 +151,7 @@ public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths d
 
     public byte[]? GetRawBlockByAvatarId(uint clientId)
     {
+        nativeMiis.BringBack();
         var databasePath = ResolveMiiDbFilePath();
         if (clientId == 0)
             return null;
@@ -169,6 +172,7 @@ public class MiiRepositoryServiceService(IFileSystem fileSystem, IDolphinPaths d
 
     public bool Exists()
     {
+        nativeMiis.BringBack();
         var databasePath = ResolveMiiDbFilePath();
         return fileSystem.File.Exists(databasePath);
     }

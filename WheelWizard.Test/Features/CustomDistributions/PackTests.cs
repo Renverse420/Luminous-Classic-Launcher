@@ -1,5 +1,6 @@
 using System.IO.Abstractions;
 using System.IO.Compression;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Testably.Abstractions;
 using Testably.Abstractions.Testing;
@@ -242,6 +243,31 @@ public class PackTests
         fixture.LuminousSave.Set(choice, skipSave: true);
 
         Assert.Equal(expected, fixture.Paths.GetSaveFolderPath(Packs.Luminous, MarioKartWiiEnums.Regions.Europe));
+    }
+
+    /// <summary>
+    /// Beta 175's XML has only "On" left. Whoever picked another choice before starts that one, and a native version is built
+    /// with its number: one the XML doesn't have would start the game without the pack.
+    /// </summary>
+    [Fact]
+    public void SaveChoice_ThatTheInstalledBetaNoLongerHas_IsItsFirst()
+    {
+        var fixture = new Fixture();
+        fixture.LuminousSave.Set(3, skipSave: true);
+        Assert.Equal(3, fixture.Paths.GetSaveChoice(Packs.Luminous)); // nothing installed: as it was picked
+        fixture.WriteXml(Packs.Luminous, LuminousXml);
+        Assert.Equal(3, fixture.Paths.GetSaveChoice(Packs.Luminous));
+
+        var withOneChoice = Regex.Replace(LuminousXml, """<choice name="On\+.*?</choice>""", "");
+        fixture.WriteXml(Packs.Luminous, withOneChoice);
+
+        Assert.Equal("On", Assert.Single(PackXml.Parse(withOneChoice)!.Choices).Name);
+        Assert.Equal(1, fixture.Paths.GetSaveChoice(Packs.Luminous));
+        Assert.Equal(
+            "/data/Packs/Luminous/Riivolution/save/RetroWFC_NoVR/RMCP",
+            fixture.Paths.GetSaveFolderPath(Packs.Luminous, MarioKartWiiEnums.Regions.Europe)
+        );
+        Assert.Equal(3, fixture.LuminousSave.Value); // an older beta put back has it again
     }
 
     [Fact]
