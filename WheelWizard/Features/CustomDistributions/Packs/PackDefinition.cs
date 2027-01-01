@@ -38,7 +38,7 @@ public sealed partial record PackNumbering(int First, int FirstTracks)
 /// One of the two packs this launcher installs. Its release zips are laid out like an SD card's root: the pack's folder,
 /// <c>Riivolution/&lt;xml&gt;</c>, the Wii launcher (<c>apps/...</c> and its own folder) and the channel WADs (<c>wad/...</c>).
 /// </summary>
-public sealed record PackDefinition
+public sealed partial record PackDefinition
 {
     public required PackId Id { get; init; }
 
@@ -50,6 +50,12 @@ public sealed record PackDefinition
 
     /// <summary>The pack's folder at the root of the zip and of an SD card, e.g. <c>LumReduxBETA</c>.</summary>
     public required string PackFolder { get; init; }
+
+    /// <summary>That folder's name in the betas of a pack that is out of beta. A beta on this computer is still in it.</summary>
+    public string? BetaPackFolder { get; init; }
+
+    /// <summary>The pack's folder in the zips of the beta or version with that number.</summary>
+    public string PackFolderOf(int number) => BetaPackFolder is { } folder && NumberingOf(number) is null ? folder : PackFolder;
 
     /// <summary>The Riivolution XML's file name inside the <c>Riivolution</c> folder.</summary>
     public required string XmlFileName { get; init; }
@@ -70,6 +76,24 @@ public sealed record PackDefinition
 
     /// <summary>The pack's own folder in the console's <c>shared2/Pulsar</c> (Dolphin's NAND), e.g. <c>LumRedux</c>.</summary>
     public required string NandFolder { get; init; }
+
+    /// <summary>
+    /// Whether the game itself has made this file (a '/'-separated path below an SD card's root): settings, times, tables, the updates it
+    /// downloaded. On a card they are in <see cref="NandFolder"/>. CTGP Classic's own folder is the same one, so there it is only what its
+    /// zips never have.
+    /// </summary>
+    public bool IsGameData(string relative)
+    {
+        if (!relative.StartsWith($"{NandFolder}/", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!NandFolder.Equals(PackFolder, StringComparison.OrdinalIgnoreCase))
+            return true;
+        return GameDataRegex().IsMatch(relative[NandFolder.Length..]);
+    }
+
+    // Settings.pul and its like, whole folders, and the times of each track: Ghosts has the pack's own Experts and FolderToTrackName.txt too
+    [GeneratedRegex(@"^/([^/]+\.(pul|bak)|(Update|TrackUpdates|Tables)/.+|Ghosts/(?!Experts/)[^/]+/.+)$", RegexOptions.IgnoreCase)]
+    private static partial Regex GameDataRegex();
 
     /// <summary>What the game calls a beta, used before the number: "Beta" or "v5 Beta".</summary>
     public required string BetaWord { get; init; }
@@ -101,7 +125,8 @@ public sealed record PackDefinition
     public string? DiscordUrl { get; init; }
 
     /// <summary>Top level files and folders an install owns; anything else at the root (saves, the user's files) is left alone.</summary>
-    public IEnumerable<string> OwnedTopLevelEntries => new[] { PackFolder }.Concat(ConsoleFolders).Append(WadFolder);
+    public IEnumerable<string> OwnedTopLevelEntries =>
+        new[] { PackFolder, BetaPackFolder }.OfType<string>().Concat(ConsoleFolders).Append(WadFolder);
 }
 
 public static class Packs
@@ -128,7 +153,8 @@ public static class Packs
         Id = PackId.Classic,
         Title = "CTGP Classic",
         Key = "classic",
-        PackFolder = "ctgpclassicB",
+        PackFolder = "ctgpclassic",
+        BetaPackFolder = "ctgpclassicB",
         XmlFileName = "ctgpclassic.xml",
         FallbackSection = "CTGP Classic v5",
         FallbackOption = "CTGP Classic + Save To SD Options",

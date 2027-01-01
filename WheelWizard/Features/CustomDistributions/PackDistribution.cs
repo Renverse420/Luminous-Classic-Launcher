@@ -30,7 +30,7 @@ public sealed class PackDistribution(
 {
     public PackDefinition Pack => pack;
     public string Title => pack.Title;
-    public string FolderName => pack.PackFolder;
+    public string FolderName => paths.GetPackFolderName(pack);
     public string XMLFileName => fileSystem.Path.GetFileNameWithoutExtension(pack.XmlFileName);
     public string XMLFolderName => "Riivolution";
 
@@ -276,6 +276,8 @@ public sealed class PackDistribution(
     {
         fileSystem.Directory.CreateDirectory(Root);
         var manifest = LoadManifest();
+        if (files.Any(file => file.StartsWith($"{pack.PackFolder}/", StringComparison.OrdinalIgnoreCase)))
+            manifest = RenameBetaFolder(manifest);
         if (replaceAll)
         {
             var incoming = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
@@ -300,7 +302,44 @@ public sealed class PackDistribution(
         return Ok(files.Count);
     }
 
-    /// <summary>What belongs to the player: saves, Riivolution's settings, My Stuff, the Wii launcher's own settings.</summary>
+    /// <summary>
+    /// The first version of a pack that is out of beta is in another folder: the installed beta's gets that name, with the player's mods in it.
+    /// Returns the manifest with the files' new places.
+    /// </summary>
+    private List<string> RenameBetaFolder(List<string> manifest)
+    {
+        if (pack.BetaPackFolder is not { } betas || paths.GetPackFolderName(pack) != betas)
+            return manifest;
+        string from = fileSystem.Path.Combine(Root, betas),
+            to = fileSystem.Path.Combine(Root, pack.PackFolder);
+        if (fileSystem.Directory.Exists(to))
+        {
+            // Not by this launcher, and without a pack in it: what is there stays
+            foreach (var file in fileSystem.Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList())
+            {
+                var target = fileSystem.Path.Combine(to, fileSystem.Path.GetRelativePath(from, file));
+                if (fileSystem.File.Exists(target))
+                    continue;
+                fileSystem.Directory.CreateDirectory(fileSystem.Path.GetDirectoryName(target)!);
+                fileSystem.File.Move(file, target);
+            }
+        }
+        else
+        {
+            fileSystem.Directory.Move(from, to);
+        }
+
+        manifest =
+        [
+            .. manifest.Select(entry =>
+                entry.StartsWith($"{betas}/", StringComparison.OrdinalIgnoreCase) ? pack.PackFolder + entry[betas.Length..] : entry
+            ),
+        ];
+        SaveManifest(manifest); // whatever comes now: these are the files of the beta
+        return manifest;
+    }
+
+    /// <summary>What belongs to the player: saves, Riivolution's settings, My Stuff, what the game made, the Wii launcher's own settings.</summary>
     public bool IsUserData(string relative)
     {
         var path = relative.Replace('\\', '/').TrimStart('/');
@@ -308,7 +347,10 @@ public sealed class PackDistribution(
             return true;
         if (path.StartsWith("riivolution/config/", StringComparison.OrdinalIgnoreCase))
             return true;
-        if (path.StartsWith($"{pack.PackFolder}/My Stuff/", StringComparison.OrdinalIgnoreCase))
+        foreach (var folder in new[] { pack.PackFolder, pack.BetaPackFolder })
+            if (path.StartsWith($"{folder}/My Stuff/", StringComparison.OrdinalIgnoreCase))
+                return true;
+        if (pack.IsGameData(path))
             return true;
         if (path.StartsWith("ctgpr/", StringComparison.OrdinalIgnoreCase))
             return true;

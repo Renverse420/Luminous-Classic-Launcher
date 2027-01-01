@@ -101,7 +101,11 @@ public sealed class PackChangelogService(
         var candidates = release.Patches.Select(patch => patch.Asset).Append(release.Full!).OrderBy(zip => zip.Size);
         foreach (var zip in candidates)
         {
-            var content = await zips.ReadFileAsync(zip, $"{pack.PackFolder}/Binaries/{PackChangelogFile.FileName}", cancellationToken);
+            var content = await zips.ReadFileAsync(
+                zip,
+                $"{pack.PackFolderOf(release.Number)}/Binaries/{PackChangelogFile.FileName}",
+                cancellationToken
+            );
             if (content.IsFailure)
                 return content.Error;
             if (content.Value is { } bytes && PackChangelogFile.Parse(Encoding.UTF8.GetString(bytes), pack) is { Count: > 0 } betas)

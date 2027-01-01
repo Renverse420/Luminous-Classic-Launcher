@@ -53,8 +53,8 @@ public interface ISdCardInstaller
 /// <summary>
 /// Puts an installed pack on a Wii or Wii U SD card the way the pack's zip lays it out: the pack's folder, the
 /// Riivolution XML, the Wii launcher (<c>apps/...</c> and its own folder) and, when asked, the channel WADs. The card's
-/// own things are never touched: Riivolution saves and settings, My Stuff, the launcher's settings, and the update the
-/// console downloaded itself (<c>&lt;mod folder&gt;/Update</c>, a folder of its own that the pack never has).
+/// own things are never touched: Riivolution saves and settings, My Stuff, the launcher's settings, and what the game keeps
+/// there itself: its settings, times and the updates it downloaded (<see cref="PackDefinition.IsGameData"/>).
 /// </summary>
 public sealed class SdCardInstaller(
     IFileSystem fileSystem,
@@ -139,7 +139,7 @@ public sealed class SdCardInstaller(
 
         var root = paths.GetRootFolderPath(pack);
         var sources = new List<string>();
-        var tops = new List<string> { pack.PackFolder };
+        var tops = new List<string> { paths.GetPackFolderName(pack) };
         tops.AddRange(pack.ConsoleFolders);
         if (includeWads)
             tops.Add(pack.WadFolder);
@@ -160,7 +160,7 @@ public sealed class SdCardInstaller(
         foreach (var source in sources)
         {
             var relative = fileSystem.Path.GetRelativePath(root, source).Replace('\\', '/');
-            if (distribution.IsUserData(relative) || IsConsoleOwned(pack, relative))
+            if (distribution.IsUserData(relative))
                 continue;
             var destination = fileSystem.Path.Combine(cardRoot, relative.Replace('/', fileSystem.Path.DirectorySeparatorChar));
             var size = fileSystem.FileInfo.New(source).Length;
@@ -176,7 +176,7 @@ public sealed class SdCardInstaller(
 
         var outdated = tracks
             .GetGoneFiles(pack)
-            .Select(relative => fileSystem.Path.Combine([cardRoot, pack.PackFolder, .. relative.Split('/')]))
+            .Select(relative => fileSystem.Path.Combine([cardRoot, paths.GetPackFolderName(pack), .. relative.Split('/')]))
             .Where(path => fileSystem.File.Exists(path))
             .ToList();
         return Ok(new SdCopyPlan(files, bytes, unchanged, outdated));
@@ -236,10 +236,6 @@ public sealed class SdCardInstaller(
         if (fileSystem.File.Exists(companion))
             fileSystem.File.Delete(companion);
     }
-
-    /// <summary>The update a console downloaded in the game lives in the pack's mod folder on the card, never in the zip.</summary>
-    private static bool IsConsoleOwned(PackDefinition pack, string relative) =>
-        relative.StartsWith($"{pack.NandFolder}/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Same size and (within FAT's 2 seconds) the same time: copied before. Same size, other time: compared byte for byte.</summary>
     private bool IsSame(string source, string destination, long size)

@@ -324,7 +324,7 @@ public class PackTests
         var fixture = new Fixture();
         fixture.WriteXml(Packs.Classic, ClassicXml);
 
-        Assert.Equal("/data/Packs/Classic/ctgpclassicB/Binaries/Version.txt", fixture.Paths.GetVersionFilePath(Packs.Classic));
+        Assert.Equal("/data/Packs/Classic/ctgpclassic/Binaries/Version.txt", fixture.Paths.GetVersionFilePath(Packs.Classic));
         Assert.Equal("/data/Packs/Classic/Riivolution/ctgpclassic.xml", fixture.Paths.GetXmlFilePath(Packs.Classic));
         Assert.Equal("/data/Classic.json", fixture.Paths.GetLaunchJsonFilePath(Packs.Classic));
         Assert.Equal("/data/Packs/Luminous/LumReduxBETA/My Stuff", fixture.Paths.GetMyStuffFolderPath(Packs.Luminous));
@@ -417,6 +417,124 @@ public class PackTests
         Assert.False(fixture.Fs.File.Exists("/data/Packs/Classic/Riivolution/ctgpclassic.xml"));
         Assert.Equal("mine", fixture.Read("/data/Packs/Classic/ctgpclassicB/My Stuff/Music.brstm"));
         Assert.Equal("save", fixture.Read("/data/Packs/Classic/riivolution/save/ctgprcP/rksys.dat"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // somebody made a folder of the new name, without a pack in it
+    public async Task OutOfBeta_TheBetasFolderGetsTheNewName(bool newFolderIsThere)
+    {
+        var fixture = new Fixture();
+        var pack = Packs.Classic;
+        fixture.Publish(
+            (
+                "classic-v5-beta-68",
+                "CTGP Classic v5 Beta 68.zip",
+                Zip(Full(68, pack, ("ctgpclassicB/Tracks/0.szs", "old"), ("ctgpclassicB/Tracks/7.szs", "only in the beta")))
+            )
+        );
+        Assert.True((await fixture.Distribution(pack).InstallAsync(new())).IsSuccess);
+        Assert.Equal("v5 Beta 68", fixture.Distribution(pack).InstalledName);
+        Assert.Equal("/data/Packs/Classic/ctgpclassicB", fixture.Paths.GetPackFolderPath(pack));
+        fixture.Write("/data/Packs/Classic/ctgpclassicB/My Stuff/Music.brstm", "mine");
+        if (newFolderIsThere)
+            fixture.Write("/data/Packs/Classic/ctgpclassic/My Stuff/Other.szs", "mine too");
+
+        fixture.Publish(
+            ("classic-v5-beta-68", "CTGP Classic v5 Beta 68.zip", Zip(Full(68, pack))),
+            ("classic-v5.0.0.0", "CTGP Classic v5.0.0.0.zip", Zip(Full(69, pack, ("ctgpclassic/Tracks/0.szs", "new"))))
+        );
+        var updated = await fixture.Distribution(pack).UpdateAsync(new());
+
+        Assert.True(updated.IsSuccess, updated.Error?.Message);
+        Assert.Equal(69, fixture.Distribution(pack).InstalledVersion!.Number);
+        Assert.Equal("/data/Packs/Classic/ctgpclassic", fixture.Paths.GetPackFolderPath(pack));
+        Assert.Equal("new", fixture.Read("/data/Packs/Classic/ctgpclassic/Tracks/0.szs"));
+        Assert.Equal("mine", fixture.Read("/data/Packs/Classic/ctgpclassic/My Stuff/Music.brstm"));
+        Assert.False(fixture.Fs.File.Exists("/data/Packs/Classic/ctgpclassic/Tracks/7.szs")); // the version doesn't have it any more
+        Assert.Empty(
+            fixture.Fs.Directory.Exists("/data/Packs/Classic/ctgpclassicB")
+                ? fixture.Fs.Directory.EnumerateFiles("/data/Packs/Classic/ctgpclassicB", "*", SearchOption.AllDirectories)
+                : []
+        );
+        if (newFolderIsThere)
+            Assert.Equal("mine too", fixture.Read("/data/Packs/Classic/ctgpclassic/My Stuff/Other.szs"));
+
+        // and it is gone when it is removed, but for what is the player's
+        Assert.True((await fixture.Distribution(pack).RemoveAsync(new())).IsSuccess);
+        Assert.Null(fixture.Distribution(pack).InstalledVersion);
+        Assert.Equal(
+            newFolderIsThere ? 2 : 1,
+            fixture.Fs.Directory.EnumerateFiles("/data/Packs/Classic/ctgpclassic", "*", SearchOption.AllDirectories).Count()
+        );
+    }
+
+    [Fact]
+    public void OutOfBeta_TheGamesOwnFilesAreNotThePacks()
+    {
+        string[] theirs =
+        [
+            "ctgpclassic/Settings.pul",
+            "ctgpclassic/Miis.bak",
+            "ctgpclassic/ghosts/00fd79a2/1m23s456.rkg",
+            "ctgpclassic/Ghosts/00fd79a2/2/Trophy.pul",
+            "ctgpclassic/Update/StateP.pul",
+            "ctgpclassic/TrackUpdates/0123456789ab",
+            "ctgpclassic/Tables/GP1.png",
+        ];
+        string[] thePacks =
+        [
+            "ctgpclassic/Binaries/Config.pul",
+            "ctgpclassic/Binaries/Version.txt",
+            "ctgpclassic/Tracks/0.szs",
+            "ctgpclassic/Ghosts/Experts/0_150.rkg",
+            "ctgpclassic/Ghosts/FolderToTrackName.txt",
+            "ctgpclassic/Assets/UIAssets.szs",
+            "ctgpclassic/Launcher/screen4_3.png",
+            "ctgpclassicB/Binaries/Config.pul",
+            "CTGPClassicLauncher/Loader.pul",
+        ];
+        Assert.All(theirs, path => Assert.True(Packs.Classic.IsGameData(path), path));
+        Assert.All(thePacks, path => Assert.False(Packs.Classic.IsGameData(path), path));
+        Assert.True(Packs.Luminous.IsGameData("LumRedux/Settings.pul"));
+        Assert.False(Packs.Luminous.IsGameData("LumReduxBETA/Binaries/Config.pul"));
+        Assert.Equal("ctgpclassicB", Packs.Classic.PackFolderOf(68));
+        Assert.Equal("ctgpclassic", Packs.Classic.PackFolderOf(69));
+        Assert.Equal("LumReduxBETA", Packs.Luminous.PackFolderOf(181));
+    }
+
+    /// <summary>CTGP Classic's pack and what the game saves are in one folder on the card.</summary>
+    [Theory]
+    [InlineData(68, "ctgpclassicB")]
+    [InlineData(69, "ctgpclassic")]
+    public async Task SdCard_ClassicComesNextToWhatTheGameSaved(int number, string folder)
+    {
+        var fixture = new Fixture();
+        var pack = Packs.Classic;
+        fixture.Publish(
+            (
+                number == 68 ? "classic-v5-beta-68" : "classic-v5.0.0.0",
+                number == 68 ? "CTGP Classic v5 Beta 68.zip" : "CTGP Classic v5.0.0.0.zip",
+                Zip(Full(number, pack, ($"{folder}/Tracks/0.szs", "track"), ($"{folder}/Ghosts/Experts/0_150.rkg", "expert")))
+            )
+        );
+        Assert.True((await fixture.Distribution(pack).InstallAsync(new())).IsSuccess);
+        fixture.Write("/card/ctgpclassic/Settings.pul", "settings");
+        fixture.Write("/card/ctgpclassic/Ghosts/00fd79a2/time.rkg", "time");
+        fixture.Tracks.GetGoneFiles(pack).Returns(["Tracks/9.szs"]);
+        fixture.Write($"/card/{folder}/Tracks/9.szs", "gone");
+        var sd = fixture.SdCard();
+
+        var plan = sd.Plan(pack, "/card", includeWads: false).Value;
+        Assert.True((await sd.CopyAsync(plan, new())).IsSuccess);
+
+        Assert.Equal("track", fixture.Read($"/card/{folder}/Tracks/0.szs"));
+        Assert.Equal("expert", fixture.Read($"/card/{folder}/Ghosts/Experts/0_150.rkg"));
+        Assert.Equal($"code {number}", fixture.Read($"/card/{folder}/Binaries/CodeR.pul"));
+        Assert.Equal("settings", fixture.Read("/card/ctgpclassic/Settings.pul"));
+        Assert.Equal("time", fixture.Read("/card/ctgpclassic/Ghosts/00fd79a2/time.rkg"));
+        Assert.False(fixture.Fs.File.Exists($"/card/{folder}/Tracks/9.szs"));
+        Assert.Empty(sd.Plan(pack, "/card", includeWads: false).Value.Files);
     }
 
     [Fact]
@@ -661,7 +779,10 @@ public class PackTests
     #region Helpers
 
     private static (string Path, string Content) Version(int number, PackDefinition? pack = null) =>
-        ($"{(pack ?? Packs.Luminous).PackFolder}/Binaries/Version.txt", $"{number}\n{(pack ?? Packs.Luminous).BetaWord} {number}\n");
+        (
+            $"{(pack ?? Packs.Luminous).PackFolderOf(number)}/Binaries/Version.txt",
+            $"{number}\n{(pack?.Numbering?.First <= number ? $"v5.0.{number - pack.Numbering.First}" : $"{(pack ?? Packs.Luminous).BetaWord} {number}")}\n"
+        );
 
     private static (string Path, string Content)[] Full(int number, params (string Path, string Content)[] extra) =>
         Full(number, Packs.Luminous, extra);
@@ -673,7 +794,7 @@ public class PackTests
         return
         [
             Version(number, pack),
-            ($"{pack.PackFolder}/Binaries/CodeR.pul", $"code {number}"),
+            ($"{pack.PackFolderOf(number)}/Binaries/CodeR.pul", $"code {number}"),
             ($"Riivolution/{pack.XmlFileName}", xml),
             ($"apps/{launcher}/boot.dol", "launcher"),
             ($"{launcher}/Loader.pul", "loader"),
