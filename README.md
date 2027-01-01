@@ -10,11 +10,11 @@ The two pictures at the top of the sidebar switch between Luminous Redux and CTG
 
 | Luminous Redux | CTGP Classic |
 | :---: | :---: |
-| ![Luminous Redux](docs/images/1.7.0/home-luminous.jpg) | ![CTGP Classic](docs/images/1.7.0/home-classic.jpg) |
+| ![Luminous Redux](docs/images/1.14.0/home-luminous.jpg) | ![CTGP Classic](docs/images/1.14.0/home-classic.jpg) |
 
 ### Install and update
 
-Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small "Mini" or "Beta A to Beta N" zips when a chain of them reaches the newest beta, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
+Packs come from the releases of [Luminous-Classic-Releases](https://github.com/Renverse420/Luminous-Classic-Releases). Updates use the small zips ("Mini", or from one version to another) when a chain of them reaches the newest version, and the full zip otherwise. Every download is checked against GitHub's SHA-256.
 
 | An update on its way | Settings > Packs |
 | :---: | :---: |
@@ -22,11 +22,11 @@ Packs come from the releases of [Luminous-Classic-Releases](https://github.com/R
 
 ### Changelog
 
-What changed in every beta of the chosen pack, from the sidebar or from *What's new* on Home. It is the same list as the game's own Changelog. Betas that are out but not installed yet are marked, so you can read what an update brings before you take it; this works without the pack, too.
+What changed in every version of the chosen pack, from the sidebar or from *What's new* on Home. It is the same list as the game's own Changelog. CTGP Classic's track updates are in it with their version and date. Versions that are out but not installed yet are marked, so you can read what an update brings before you take it; this works without the pack, too.
 
-| What changed in every beta | An update's changes, before you take it |
+| What changed in every version | An update's changes, before you take it |
 | :---: | :---: |
-| ![What changed in every beta](docs/images/1.7.0/changelog.jpg) | ![An update's changes, before you take it](docs/images/1.7.0/changelog-new.jpg) |
+| ![What changed in every version](docs/images/1.14.0/changelog.jpg) | ![An update's changes, before you take it](docs/images/1.14.0/changelog-new.jpg) |
 
 ### Your files stay yours
 
