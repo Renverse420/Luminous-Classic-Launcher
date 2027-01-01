@@ -55,7 +55,7 @@ public sealed class DirectRoom
         };
 
     public string MemberNames =>
-        Members.Count > 0 ? string.Join(", ", Members.Select(member => member.Name)) : "No names: the host plays an older beta";
+        Members.Count > 0 ? string.Join(", ", Members.Select(member => member.Name)) : "No names: the host plays an older version";
 
     public string TimeOnline => Since is { } since ? tTime(DateTimeOffset.UtcNow - since) : string.Empty;
 }

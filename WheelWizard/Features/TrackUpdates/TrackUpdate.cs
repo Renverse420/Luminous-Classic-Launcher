@@ -36,7 +36,12 @@ public sealed partial record TrackUpdate
 
     public required IReadOnlyList<TrackUpdateFile> Files { get; init; }
 
-    public string Name => NameOf(Number);
+    /// <summary>What people read: the pack decides (<see cref="CustomDistributions.PackDefinition.NameOfTracks"/>).</summary>
+    public string Name
+    {
+        get => field ?? NameOf(Number);
+        init;
+    }
 
     public static string NameOf(int number) => $"Track Update {number}";
 

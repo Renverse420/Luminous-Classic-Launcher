@@ -133,7 +133,7 @@ public sealed class SdCardInstaller(
     {
         var distribution = distributions.Get(pack);
         if (distribution.InstalledVersion is null)
-            return Fail($"Install {pack.Title} first: the SD card gets the installed beta.");
+            return Fail($"Install {pack.Title} first: the SD card gets the installed version.");
         if (!fileSystem.Directory.Exists(cardRoot))
             return Fail($"{cardRoot} can't be opened.");
 

@@ -139,6 +139,54 @@ public class PackTests
     }
 
     [Fact]
+    public void Releases_OutOfBeta_GoOnCounting()
+    {
+        var releases = PackReleaseService.Select(
+            Packs.Classic,
+            [
+                Release("classic-v5.0.1.3", ("CTGP.Classic.v5.0.1.3.zip", 600), ("CTGP.Classic.v5.0.1.3.Mini.zip", 5)),
+                // the same one once more, for launchers that don't know the new names
+                Release("classic-v5-beta-69", ("CTGP.Classic.v5.Beta.69.zip", 600), ("CTGP.Classic.v5.Beta.66.to.Beta.69.zip", 7)),
+                Release(
+                    "classic-v5.0.0.0",
+                    ("CTGP.Classic.v5.0.0.0.zip", 600),
+                    ("CTGP.Classic.v5.Beta.66.to.v5.0.0.0.zip", 7),
+                    ("CTGP.Classic.v5.Beta.66.to.v5.0.1.3.zip", 9)
+                ),
+                Release("classic-v5-beta-66", ("CTGP.Classic.v5.Beta.66.zip", 600), ("CTGP.Classic.v5.Mini.Beta.66.zip", 5)),
+                Release("classic-v5.1", ("CTGP.Classic.v5.1.zip", 600)),
+                Release("luminous-beta-181", ("Luminous.Redux.v2.Beta.181.zip", 1000)),
+            ]
+        );
+
+        Assert.Equal([70, 69, 66], releases.Select(release => release.Number));
+        Assert.Equal(["v5.0.1.3", "v5.0.0.0", "v5 Beta 66"], releases.Select(release => Packs.Classic.NameOf(release)));
+        Assert.Equal("CTGP.Classic.v5.0.1.3.zip", releases[0].Full!.Name);
+        Assert.Equal("CTGP.Classic.v5.0.0.0.zip", releases[1].Full!.Name);
+        // v5 Beta 66 -> v5.0.0.0 -> v5.0.1.3
+        var plan = PackReleaseService.Plan(66, releases)!;
+        Assert.Equal([(66, 69), (69, 70)], plan.Patches.Select(patch => (patch.From, patch.To)));
+        Assert.Equal((65, 66), (releases[2].Patches[0].From, releases[2].Patches[0].To));
+    }
+
+    [Theory]
+    [InlineData(68, "v5 Beta 68", 4, "v5 Beta 68, Track Update 4", "v5 Beta 68", "Track Update 4")]
+    [InlineData(69, "v5.0.0", 4, "v5.0.0.0", "v5.0.0.0", "v5.0.0.0")]
+    [InlineData(69, "v5.0.0", 5, "v5.0.0.1", "v5.0.0.1", "v5.0.0.1")]
+    [InlineData(70, "v5.0.1", 5, "v5.0.1.1", "v5.0.1.1", "v5.0.1.1")]
+    [InlineData(81, "v5.0.12", 0, "v5.0.12.0", "v5.0.12.0", "v5.0.12.0")]
+    [InlineData(70, "v5.0.1", 20000, "v5.0.1.9999", "v5.0.1.9999", "v5.0.1.9999")]
+    public void ClassicsNames(int number, string inThePack, int trackUpdate, string name, string shortName, string tracks)
+    {
+        var version = new PackVersion(number, inThePack);
+
+        Assert.Equal(name, Packs.Classic.NameOf(version, trackUpdate));
+        Assert.Equal(shortName, Packs.Classic.ShortNameOf(version, trackUpdate));
+        Assert.Equal(tracks, Packs.Classic.NameOfTracks(trackUpdate, number));
+        Assert.Equal($"Beta {number + 100}", Packs.Luminous.NameOf(new PackVersion(number + 100, $"Beta {number + 100}"), 0));
+    }
+
+    [Fact]
     public void Plan_NothingInstalled_TakesTheNewestFullZip()
     {
         var plan = PackReleaseService.Plan(null, Chain())!;

@@ -1,9 +1,37 @@
+using System.Text.RegularExpressions;
+using WheelWizard.TrackUpdates;
+
 namespace WheelWizard.CustomDistributions;
 
 public enum PackId
 {
     Luminous,
     Classic,
+}
+
+/// <summary>
+/// How a pack that is out of beta names its versions: "v5.0.1.3". The third number counts the updates of the pack, the last one the track
+/// updates, both from v5.0.0.0 on. Inside, everything goes on as in the betas: v5 Beta 68 had the number 68, v5.0.0 has 69, and the track
+/// updates have theirs. The game has the same rule (PulsarEngine/Update/VersionName.hpp in the packs' source).
+/// </summary>
+/// <param name="First">The number of the first version that is no beta.</param>
+/// <param name="FirstTracks">The track update whose tracks that one came with.</param>
+public sealed partial record PackNumbering(int First, int FirstTracks)
+{
+    private const int TracksMax = 9999;
+
+    public int TracksOf(int trackUpdate) => Math.Clamp(trackUpdate - FirstTracks, 0, TracksMax);
+
+    public string NameOf(int number, int trackUpdate) => $"v5.0.{number - First}.{TracksOf(trackUpdate)}";
+
+    /// <summary>"v5.0.1.3", or "v5.0.1" without the last number, which then is 0: the version's number and its last one.</summary>
+    public (int Number, int Tracks)? Read(string name) =>
+        NameRegex().Match(name) is { Success: true } match && int.TryParse(match.Groups[1].Value, out var updates)
+            ? (First + updates, int.TryParse(match.Groups[2].Value, out var tracks) ? tracks : 0)
+            : null;
+
+    [GeneratedRegex(@"^v5\.0\.(\d+)(?:\.(\d+))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex NameRegex();
 }
 
 /// <summary>
@@ -46,6 +74,29 @@ public sealed record PackDefinition
     /// <summary>What the game calls a beta, used before the number: "Beta" or "v5 Beta".</summary>
     public required string BetaWord { get; init; }
 
+    /// <summary>For a pack that is out of beta.</summary>
+    public PackNumbering? Numbering { get; init; }
+
+    private PackNumbering? NumberingOf(int number) => number >= Numbering?.First ? Numbering : null;
+
+    /// <summary>A pack on this computer, with its tracks: "Beta 159", "Beta 159, Track Update 4" or "v5.0.0.1".</summary>
+    public string NameOf(PackVersion version, int trackUpdate) =>
+        NumberingOf(version.Number)?.NameOf(version.Number, trackUpdate) ?? TrackUpdate.WithBeta(version.Name, trackUpdate);
+
+    /// <summary>The same without "Track Update 4", where there is no room for it.</summary>
+    public string ShortNameOf(PackVersion version, int trackUpdate) =>
+        NumberingOf(version.Number)?.NameOf(version.Number, trackUpdate) ?? version.Name;
+
+    /// <summary>A version that is out: "Beta 181" or "v5.0.1.3".</summary>
+    public string NameOf(PackRelease release) =>
+        NumberingOf(release.Number) is { } numbering
+            ? $"v5.0.{release.Number - numbering.First}.{release.Tracks}"
+            : $"{BetaWord} {release.Number}";
+
+    /// <summary>A track update for the pack's version with that number: "Track Update 4" or "v5.0.0.1".</summary>
+    public string NameOfTracks(int trackUpdate, int number) =>
+        NumberingOf(number)?.NameOf(number, trackUpdate) ?? TrackUpdate.NameOf(trackUpdate);
+
     /// <summary>The pack's Discord invite, shown as a button when set.</summary>
     public string? DiscordUrl { get; init; }
 
@@ -86,6 +137,7 @@ public static class Packs
         WadFolder = "wad/CTGPClassicLauncher",
         NandFolder = "ctgpclassic",
         BetaWord = "v5 Beta",
+        Numbering = new(First: 69, FirstTracks: 4),
         DiscordUrl = "https://discord.gg/cJTBfFr5Xh",
     };
 

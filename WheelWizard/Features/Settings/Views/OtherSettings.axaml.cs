@@ -137,7 +137,7 @@ public partial class OtherSettings : UserControl
             await RunAsync(distribution, installed is null ? DistributionAction.Install : DistributionAction.Reinstall);
         rows.Children.Add(
             Row(
-                "Installed beta",
+                "Installed version",
                 installed is null ? "Not installed" : $"{distribution.InstalledName} · in {Paths.GetRootFolderPath(pack)}",
                 installButton,
                 "SettingsRowTop"

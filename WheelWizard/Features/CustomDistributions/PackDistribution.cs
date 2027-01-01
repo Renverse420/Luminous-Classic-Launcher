@@ -38,9 +38,12 @@ public sealed class PackDistribution(
 
     public PackVersion? InstalledVersion => fileSystem.File.Exists(paths.GetXmlFilePath(pack)) ? paths.ReadVersion(pack) : null;
 
-    /// <summary>"Beta 159", or "Beta 159, Track Update 4" with tracks that came after it. Nothing when the pack isn't installed.</summary>
-    public string? InstalledName =>
-        InstalledVersion is { } version ? TrackUpdate.WithBeta(version.Name, tracks.GetInstalledNumber(pack)) : null;
+    /// <summary>"Beta 159", "Beta 159, Track Update 4" with tracks that came after it, or "v5.0.0.1". Nothing when the pack isn't installed.</summary>
+    public string? InstalledName => InstalledVersion is { } version ? pack.NameOf(version, tracks.GetInstalledNumber(pack)) : null;
+
+    /// <summary>The same where "Track Update 4" has no room.</summary>
+    public string? InstalledShortName =>
+        InstalledVersion is { } version ? pack.ShortNameOf(version, tracks.GetInstalledNumber(pack)) : null;
 
     public SemVersion? GetCurrentVersion() => InstalledVersion is { } version ? new SemVersion(version.Number, 0, 0) : null;
 
@@ -109,7 +112,7 @@ public sealed class PackDistribution(
     {
         try
         {
-            operation.Report(new(Message: "Looking for the newest beta"));
+            operation.Report(new(Message: "Looking for the newest version"));
             // before the new beta's files come: later it would bring old ones back over them
             if (!tracks.TakeBackHalfInstalled(pack))
                 return Fail($"{pack.Title}'s files are in use. Close the game and try again.");
@@ -132,9 +135,13 @@ public sealed class PackDistribution(
             if (fileSystem.LacksSpace(downloadFolder, plan.TotalBytes * 2))
                 return DriveExtensions.DiskFull();
 
+            string NameOf(int number) =>
+                list.Value.FirstOrDefault(release => release.Number == number) is { } release
+                    ? pack.NameOf(release)
+                    : $"{pack.BetaWord} {number}";
             if (plan.Full is { } full)
             {
-                var result = await ApplyAsync(full, $"{pack.BetaWord} {plan.To}", replaceAll: true, operation);
+                var result = await ApplyAsync(full, NameOf(plan.To), replaceAll: true, operation);
                 if (result.IsFailure)
                     return result;
             }
@@ -142,7 +149,7 @@ public sealed class PackDistribution(
             {
                 foreach (var patch in plan.Patches)
                 {
-                    var result = await ApplyAsync(patch.Asset, $"{pack.BetaWord} {patch.To}", replaceAll: false, operation);
+                    var result = await ApplyAsync(patch.Asset, NameOf(patch.To), replaceAll: false, operation);
                     if (result.IsFailure)
                         return result;
                 }
@@ -150,7 +157,7 @@ public sealed class PackDistribution(
 
             var now = InstalledVersion;
             if (now?.Number != plan.To)
-                return Fail($"{pack.Title} should be {pack.BetaWord} {plan.To} now, but its Version.txt says {now?.Name ?? "nothing"}.");
+                return Fail($"{pack.Title} should be {NameOf(plan.To)} now, but its Version.txt says {now?.Name ?? "nothing"}.");
             await BringTracksAsync(operation);
             return Ok();
         }
