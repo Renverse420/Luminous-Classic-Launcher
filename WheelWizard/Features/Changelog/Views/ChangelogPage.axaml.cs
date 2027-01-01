@@ -4,11 +4,10 @@ using Avalonia.Interactivity;
 using Avalonia.Threading;
 using WheelWizard.CustomDistributions;
 using WheelWizard.Settings;
-using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Changelog.Views;
 
-/// <summary>What changed in every beta of the selected pack, the newest first: the game's own Changelog, readable without starting it.</summary>
+/// <summary>What changed in every version of the selected pack, the newest first: the game's own Changelog, readable without starting it.</summary>
 public partial class ChangelogPage : UserControl
 {
     // All 130 betas at once would hold up the window for more than half a second
@@ -57,7 +56,7 @@ public partial class ChangelogPage : UserControl
         if (loading.IsCancellationRequested)
             return;
         PackText.Text = installed.Installed is { } beta
-            ? t("changelog.installed", new { pack = pack.Title, beta = TrackUpdate.WithBeta(beta.Name, installed.InstalledTracks) })
+            ? t("changelog.installed", new { pack = pack.Title, beta = pack.NameOf(beta, installed.InstalledTracks) })
             : t("changelog.not_installed", new { pack = pack.Title });
         ProblemView.IsVisible = false;
         LoadingSpinner.IsVisible = installed.Betas.Count == 0;

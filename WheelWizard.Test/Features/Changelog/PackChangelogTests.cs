@@ -29,8 +29,8 @@ public class PackChangelogTests
 
         Assert.Equal(["Beta 154", "Beta 153"], betas.Select(beta => beta.Name));
         Assert.Equal([154, 153], betas.Select(beta => beta.Number));
-        Assert.Equal(["More free memory"], betas[0].Changes);
-        Assert.Equal(["Boxes in their team's color", "Bombs too"], betas[1].Changes);
+        Assert.Equal(["More free memory"], Texts(betas[0]));
+        Assert.Equal(["Boxes in their team's color", "Bombs too"], Texts(betas[1]));
     }
 
     [Fact]
@@ -39,9 +39,33 @@ public class PackChangelogTests
         var betas = PackChangelogFile.Parse("\uFEFF- of no beta\nv5 Beta 42\n-\n- One\n  - Two\nThe first one\n- Three\n");
 
         Assert.Equal([("v5 Beta 42", (int?)42), ("The first one", null)], betas.Select(beta => (beta.Name, beta.Number)));
-        Assert.Equal(["One", "Two"], betas[0].Changes);
-        Assert.Equal(["Three"], betas[1].Changes);
+        Assert.Equal(["One", "Two"], Texts(betas[0]));
+        Assert.Equal(["Three"], Texts(betas[1]));
         Assert.Empty(PackChangelogFile.Parse("# nothing\n\n"));
+    }
+
+    private static IEnumerable<string> Texts(ChangelogBeta beta) => beta.Changes.Select(change => change.Text);
+
+    [Fact]
+    public void Parse_OutOfBeta_HasGroupsInAVersion()
+    {
+        var versions = PackChangelogFile.Parse(
+            "v5.0.1\n- Later\n\nv5.0.0\n- All that is new\n\nOnline\n- Rooms\n- Lists\n\nTime Trials\n- States\n",
+            Packs.Classic
+        );
+
+        Assert.Equal([("v5.0.1", (int?)70), ("v5.0.0", 69)], versions.Select(version => (version.Name, version.Number)));
+        Assert.Equal(
+            [
+                new("All that is new"),
+                new("Online", IsGroup: true),
+                new("Rooms"),
+                new("Lists"),
+                new("Time Trials", IsGroup: true),
+                new("States"),
+            ],
+            versions[1].Changes
+        );
     }
 
     #endregion
@@ -268,6 +292,32 @@ public class PackChangelogTests
             newer.Betas.Select(beta => beta.Name)
         );
         Assert.Equal(["Track Update 3"], newer.Betas.Where(beta => !newer.IsInstalled(beta)).Select(beta => beta.Name));
+        Assert.All(newer.Betas, beta => Assert.Null(beta.Date));
+    }
+
+    [Fact]
+    public async Task OutOfBeta_TrackUpdatesAreTheVersionsLastNumber_WithTheirDate()
+    {
+        var setup = new Setup();
+        setup.Install(Packs.Classic, 70, "v5.0.1\n- Code\n\nv5.0.0\n- All that is new\nOnline\n- Rooms\n");
+        const string first =
+            "#69 2027-01-20\nTrack Update 6\n- Updated: B\n#69 2027-01-01\nTrack Update 5\n- New: B\n#66 2026-12-31\nTrack Update 4\n- New: A\n";
+        setup.Tracks.GetInstalledText(Packs.Classic).Returns(TracksText.Parse("6 0000ABCD\n" + first));
+        setup.Tracks.GetInstalledNumber(Packs.Classic).Returns(6);
+        setup.Publish(Packs.Classic, 70, (100, null));
+
+        // the one from the betas is part of v5.0.0
+        var installed = setup.Service.GetInstalled(Packs.Classic);
+        Assert.Equal(["v5.0.1", "v5.0.0.2", "v5.0.0.1", "v5.0.0"], installed.Betas.Select(beta => beta.Name));
+        Assert.Equal([null, new DateOnly(2027, 1, 20), new DateOnly(2027, 1, 1), null], installed.Betas.Select(beta => beta.Date));
+
+        // one more, after v5.0.1: the last number goes on
+        setup
+            .Tracks.GetTextAsync(Packs.Classic, Arg.Any<CancellationToken>())
+            .Returns(TracksText.Parse("7 0000ABCE\n#70 2027-02-14\nTrack Update 7\n- New: C\n" + first));
+        var newer = (await setup.Service.GetNewerAsync(Packs.Classic)).Value!;
+        Assert.Equal(["v5.0.1.3", "v5.0.1", "v5.0.0.2", "v5.0.0.1", "v5.0.0"], newer.Betas.Select(beta => beta.Name));
+        Assert.Equal(["v5.0.1.3"], newer.Betas.Where(beta => !newer.IsInstalled(beta)).Select(beta => beta.Name));
     }
 
     /// <summary>The launcher's folders, a releases page and the zips on it.</summary>

@@ -7,7 +7,7 @@ using WheelWizard.TrackUpdates;
 
 namespace WheelWizard.Changelog;
 
-/// <param name="Installed">The beta on this computer, <see langword="null"/> when the pack isn't installed.</param>
+/// <param name="Installed">The version on this computer, <see langword="null"/> when the pack isn't installed.</param>
 /// <param name="InstalledTracks">The track update on this computer; 0: none.</param>
 public sealed record PackChangelog(IReadOnlyList<ChangelogBeta> Betas, PackVersion? Installed, int InstalledTracks = 0)
 {
@@ -50,7 +50,11 @@ public sealed class PackChangelogService(
             if (installed is null || !files.File.Exists(path))
                 return new([], installed);
             var text = tracks.GetInstalledText(pack);
-            return new(PackChangelogFile.Merge(PackChangelogFile.Parse(files.File.ReadAllText(path)), text), installed, text.Number);
+            return new(
+                PackChangelogFile.Merge(PackChangelogFile.Parse(files.File.ReadAllText(path), pack), text, pack),
+                installed,
+                text.Number
+            );
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -72,7 +76,7 @@ public sealed class PackChangelogService(
             if (text.Number <= installedTracks || GetInstalled(pack).Betas is not { Count: > 0 } known)
                 return Ok<PackChangelog?>(null);
             return Ok<PackChangelog?>(
-                new(PackChangelogFile.Merge([.. known.Where(beta => beta.TrackUpdate is null)], text), installed, installedTracks)
+                new(PackChangelogFile.Merge([.. known.Where(beta => beta.TrackUpdate is null)], text, pack), installed, installedTracks)
             );
         }
 
@@ -84,7 +88,7 @@ public sealed class PackChangelogService(
             _published[(pack.Id, newest.Number)] = betas = read.Value;
         }
 
-        return Ok<PackChangelog?>(new(PackChangelogFile.Merge(betas, text), installed, installedTracks));
+        return Ok<PackChangelog?>(new(PackChangelogFile.Merge(betas, text, pack), installed, installedTracks));
     }
 
     private async Task<OperationResult<IReadOnlyList<ChangelogBeta>>> ReadAsync(
@@ -100,10 +104,10 @@ public sealed class PackChangelogService(
             var content = await zips.ReadFileAsync(zip, $"{pack.PackFolder}/Binaries/{PackChangelogFile.FileName}", cancellationToken);
             if (content.IsFailure)
                 return content.Error;
-            if (content.Value is { } bytes && PackChangelogFile.Parse(Encoding.UTF8.GetString(bytes)) is { Count: > 0 } betas)
+            if (content.Value is { } bytes && PackChangelogFile.Parse(Encoding.UTF8.GetString(bytes), pack) is { Count: > 0 } betas)
                 return Ok(betas);
         }
 
-        return Fail($"{pack.BetaWord} {release.Number} has no changelog.");
+        return Fail($"{pack.NameOf(release)} has no changelog.");
     }
 }

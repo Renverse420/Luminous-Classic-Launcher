@@ -3,8 +3,9 @@ using System.Globalization;
 namespace WheelWizard.TrackUpdates;
 
 /// <summary>What one track update brought.</summary>
-/// <param name="Beta">The newest beta at that time: its place among them in the changelog.</param>
-public sealed record TracksTextEntry(int Number, string Name, int Beta, IReadOnlyList<string> Changes);
+/// <param name="Beta">The number of the newest version at that time: its place among them in the changelog.</param>
+/// <param name="Date">When it came out.</param>
+public sealed record TracksTextEntry(int Number, string Name, int Beta, IReadOnlyList<string> Changes, DateOnly? Date = null);
 
 /// <summary>
 /// A pack's <c>Binaries/Tracks.txt</c>: which track update its tracks are, and what every one of them brought, the newest first. A pack
@@ -37,7 +38,16 @@ public sealed record TracksText(int Number, IReadOnlyList<TracksTextEntry> Entri
                 .TakeWhile(line => line.StartsWith("- ", StringComparison.Ordinal))
                 .Select(line => line[2..])
                 .ToList();
-            entries.Add(new(its, name, beta, changes));
+            DateOnly? date = DateOnly.TryParseExact(
+                lines[i].Split(' ')[^1],
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var day
+            )
+                ? day
+                : null;
+            entries.Add(new(its, name, beta, changes, date));
         }
 
         return new(number, entries);
