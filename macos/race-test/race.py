@@ -10,7 +10,7 @@
 import csv, glob, os, re, shutil, subprocess, sys, time
 a = sys.argv[1:]; opt = lambda n, d: a[a.index(n) + 1] if n in a else d; j = os.path.join; mac = sys.platform == 'darwin'
 data, work = os.path.abspath(a[0]), os.path.abspath(a[1]); packs = opt('--packs', 'Luminous,Classic').split(','); cases = opt('--cases', 'pace,filled').split(',')
-FOLDER = {'Luminous': 'LumReduxBETA', 'Classic': 'ctgpclassicB'}; KEYS = ' '.join('%.1f:A' % (4 + 1.5 * i) for i in range(120)); WAIT, HOLD, FROM, UNTIL = 110, 9, 14, 34 # seconds: for the race to load; after that: A held, measured from, to
+FOLDER = {'Luminous': 'LumReduxBETA', 'Classic': 'ctgpclassic'}; KEYS = ' '.join('%.1f:A' % (4 + 1.5 * i) for i in range(120)); WAIT, HOLD, FROM, UNTIL = 110, 9, 14, 34 # seconds: for the race to load; after that: A held, measured from, to
 if data.startswith(os.path.expanduser('~/Library/Application Support/')): sys.exit("this is the player's own folder: clone it first")
 def clone(s, d):
     if mac: subprocess.run(['cp', '-c', '-R', s, d], check=True)
