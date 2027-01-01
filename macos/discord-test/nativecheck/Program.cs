@@ -56,7 +56,8 @@ foreach (var pack in packs)
     Check(status.State == NativeBuildState.Ready, $"status: {status.State} - {status.Text}");
 }
 
-if (packs.Contains(Packs.Luminous))
+// (A pack with a single choice in its XML has no other one: both packs since Luminous Beta 175 and CTGP Classic v5 Beta 63)
+if (packs.Contains(Packs.Luminous) && provider.GetRequiredService<ICustomDistributionPaths>().ReadXml(Packs.Luminous)?.Choices.Count > 1)
 {
     // The save choice is built in: another choice makes the build out of date
     var choice = settings.Get(settings.LUMINOUS_SAVE_CHOICE);

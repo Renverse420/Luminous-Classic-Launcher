@@ -29,7 +29,8 @@ def start(pack, case, env, video='window_width = 854\nwindow_height = 480\nframe
     open(j(o, 'UserData', 'Config.toml'), 'w').write('[paths]\ndvd_root = "%s"\nnand_root = "%s"\noverlay_roots = ["%s"]\n\n[video]\n%s\n[audio]\nmuted = true\n\n[discord]\nenabled = false\n' % (f(j(data, 'Native', 'Disc', 'data')), f(j(o, 'nand')), f(j(sd, FOLDER[pack])), video))
     if mac: app = next(n for n in os.listdir(o) if n.endswith('.app')); exe = j(o, app, 'Contents', 'MacOS', app[:-4])
     else: exe = j(o, next(n for n in os.listdir(o) if n.endswith('.exe')))
-    tmp = j(o, 'tmp'); e = dict(os.environ, **({'LCL_SHOWN': j(o, 'shown.csv')} if window else {'LCL_TEST': '1', 'LCL_PRETEND': '1', 'SDL_MAC_BACKGROUND_APP': '1'}), LCL_KEYS=KEYS, LCL_KEYFILE=j(o, 'keys'), LCL_SHOT=j(o, 'shot'), MKW_FRAME_TRACE=j(o, 'trace'), TMPDIR=tmp, TMP=tmp, TEMP=tmp, XDG_RUNTIME_DIR=tmp, **env)
+    own = exe; exe = own[:-4] + ' test.exe' if own.endswith('.exe') else own + ' test'; os.rename(own, exe) # another name: the player's launcher takes any program with the game's name for a running game
+    tmp = j(o, 'tmp'); e = dict(os.environ, **({'LCL_SHOWN': j(o, 'shown.csv')} if window else {'LCL_TEST': '1', 'LCL_PRETEND': '1', 'SDL_MAC_BACKGROUND_APP': '1', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_MFI': '0', 'SDL_JOYSTICK_IOKIT': '0'}), LCL_KEYS=KEYS, LCL_KEYFILE=j(o, 'keys'), LCL_SHOT=j(o, 'shot'), MKW_FRAME_TRACE=j(o, 'trace'), TMPDIR=tmp, TMP=tmp, TEMP=tmp, XDG_RUNTIME_DIR=tmp, **env)
     r.p = subprocess.Popen([exe] + ([] if window else ['--headless']), cwd=o, env=e, stdout=open(j(o, 'out.txt'), 'w'), stderr=subprocess.STDOUT); r.t = time.time(); return r
 def console(r):
     for d, _, fs in os.walk(j(r.o, 'UserData', 'Logs')):
