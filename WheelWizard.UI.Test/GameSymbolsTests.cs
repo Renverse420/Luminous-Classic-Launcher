@@ -18,12 +18,16 @@ public class GameSymbolsTests
 {
     private static readonly Uri Fonts = new("avares://WheelWizard/Resources/Fonts/");
 
+    /// <summary>The digits and signs of the game's timer: 0 to 9 : , / - +</summary>
+    private const string Timer = "\u2460\u2461\u2462\u2463\u2464\u2465\u2466\u2467\u2468\u2469\u246a\u246b\u246c\u246d\u246e";
+
     /// <summary>
     /// The launcher's text font comes first, so a number that it has itself never reaches the symbols' font. That is how the game's R button
-    /// was a "G" with a hat from 1.1.0 to 1.13.0.
+    /// was a "G" with a hat from 1.1.0 to 1.13.0. Only the timer's characters have to be in the text fonts: right after a Japanese, Chinese
+    /// or Korean letter, the system's font for that letter is asked before the symbols' font, and it has circled digits at their numbers.
     /// </summary>
     [AvaloniaFact]
-    public void EverySymbol_IsInTheSymbolsFont_AndInNoneOfTheTextFonts()
+    public void EverySymbol_IsInTheSymbolsFont_AndOnlyTheTimersAreInTheTextFonts()
     {
         var symbols = Font.Read(new(Fonts, "Symbols/CTMKF-Regular.ttf"));
         var texts = AssetLoader.GetAssets(new(Fonts, "Inter"), null).Where(asset => asset.AbsolutePath.EndsWith(".ttf")).ToList();
@@ -35,9 +39,50 @@ public class GameSymbolsTests
 
         foreach (var text in texts.Select(Font.Read))
         {
-            Assert.Empty(text.Characters.Intersect(symbols.Characters));
+            Assert.Equal(Timer, string.Concat(text.Characters.Intersect(symbols.Characters).Order()));
             Assert.All("Aa09 .,;:!?-_()äéñßžЖ", letter => Assert.Contains(letter, text.Characters));
         }
+    }
+
+    /// <summary>The timer's characters are in both fonts. Which one a digit comes from must not show, and no line may get wider.</summary>
+    [AvaloniaTheory]
+    [InlineData("Inter-Regular.ttf")]
+    [InlineData("Inter-Medium.ttf")]
+    [InlineData("Inter-SemiBold.ttf")]
+    [InlineData("Inter-Bold.ttf")]
+    public void TimerCharacters_LookTheSameInTheTextFonts(string file)
+    {
+        var symbols = DrawTimer("Symbols/CTMKF-Regular.ttf");
+        var texts = DrawTimer("Inter/" + file);
+
+        foreach (var (index, text) in texts.Index())
+        {
+            var differences = symbols.Select(symbol => symbol.Shape.Zip(text.Shape).Count(pixel => pixel.First != pixel.Second)).ToList();
+            var size = symbols[index].Shape.Count(pixel => pixel);
+
+            Assert.Equal(index, differences.IndexOf(differences.Min())); // the most alike of all 15 is the one with the same number
+            Assert.True(differences[index] < size * 0.2, $"number {index}: {differences[index]} pixels differ, of {size}");
+            Assert.InRange(text.Width, symbols[index].Width - 0.1, symbols[index].Width);
+        }
+    }
+
+    private static List<(double Width, bool[] Shape)> DrawTimer(string file)
+    {
+        using var stream = AssetLoader.Open(new(Fonts, file));
+        using var typeface = SKTypeface.FromStream(stream);
+        using var font = new SKFont(typeface, 100) { Hinting = SKFontHinting.None, LinearMetrics = true };
+        using var paint = new SKPaint { Color = SKColors.White };
+        return Timer
+            .Select(character =>
+            {
+                using var bitmap = new SKBitmap(100, 140);
+                using var canvas = new SKCanvas(bitmap);
+                canvas.Clear(SKColors.Black);
+                canvas.DrawText(character.ToString(), 10, 100, font, paint);
+                canvas.Flush();
+                return ((double)font.MeasureText(character.ToString()), bitmap.Pixels.Select(pixel => pixel.Green > 127).ToArray());
+            })
+            .ToList();
     }
 
     /// <summary>The colors are a table in the font (COLR), and each system draws fonts in its own way: does this one know the table?</summary>

@@ -10,8 +10,13 @@ Symbols: the game's symbols, the font CTMKF drawn by Chadderz (2016), as Wheel W
     knows no color tables shows the old outlines.
   - No gap between lines, so that a name with a symbol is as high as one without.
   - The same outlines once more as a bold font. Without one, the symbols in bold names were thickened until buttons and faces were blots.
-Inter: the same files without the private-use characters and the circled digits and letters. The game has its symbols at those numbers, and
-  Inter comes first in the launcher, so its own letters were shown in their place. No outline is changed."""
+Inter: the same files, with no outline of its own changed. Changed here:
+  - The private-use characters and the circled digits and letters are out. The game has its symbols at those numbers, and Inter comes first in
+    the launcher, so its own letters were shown in their place.
+  - The timer's digits and signs (2460 to 246E) are in, the same in all four weights. After a Japanese, Chinese or Korean letter the launcher
+    stays with the system's font for that letter as long as it has the next character, and such a font has circled digits at these numbers.
+    Only Inter is asked before it. They are drawn new, from straight bars, as large as CTMKF's and in the same places. Nothing is taken from
+    CTMKF or from the game."""
 import math
 import os
 import sys
@@ -134,13 +139,16 @@ class Symbols:
         self.font.save(bold)
 
 
-def box(pen, x0, y0, x1, y1, hole=False):
-    points = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
-    points = points[::-1] if hole else points
+def polygon(pen, points):
     pen.moveTo(points[0])
     for p in points[1:]:
         pen.lineTo(p)
     pen.closePath()
+
+
+def box(pen, x0, y0, x1, y1, hole=False):
+    points = [(x0, y0), (x0, y1), (x1, y1), (x1, y0)]
+    polygon(pen, points[::-1] if hole else points)
 
 
 def circle(pen, x, y, r, hole=False):
@@ -305,12 +313,71 @@ def make_symbols(source, regular, bold):
     s.save(regular, bold)
 
 
+# ---------------------------------------------------------------- the timer's digits and signs for Inter
+def bar(half, x0, y0, x1, y1):
+    """The corners of a bar from one point to the other. Both ends are pointed, so that two bars at a right angle fit together."""
+    scale = half / math.hypot(x1 - x0, y1 - y0)
+    x, y = (x1 - x0) * scale, (y1 - y0) * scale
+    points = [(x0, y0), (x0 + x - y, y0 + y + x), (x1 - x - y, y1 - y + x), (x1, y1), (x1 - x + y, y1 - y - x), (x0 + x + y, y0 + y - x)]
+    return [(round(px), round(py)) for px, py in points]
+
+
+def joined(bars):
+    """The bars as one outline: an edge that two of them share is left out, or it could show as a thin line."""
+    edges = [edge for points in bars for edge in zip(points, points[1:] + points[:1])]
+    edges = [(a, b) for a, b in edges if (b, a) not in edges]
+    outlines = []
+    while edges:
+        points = list(edges.pop(0))
+        while points[-1] != points[0]:
+            points.append(edges.pop([a for a, _ in edges].index(points[-1]))[1])
+        around = zip(points[-2:-1] + points, points, points[1:])  # only real corners stay, no points on a straight line
+        outlines.append([b for a, b, c in around if (b[0] - a[0]) * (c[1] - b[1]) != (b[1] - a[1]) * (c[0] - b[0])])
+    return outlines
+
+
+def timer_characters():
+    """0 to 9 : , / - + as (width, half a bar's thickness, bars), in Inter's units: CTMKF's sizes and places times 2816 / 2048."""
+    left, right, low, middle, high = 453, 1425, 252, 940, 1656
+    top, center, bottom = ((left, y, right, y) for y in (high, middle, low))
+    upper_left, upper_right = ((x, high, x, middle) for x in (left, right))
+    lower_left, lower_right = ((x, middle, x, low) for x in (left, right))
+    digits = (
+        (top, upper_left, upper_right, lower_left, lower_right, bottom),
+        ((484, high, 484, middle), (484, middle, 484, low)),  # the 1 stands on the left
+        (top, upper_right, center, lower_left, bottom),
+        (top, upper_right, center, lower_right, bottom),
+        (upper_left, upper_right, center, lower_right),
+        (top, upper_left, center, lower_right, bottom),
+        (top, upper_left, center, lower_left, lower_right, bottom),
+        (top, upper_left, upper_right, lower_right),
+        (top, upper_left, upper_right, center, lower_left, lower_right, bottom),
+        (top, upper_left, upper_right, center, lower_right, bottom),
+    )
+    yield from ((1886, 170, bars) for bars in digits)
+    yield 753, 212, ((347, 1130, 347, 1858), (347, 62, 347, 790))
+    yield 753, 200, ((342, 62, 342, 790),)
+    yield 1886, 180, ((480, 146, 929, 860), (929, 860, 1378, 1574))
+    yield 1886, 182, ((301, 1014, 1049, 1014), (1049, 1014, 1797, 1014))
+    yield 1886, 170, ((301, 1014, 1001, 1014), (1097, 1014, 1797, 1014), (1049, 1062, 1049, 1762), (1049, 266, 1049, 966))
+
+
 def make_inter(source, target):
-    font = TTFont(source, recalcTimestamp=False)
-    for table in font["cmap"].tables:
-        if table.isUnicode():
-            for code in [c for c in table.cmap if 0xE000 <= c <= 0xF8FF or 0x2460 <= c <= 0x24FF]:
-                del table.cmap[code]
+    font = TTFont(source, recalcTimestamp=False, recalcBBoxes=False)  # no new boxes around Inter's own letters: some would change by a unit
+    maps = [table.cmap for table in font["cmap"].tables if table.isUnicode()]
+    for numbers in maps:
+        for code in [c for c in numbers if 0xE000 <= c <= 0xF8FF or 0x2460 <= c <= 0x24FF]:
+            del numbers[code]
+    glyf = font["glyf"]
+    for code, (width, half, bars) in enumerate(timer_characters(), 0x2460):
+        name = "uni%04X.timer" % code  # "uni2460" is Inter's circled 1
+        outlines = joined([bar(half, *ends) for ends in bars])
+        glyf[name] = glyph = shape(lambda pen: [polygon(pen, points) for points in outlines])
+        glyph.recalcBounds(glyf)
+        font["hmtx"][name] = (width, glyph.xMin)
+        for numbers in maps:
+            numbers[code] = name
+    font.setGlyphOrder(glyf.glyphOrder)
     font.save(target)
 
 

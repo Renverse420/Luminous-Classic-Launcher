@@ -16,7 +16,9 @@ public partial class Layout
         // The region follows the game file, so only its profiles can be switched to.
         foreach (var profile in profiles.Where(p => p.Region == activeRegion))
         {
-            var label = string.IsNullOrWhiteSpace(profile.Name) ? $"Profile {profile.Slot + 1}" : profile.Name;
+            // macOS draws the menu bar in its own font, which has none of the game's symbols.
+            var name = CustomCharacters.NormalizeToAscii(profile.Name);
+            var label = string.IsNullOrWhiteSpace(name) ? $"Profile {profile.Slot + 1}" : name;
             var item = new NativeMenuItem($"{label} ({profile.FriendCode})")
             {
                 IsEnabled = CompleteContentEnabled,

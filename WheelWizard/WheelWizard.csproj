@@ -13,7 +13,7 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
         <!-- Program details -->
-        <Version>1.13.1</Version>
+        <Version>1.13.2</Version>
         <Description>Installs, updates and starts Luminous Redux and CTGP Classic in Dolphin, and copies them to a Wii or Wii U SD card.</Description>
         <Copyright>GNU v3.0</Copyright>
         <RepositoryUrl>https://github.com/Renverse420/Luminous-Classic-Launcher</RepositoryUrl>
@@ -111,7 +111,7 @@
     </ItemGroup>
 
     <ItemGroup Label="Fonts">
-        <!-- The game's symbols in their colors, and Inter without the characters that stand at the symbols' numbers: make_fonts.py -->
+        <!-- The game's symbols in their colors, and Inter with only the timer's characters at the symbols' numbers: make_fonts.py -->
         <AvaloniaResource Include="Resources\Fonts\Symbols\*.ttf" />
         <AvaloniaResource Include="Resources\Fonts\Inter\*.ttf" />
     </ItemGroup>
