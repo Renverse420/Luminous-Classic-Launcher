@@ -52,7 +52,7 @@ Everything goes through the pack's `My Stuff` folder: the pack itself stays as i
 
 ### Native version (experimental)
 
-On Windows and macOS, Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with patchzyy's [WiiCompiled](https://github.com/patchzyy/Wiicompiled) (in [a version made for the packs](https://github.com/Renverse420/Wiicompiled)), and Play then starts it without Dolphin. It can show as many pictures a second as your monitor does, and on Windows with an NVIDIA RTX card it can use NVIDIA DLSS. See [below](#native-version-wiicompiled).
+On Windows and macOS, Home's **Dolphin | Native PC** switch (**Native Mac** on a Mac; also in Settings > Packs) builds the pack into a program of its own with patchzyy's [WiiCompiled](https://github.com/patchzyy/Wiicompiled) (in [a version made for the packs](https://github.com/Renverse420/Wiicompiled)), and Play then starts it without Dolphin. The mouse works in its menus with any controller, and you can type names and numbers on your computer's keyboard. It can show as many pictures a second as your monitor does, and on Windows with an NVIDIA RTX card it can use NVIDIA DLSS. See [below](#native-version-wiicompiled).
 
 | Luminous Redux as a Windows program | CTGP Classic as a Windows program |
 | :---: | :---: |
@@ -134,6 +134,18 @@ On a Mac, macOS asks once for each pack whether it may find devices on your loca
 A build takes a few minutes the first time and about a minute after a pack update; Play rebuilds when the installed beta, the save choice, the game file or Retro WFC's login code changed, or when a new launcher version builds it better. When that last one is the only reason, the game that was built before still plays: Play asks before it downloads a newer WiiCompiled, and "Play as it is" is remembered. If the build fails, or its download is cancelled, the old game stays. Everything takes about 6 GB for both packs. Online, the native version plays on Retro WFC and on Direct Connection, together with Dolphin and Wii players. What doesn't work there: the in-game updater (update with the launcher instead).
 
 `LCL_WIICOMPILED_SETUP` points the launcher at a local copy of the setup (still checked against the SHA-256).
+
+### Mouse and keyboard
+
+- **The mouse works in the menus.** It moves the pointer that a Wii Remote has there (a hand in Luminous Redux, an arrow in CTGP Classic): the left button is A, the right one is B. It works with every controller, and that controller stays the one you play with. Whatever you used last has the selection. At the title with several controllers connected, and on the results after a race, press A on your controller. F10 > Controller settings (Fn+F10 on most Macs) has a switch for it.
+- **You can type on your computer's keyboard** when the game asks for a name, a number, a friend code or a room code, again with every controller. There, Enter is OK and Escape is Back. For names and for the numbers in the settings and the room table the pack has to be Luminous Redux Beta 181 or CTGP Classic v5.0.0, or newer.
+- **Without a controller**, pick "Keyboard and mouse" for Player 1 in F10 > Controller settings first. In a race the mouse's buttons then do what you have set for them.
+
+Tested on Windows and on a Mac with Apple silicon, with the keyboard and a simulated gamepad. Not tried yet: a real gamepad, a real Wii Remote, a Mac with an Intel processor.
+
+| The mouse in Luminous Redux | The mouse in CTGP Classic | A name typed on the computer's keyboard |
+| :---: | :---: | :---: |
+| ![Luminous Redux's Mii Creator as a Windows program: the mouse moves the game's white hand, which selects a face](docs/images/1.15.0/mouse-luminous.jpg) | ![CTGP Classic's main menu as a Windows program: the mouse moves the game's yellow arrow, which selects Single Player](docs/images/1.15.0/mouse-classic.jpg) | ![Luminous Redux's page for a Mii's name: Moonlight, typed on the computer's keyboard](docs/images/1.15.0/typing.jpg) |
 
 ### Enhanced Frame Interpolation
 
