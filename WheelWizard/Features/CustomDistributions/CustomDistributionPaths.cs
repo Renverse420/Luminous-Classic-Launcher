@@ -21,6 +21,9 @@ public interface ICustomDistributionPaths
     /// <summary>The pack's Riivolution XML, in <c>Riivolution</c> or <c>riivolution</c> (whichever exists; the zips use the first).</summary>
     string GetXmlFilePath(PackDefinition pack);
 
+    /// <summary>The pack's folder below its root: a beta of a pack that is out of beta is still in the betas' one.</summary>
+    string GetPackFolderName(PackDefinition pack);
+
     string GetPackFolderPath(PackDefinition pack);
     string GetVersionFilePath(PackDefinition pack);
     string GetMyStuffFolderPath(PackDefinition pack);
@@ -71,7 +74,18 @@ public sealed class CustomDistributionPaths(IApplicationDataLocation application
         return fileSystem.Path.Combine(root, "Riivolution", pack.XmlFileName);
     }
 
-    public string GetPackFolderPath(PackDefinition pack) => fileSystem.Path.Combine(GetRootFolderPath(pack), pack.PackFolder);
+    public string GetPackFolderName(PackDefinition pack)
+    {
+        var root = GetRootFolderPath(pack);
+        return
+            pack.BetaPackFolder is { } betas
+            && fileSystem.Directory.Exists(fileSystem.Path.Combine(root, betas))
+            && !fileSystem.File.Exists(fileSystem.Path.Combine(root, pack.PackFolder, "Binaries", "Version.txt"))
+            ? betas
+            : pack.PackFolder;
+    }
+
+    public string GetPackFolderPath(PackDefinition pack) => fileSystem.Path.Combine(GetRootFolderPath(pack), GetPackFolderName(pack));
 
     public string GetVersionFilePath(PackDefinition pack) => fileSystem.Path.Combine(GetPackFolderPath(pack), "Binaries", "Version.txt");
 

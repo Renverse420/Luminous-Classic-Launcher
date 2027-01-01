@@ -287,15 +287,15 @@ public sealed class HomeViewModel : INotifyPropertyChanged, IDisposable
             var installed = distribution.InstalledVersion;
             // What is out, without the track update that is installed: with it the line is wider than its column
             if (status == WheelWizardStatus.OutOfDate && await distribution.GetNewestReleaseAsync() is { } newest)
-                return $"{installed?.Name ?? "?"} installed · {pack.BetaWord} {newest.Number} is out";
+                return $"{distribution.InstalledShortName ?? "?"} installed · {pack.NameOf(newest)} is out";
             if (newTracks is not null)
-                return $"{installed?.Name ?? "?"} · {newTracks.Name} is out";
+                return $"{distribution.InstalledShortName ?? "?"} · {newTracks.Name} is out";
             if (installed is not null)
                 return status == WheelWizardStatus.NoServerButInstalled
                     ? $"{distribution.InstalledName} installed"
                     : $"{distribution.InstalledName} · newest";
             if (status == WheelWizardStatus.NotInstalled && await distribution.GetNewestReleaseAsync() is { } release)
-                return $"{pack.BetaWord} {release.Number} available";
+                return $"{pack.NameOf(release)} available";
         }
         catch
         {

@@ -111,8 +111,8 @@ en:
     installed_mark: "Installed"
     new_mark: "Not installed yet"
     not_installed: "%{pack} isn't installed yet"
-    page_info: "What changed in every beta. It is the list the game itself shows: press Changelog on the license page, or in Check for Updates."
-    problem_body: "It comes with the pack. Without the pack, the launcher gets it from the newest beta on the internet."
+    page_info: "What changed in every version. It is the list the game itself shows: press Changelog on the license page, or in Check for Updates."
+    problem_body: "It comes with the pack. Without the pack, the launcher gets it from the newest version on the internet."
     problem_title: "The changelog couldn't be read"
     retry: "Try again"
   component:

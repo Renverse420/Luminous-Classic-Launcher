@@ -2,11 +2,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              mc:Ignorable="d" d:DesignWidth="826" d:DesignHeight="656"
              xmlns:loc="clr-namespace:WheelWizard.Localization"
              xmlns:components="clr-namespace:WheelWizard.Views.Components"
              xmlns:changelog="clr-namespace:WheelWizard.Changelog.Views"
+             xmlns:data="clr-namespace:WheelWizard.Changelog"
              x:Class="WheelWizard.Changelog.Views.ChangelogPage" ClipToBounds="False"
              x:DataType="changelog:ChangelogPage">
     <UserControl.Styles>
@@ -15,6 +15,12 @@
             <Setter Property="FontSize" Value="16" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#FFC832" />
+        </Style>
+        <Style Selector="TextBlock.BetaGroup">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#8CD7FF" />
+            <Setter Property="Margin" Value="0,7,0,1" />
         </Style>
         <Style Selector="TextBlock.BetaChange">
             <Setter Property="FontSize" Value="13.5" />
@@ -50,23 +56,33 @@
                     <DataTemplate DataType="changelog:ChangelogCard">
                         <Border Classes="Card" Padding="18,13,18,15">
                             <StackPanel Spacing="7">
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-                                    <TextBlock Classes="BetaName" Text="{Binding Name}" VerticalAlignment="Center" />
-                                    <components:StatusBadge Variant="Success" Text="{loc:T changelog.installed_mark}" IsVisible="{Binding IsInstalled}"
-                                                            VerticalAlignment="Center" />
-                                    <components:StatusBadge Variant="Brand" Text="{loc:T changelog.new_mark}" IsVisible="{Binding IsNew}"
-                                                            VerticalAlignment="Center" />
-                                </StackPanel>
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Classes="BetaName" Text="{Binding Name}" VerticalAlignment="Center" />
+                                        <components:StatusBadge Variant="Success" Text="{loc:T changelog.installed_mark}" IsVisible="{Binding IsInstalled}"
+                                                                VerticalAlignment="Center" />
+                                        <components:StatusBadge Variant="Brand" Text="{loc:T changelog.new_mark}" IsVisible="{Binding IsNew}"
+                                                                VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <!-- A track update's date at the right edge, with a line to it, as in the game -->
+                                    <Border Grid.Column="1" Height="2" CornerRadius="1" Margin="12,1,12,0" Background="#FFC832" Opacity="0.55"
+                                            VerticalAlignment="Center" IsVisible="{Binding HasDate}" />
+                                    <TextBlock Grid.Column="2" Classes="BetaName" Text="{Binding Date}" VerticalAlignment="Center"
+                                               IsVisible="{Binding HasDate}" />
+                                </Grid>
                                 <ItemsControl ItemsSource="{Binding Changes}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate><StackPanel Spacing="3" /></ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
-                                        <DataTemplate DataType="sys:String">
-                                            <Grid ColumnDefinitions="15,*">
-                                                <TextBlock Classes="BetaChange" Text="-" />
-                                                <TextBlock Grid.Column="1" Classes="BetaChange" Text="{Binding}" />
-                                            </Grid>
+                                        <DataTemplate DataType="data:ChangelogLine">
+                                            <Panel>
+                                                <TextBlock Classes="BetaGroup" Text="{Binding Text}" IsVisible="{Binding IsGroup}" />
+                                                <Grid ColumnDefinitions="15,*" IsVisible="{Binding !IsGroup}">
+                                                    <TextBlock Classes="BetaChange" Text="-" />
+                                                    <TextBlock Grid.Column="1" Classes="BetaChange" Text="{Binding Text}" />
+                                                </Grid>
+                                            </Panel>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>

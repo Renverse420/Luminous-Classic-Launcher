@@ -192,7 +192,7 @@ public sealed class TrackUpdateService(
             }
 
             if (beta.Number >= update.Value.OldestBeta && installed >= update.Value.Oldest)
-                return update.Value;
+                return update.Value with { Name = pack.NameOfTracks(update.Value.Number, beta.Number) };
             logger.LogInformation("{Pack} needs a newer beta for {Update}", pack.Title, update.Value.Name);
             return null;
         }

@@ -41,7 +41,7 @@ public class ChangelogPageTests
         var page = await launcher.OpenAsync();
 
         Assert.Equal(["Beta 154", "Beta 153", "Beta 152"], page.Betas.Select(beta => beta.Name));
-        Assert.Equal(["Boxes", "Bombs"], page.Betas[1].Changes);
+        Assert.Equal(["Boxes", "Bombs"], page.Betas[1].Changes.Select(change => change.Text));
         Assert.Equal("Luminous Redux · Beta 154 installed", page.FindControl<TextBlock>("PackText")!.Text);
         Assert.Contains("More free memory", ShownTexts(page));
         Assert.Equal(["Installed"], ShownMarks(page));

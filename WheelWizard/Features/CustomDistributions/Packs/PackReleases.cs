@@ -9,11 +9,12 @@ namespace WheelWizard.CustomDistributions;
 /// <param name="Sha256">Lower-case hex from GitHub's <c>digest</c> ("sha256:..."), when it gives one.</param>
 public sealed record PackReleaseAsset(string Name, string Url, long Size, string? Sha256);
 
-/// <summary>A zip that brings a pack from one beta to another: a Mini zip (from the beta before) or "Beta A to Beta N" (from A).</summary>
+/// <summary>A zip that brings a pack from one version to another: a Mini zip (from the one before) or "Beta A to Beta N" (from A).</summary>
 public sealed record PackPatchAsset(int From, int To, PackReleaseAsset Asset);
 
-/// <summary>One published beta of a pack: its full zip and the zips that update to it.</summary>
-public sealed record PackRelease(int Number, string Tag, PackReleaseAsset? Full, IReadOnlyList<PackPatchAsset> Patches);
+/// <summary>One published version of a pack: its full zip and the zips that update to it.</summary>
+/// <param name="Tracks">The last number of its name when the pack is out of beta (<see cref="PackNumbering"/>).</param>
+public sealed record PackRelease(int Number, string Tag, PackReleaseAsset? Full, IReadOnlyList<PackPatchAsset> Patches, int Tracks = 0);
 
 /// <summary>How to get from the installed beta to the newest: the newest full zip, or patch zips applied in order.</summary>
 public sealed record PackUpdatePlan(int? From, int To, PackReleaseAsset? Full, IReadOnlyList<PackPatchAsset> Patches)
@@ -99,9 +100,7 @@ public sealed partial class PackReleaseService(IHttpClientFactory clients, TimeP
         {
             if (release.Draft || release.TagName is null)
                 continue;
-            if (!release.TagName.StartsWith(pack.ReleaseTagPrefix, StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (!int.TryParse(release.TagName[pack.ReleaseTagPrefix.Length..], out var number))
+            if (ReadTag(pack, release.TagName) is not var (number, tracks))
                 continue;
 
             PackReleaseAsset? full = null;
@@ -115,25 +114,45 @@ public sealed partial class PackReleaseService(IHttpClientFactory clients, TimeP
                 var item = new PackReleaseAsset(asset.Name, asset.BrowserDownloadUrl, asset.Size, ParseDigest(asset.Digest));
                 if (SpanRegex().Match(asset.Name) is { Success: true } span)
                 {
-                    var from = int.Parse(span.Groups[1].Value);
-                    var to = int.Parse(span.Groups[2].Value);
+                    var (from, to) = (NumberIn(pack, span, 1), NumberIn(pack, span, 3));
                     if (to == number && from < to)
                         patches.Add(new(from, to, item));
                 }
                 else if (MiniRegex().Match(asset.Name) is { Success: true } mini)
                 {
-                    if (int.Parse(mini.Groups[1].Value) == number)
+                    if (NumberIn(pack, mini, 1) == number)
                         patches.Add(new(number - 1, number, item));
                 }
-                else if (BetaRegex().Match(asset.Name) is { Success: true } beta && int.Parse(beta.Groups[1].Value) == number)
+                else if (FullRegex().Match(asset.Name) is { Success: true } whole && NumberIn(pack, whole, 1) == number)
                     full = item;
             }
 
-            result.Add(new(number, release.TagName, full, patches));
+            result.Add(new(number, release.TagName, full, patches, tracks));
         }
 
         return result.OrderByDescending(release => release.Number).ToList();
     }
+
+    /// <summary>"luminous-beta-181", "classic-v5-beta-68", "classic-v5.0.1.3": the version's number, and the last one of its name.</summary>
+    private static (int Number, int Tracks)? ReadTag(PackDefinition pack, string tag)
+    {
+        if (pack.Numbering is { } numbering && tag.StartsWith($"{pack.Key}-", StringComparison.OrdinalIgnoreCase))
+            if (numbering.Read(tag[(pack.Key.Length + 1)..]) is { } version)
+                return version;
+        if (
+            !tag.StartsWith(pack.ReleaseTagPrefix, StringComparison.OrdinalIgnoreCase)
+            || !int.TryParse(tag[pack.ReleaseTagPrefix.Length..], out var number)
+        )
+            return null;
+        // "classic-v5-beta-69" is v5.0.0.0 once more, for launchers from before 1.14, which only know that name
+        return number >= pack.Numbering?.First ? null : (number, 0);
+    }
+
+    /// <summary>The number in a zip's name: a beta's in that group, or else the third one of "v5.0.1.3" in the next.</summary>
+    private static int NumberIn(PackDefinition pack, Match name, int group) =>
+        name.Groups[group].Success ? int.Parse(name.Groups[group].Value)
+        : pack.Numbering is { } numbering ? numbering.First + int.Parse(name.Groups[group + 1].Value)
+        : -1;
 
     /// <summary>
     /// What to download for <paramref name="installed"/> (null: nothing installed) to become the newest beta that has a full
@@ -178,15 +197,18 @@ public sealed partial class PackReleaseService(IHttpClientFactory clients, TimeP
     private static string? ParseDigest(string? digest) =>
         digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
 
-    // GitHub turns spaces of uploaded names into dots: "Luminous.Redux.v2.Mini.Beta.142.zip".
-    [GeneratedRegex(@"Beta[ ._-](\d+)[ ._-]to[ ._-]Beta[ ._-](\d+)\.zip$", RegexOptions.IgnoreCase)]
+    // GitHub turns spaces of uploaded names into dots: "Luminous.Redux.v2.Mini.Beta.142.zip", "CTGP.Classic.v5.0.1.3.Mini.zip",
+    // "CTGP.Classic.v5.Beta.68.to.v5.0.0.0.zip".
+    private const string AnyVersion = @"(?:Beta[ ._-](\d+)|v5\.0\.(\d+)\.\d+)";
+
+    [GeneratedRegex(AnyVersion + @"[ ._-]to[ ._-]" + AnyVersion + @"\.zip$", RegexOptions.IgnoreCase)]
     private static partial Regex SpanRegex();
 
-    [GeneratedRegex(@"Mini[ ._-]Beta[ ._-](\d+)\.zip$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:Mini[ ._-]Beta[ ._-](\d+)|v5\.0\.(\d+)\.\d+[ ._-]Mini)\.zip$", RegexOptions.IgnoreCase)]
     private static partial Regex MiniRegex();
 
-    [GeneratedRegex(@"Beta[ ._-](\d+)\.zip$", RegexOptions.IgnoreCase)]
-    private static partial Regex BetaRegex();
+    [GeneratedRegex(AnyVersion + @"\.zip$", RegexOptions.IgnoreCase)]
+    private static partial Regex FullRegex();
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 }
